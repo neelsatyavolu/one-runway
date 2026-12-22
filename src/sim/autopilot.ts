@@ -39,7 +39,7 @@ export class Autopilot {
         const open = w.taxiChoices(p).find((c) => !w.routeBlocked(p, c.route));
         if (open) give(w, p, 'taxi', open.id);
       }
-      if (can(p, 'cross') && p.v < 0.3 && seconds > 50 && !w.occupants().length) { give(w, p, 'cross'); return; }
+      if (can(p, 'cross') && p.v < 0.3 && seconds > 38 && !w.occupants().length) { give(w, p, 'cross'); return; }
     }
     const roll = w.planes.find((p) => p.phase === 'roll' || p.phase === 'climb' && this.lastRoll?.plane === p);
     const room = !roll || (roll.phase === 'climb' && Math.abs(roll.x - (w.end === '27' ? RUNWAY.length : 0)) > RUNWAY_GAP + 700);
@@ -47,9 +47,10 @@ export class Autopilot {
     const queue = w.planes.filter((p) => p.phase === 'holding').sort((a, b) => a.since - b.since);
     const wakeOk = (p: Plane) => !this.lastRoll || w.time - this.lastRoll.at > wakeSeconds(this.lastRoll.plane.type.wake, p.type.wake) + 1;
     const send = (p: Plane) => { give(w, p, 'takeoff'); this.lastRoll = { plane: p, at: w.time }; };
+    const crosser = w.planes.some((p) => can(p, 'cross') && p.v < 0.3 && p.waiting > 40);
     if (lined) { if (room && wakeOk(lined) && !busy.some((q) => q !== lined)) send(lined); return; }
     const first = queue[0];
-    if (!first) return;
+    if (!first || crosser) return;
     const heavy = first.type.wake === 'heavy' ? 14 : 0;
     // while a landing plane is still slowing down, the next departure can already line up behind it
     const landing = busy.length === 1 && busy[0]!.phase === 'rollout' && busy[0]!.v < 60;

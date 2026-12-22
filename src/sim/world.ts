@@ -43,6 +43,7 @@ export class World {
   headwind: number;
   stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
   private lastDeparture: { plane: Plane; at: number } | null = null;
+  get lastRoll(): { plane: Plane; at: number } | null { return this.lastDeparture; }
   private warned = new Map<string, number>();
 
   constructor(scenario: Scenario, seed = scenario.seed) {
@@ -294,7 +295,8 @@ export class World {
     return this.end === '27' ? x : RUNWAY.length - x;
   }
   longEnough(p: Plane, connector: string): boolean {
-    return this.runwayLeft(connector) > takeoffRun(p.type, p.mass, this.headwind, 1) * 1.15 + 120;
+    // the run plus the first climb, with a safety margin
+    return this.runwayLeft(connector) > (takeoffRun(p.type, p.mass, this.headwind, 1) + 350) * 1.15;
   }
 
   /** Would this route leave everyone able to finish? */

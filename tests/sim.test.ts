@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { commandsFor, give } from '../src/commands/commands.ts';
+import { TYPES, wakeMiles, wakeSeconds } from '../src/sim/aircraft.ts';
+import { Autopilot } from '../src/sim/autopilot.ts';
+import { Blocks } from '../src/sim/blocks.ts';
+import { takeoffRun } from '../src/sim/flight.ts';
+import { Path } from '../src/sim/geom.ts';
+import { CONNECTORS, RUNWAY, STANDS } from '../src/sim/network.ts';
+import { SCENARIOS, type Scenario } from '../src/sim/scenario.ts';
+import { AIRLINES } from '../src/sim/traffic.ts';
+import { STEP, World } from '../src/sim/world.ts';
+
+const scenario = (over: Partial<Scenario> = {}): Scenario => ({ ...SCENARIOS[1]!, ...over });
+const empty = (over: Partial<Scenario> = {}) => scenario({ parked: 0, arrivals: [1e9, 1e9], departures: [1e9, 1e9], minutes: 600, ...over });
+const run = (w: World, until: () => boolean, most = 900) => { const end = w.time + most; while (!until() && w.time < end && !w.over) w.step(); return until(); };
+/** One arrival about to turn onto the approach. */
+function withArrival(typeId = 'b738', stand = '112', over: Partial<Scenario> = {}) {
+  const w = new World(empty(over)); (w.traffic as unknown as { nextArrival: number }).nextArrival = 1e9;
+  const p = w.newPlane('SWA100', 'SWA', typeId, true, stand, 400);
+  w.addArrival(p, 1, 8000);
+  return { w, p };
+}
+function withDeparture(typeId = 'b738', stand = '112', over: Partial<Scenario> = {}) {
+  const w = new World(empty(over)); (w.traffic as unknown as { nextArrival: number }).nextArrival = 1e9;
+  const p = w.newPlane('SWA200', 'SWA', typeId, false, stand, 0);
+  w.addAtGate(p);
+  return { w, p };
+}
+
+describe('paths', () => {
+  it('rounds corners and keeps places in order', () => {
+    const p = new Path([[0, 0], [100, 0], [100, 100]], 30);
+    expect(p.length).toBeLessThan(200);
+    for (let i = 1; i < p.ss.length; i++) { expect(p.ss[i]!).toBeGreaterThan(p.ss[i - 1]!); expect(p.us[i]!).toBeGreaterThanOrEqual(p.us[i - 1]!); }
+    expect(p.at(p.length)).toMatchObject({ x: 100, z: 100 });
+  });
+});
+
+describe('blocks', () => {
+  it('refuses a step that would leave two planes nose to nose', () => {
+    const b = new Blocks();
+    b.take('e:0:0', 'A'); b.take('e:0:1', 'B');
+    expect(b.safe([{ id: 'A', held: new Set(['e:0:0']), ahead: ['e:0:1'] }, { id: 'B', held: new Set(['e:0:1']), ahead: ['e:0:0'] }])).toBe(false);
+    expect(b.safe([{ id: 'A', held: new Set(['e:0:0']), ahead: ['e:0:1'] }, { id: 'B', held: new Set(['e:0:1']), ahead: [] }])).toBe(true);
+  });
+});
+
+describe('every gate', () => {
+  for (const end of ['27', '09'] as const) it(`works for every plane that uses it, runway ${end}`, () => {
+    const w = new World(empty({ runway: end }));
+    for (const s of Object.values(STANDS)) for (const line of AIRLINES.filter((a) => a.area === s.area)) for (const [id] of line.types) {
+      if (TYPES[id]!.span > s.span + 0.5) continue;
+      const p = w.newPlane('X1', line.code, id, false, s.id, 0);
+      expect(w.pushPlan(p), `push ${s.id} ${id}`).not.toBeNull();
+      for (const c of Object.values(CONNECTORS)) if (c.exits[end]) expect(w.routeIn(p, c.id), `${c.id} to ${s.id} ${id}`).not.toBeNull();
+    }
+  });
+});
+
+describe('landing', () => {
+  it('lands when cleared, leaves the runway and parks', () => {
+    const { w, p } = withArrival();
+    p.routed = true;
+    expect(run(w, () => p.phase === 'final')).toBe(true);
+    expect(give(w, p, 'land').ok).toBe(true);
+    expect(run(w, () => p.phase === 'rollout')).toBe(true);
+    const past = RUNWAY.thresholds['27'] - p.x;
+    expect(past).toBeGreaterThan(200); expect(past).toBeLessThan(750);
+    expect(run(w, () => p.phase === 'taxiIn')).toBe(true);
+    expect(run(w, () => p.phase === 'parked', 900)).toBe(true);
+    expect(Math.hypot(p.x - STANDS['112']!.stop[0], p.z - STANDS['112']!.stop[1])).toBeLessThan(1);
+    expect(p.held).toEqual(new Set(['s:112']));
+  });
+  it('goes around without a clearance, and comes back', () => {
+    const { w, p } = withArrival();
+    expect(run(w, () => p.phase === 'goaround')).toBe(true);
+    expect(p.alt).toBeGreaterThan(20);
+    expect(w.stats.goarounds).toBe(1);
+    expect(run(w, () => p.phase === 'final', 900)).toBe(true);
+  });
+  it('goes around when the runway is taken', () => {
+    const { w, p } = withArrival();
+    run(w, () => p.phase === 'final'); give(w, p, 'land');
+    const q = w.newPlane('ASA1', 'ASA', 'b739', false, '40', 0);
+    q.x = 2000; q.z = 0; q.phase = 'lined'; q.h = Math.PI; w.planes.push(q);
+    q.drive = p.drive;
+    expect(run(w, () => p.phase === 'goaround')).toBe(true);
+  });
+  it('never turns off faster than the exit allows', () => {
+    for (const typeId of ['b737', 'a321', 'b77w', 'e55p']) {
+      const { w, p } = withArrival(typeId, typeId === 'b77w' ? '48' : typeId === 'e55p' ? 'G1' : '112');
+      p.routed = true;
+      run(w, () => p.phase === 'final'); give(w, p, 'land');
+      run(w, () => p.phase === 'rollout');
+      const c = CONNECTORS[p.exit!]!.exits['27']!;
+      run(w, () => p.x < c.path[0]![0]);
+      expect(p.v, `${typeId} at ${p.exit}`).toBeLessThan(c.speed + 1.5);
+      expect(run(w, () => p.phase === 'taxiIn', 120), typeId).toBe(true);
+    }
+  });
+});
+
+describe('leaving', () => {
+  it('pushes back, taxis and holds short until told', () => {
+    const { w, p } = withDeparture();
+    expect(run(w, () => p.phase === 'ready')).toBe(true);
+    run(w, () => p.delay < 0);
+    const list = w.taxiChoices(p);
+    expect(list.length).toBeGreaterThan(1);
+    expect(give(w, p, 'taxi', list[0]!.id).ok).toBe(true);
+    expect(run(w, () => p.phase === 'holding')).toBe(true);
+    expect(w.onRunway(p)).toBe(false);
+    const x = p.x; for (let i = 0; i < 400; i++) w.step();
+    expect(p.x).toBe(x);
+    give(w, p, 'lineup');
+    expect(run(w, () => p.phase === 'lined')).toBe(true);
+    expect(Math.abs(p.z)).toBeLessThan(1.5);
+    give(w, p, 'takeoff');
+    expect(run(w, () => p.phase === 'climb', 90)).toBe(true);
+    expect(p.alt).toBeGreaterThanOrEqual(0);
+    expect(run(w, () => !w.planes.includes(p), 400)).toBe(true);
+  });
+  it('does not offer a short runway to a heavy plane', () => {
+    const { w, p } = withDeparture('b789', '48');
+    run(w, () => p.phase === 'ready');
+    expect(w.taxiChoices(p).every((c) => c.target === 'H:B1')).toBe(true);
+  });
+});
+
+describe('rules at their limits', () => {
+  it('wake', () => {
+    expect(wakeMiles('heavy', 'large')).toBe(5); expect(wakeMiles('large', 'large')).toBe(3);
+    expect(wakeSeconds('heavy', 'large')).toBe(120); expect(wakeSeconds('large', 'large')).toBe(0);
+  });
+  it('a crossing plane counts as on the runway at once', () => {
+    const { w, p } = withArrival('e55p', 'G1'); p.phase = 'crossing'; p.z = -80;
+    expect(w.occupants()).toContain(p);
+  });
+  it('planes that touch end the shift', () => {
+    const { w, p } = withArrival();
+    const q = w.newPlane('ASA1', 'ASA', 'b739', true, '40', 0);
+    Object.assign(p, { x: 1000, z: 0, h: Math.PI, alt: 0 }); Object.assign(q, { x: 1020, z: 5, h: 0, alt: 0 });
+    expect(w.touching(p, q)).toBe(true);
+    Object.assign(q, { x: 1000, z: 70 });
+    expect(w.touching(p, q)).toBe(false);
+  });
+});
+
+describe('takeoff runs', () => {
+  // all-engine ground runs one would expect at these weights, from public airport planning charts, rounded
+  const near: Record<string, [number, number]> = { b738: [1200, 1650], a320: [1100, 1500], a321: [1300, 1750], b77w: [1700, 2400], b789: [1800, 2500], e75l: [950, 1400] };
+  for (const [id, [lo, hi]] of Object.entries(near)) it(id, () => { const d = takeoffRun(TYPES[id]!); expect(d).toBeGreaterThan(lo); expect(d).toBeLessThan(hi); });
+});
+
+describe('whole shifts', () => {
+  const play = (seed: number, minutes: number, over: Partial<Scenario> = {}) => {
+    const w = new World(scenario({ minutes, seed, ...over }), seed), a = new Autopilot(w);
+    while (!w.over) { w.step(); a.step(); }
+    return w;
+  };
+  it('same seed, same shift', () => {
+    const sum = (w: World) => JSON.stringify([w.score, w.stats, w.planes.map((p) => [p.id, p.x, p.z, p.alt])]);
+    expect(sum(play(5, 15))).toBe(sum(play(5, 15)));
+  });
+  it('every command in every state answers without breaking anything', () => {
+    const w = new World(scenario({ minutes: 25, seed: 3 }), 3), a = new Autopilot(w);
+    let n = 0;
+    while (!w.over && w.time < 1500) {
+      w.step(); a.step();
+      if (Math.round(w.time / STEP) % 400) continue;
+      for (const p of [...w.planes]) for (const c of commandsFor(w, p)) {
+        if (w.random.chance(0.9)) continue;
+        const pick = c.opens === 'exits' ? w.exits(p)[0]?.id : c.opens === 'routes' ? w.taxiChoices(p).at(-1)?.id : undefined;
+        if (!commandsFor(w, p).some((d) => d.id === c.id)) continue;
+        give(w, p, c.id, pick); n++;
+        for (const v of [p.x, p.z, p.v, p.alt]) expect(Number.isFinite(v)).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+});

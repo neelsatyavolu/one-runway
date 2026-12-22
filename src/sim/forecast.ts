@@ -1,0 +1,50 @@
+// When the runway will be in use, as far as anyone can tell now.
+import { wakeSeconds } from './aircraft.ts';
+import type { Plane } from './plane.ts';
+import type { World } from './world.ts';
+
+export interface Slot { plane: string; kind: 'land' | 'depart' | 'cross'; from: number; to: number; heavy: boolean }
+export interface Fit { from: number; to: number; ok: boolean; spare: number; reason: string }
+
+/** Seconds from now until the plane crosses the threshold. */
+export function secondsOut(p: Plane): number {
+  if (!p.air) return 0;
+  const toGo = p.air.threshold - p.air.s, v = p.type.approach;
+  // it slows on the way: most of the last 5 km is flown at approach speed
+  return toGo > 5000 ? 5000 / (v + 2) + (toGo - 5000) / Math.max(v, (p.v + v) / 2) : toGo / Math.max(v * 0.95, (p.v + v) / 2);
+}
+const LANDING = 48;
+const ROLL = 44;
+
+export function slots(world: World): Slot[] {
+  const out: Slot[] = [];
+  for (const p of world.planes) {
+    const heavy = p.type.wake === 'heavy' || p.type.wake === 'b757';
+    const t = world.time - p.since;
+    if (p.phase === 'final' || p.phase === 'pattern') { const s = secondsOut(p); out.push({ plane: p.id, kind: 'land', from: s, to: s + LANDING, heavy }); }
+    else if (p.phase === 'flare') out.push({ plane: p.id, kind: 'land', from: 0, to: LANDING - 4, heavy });
+    else if (p.phase === 'rollout') out.push({ plane: p.id, kind: 'land', from: 0, to: Math.max(4, LANDING - 8 - t), heavy });
+    else if (p.phase === 'crossing') out.push({ plane: p.id, kind: 'cross', from: 0, to: Math.max(4, 26 - t), heavy: false });
+    else if (p.phase === 'entering') out.push({ plane: p.id, kind: 'depart', from: 0, to: p.takeoff ? Math.max(10, 20 - t) + ROLL : 160, heavy });
+    else if (p.phase === 'lined') out.push({ plane: p.id, kind: 'depart', from: 0, to: p.takeoff ? ROLL + 3 : 160, heavy });
+    else if (p.phase === 'roll') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(4, ROLL - t), heavy });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
+/** Would this departure fit if it were cleared this moment? */
+export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
+  if (p.phase !== 'holding' && p.phase !== 'lined' && p.phase !== 'entering') return null;
+  const all = slots(world).filter((s) => s.plane !== p.id);
+  const getOn = p.phase === 'holding' ? (hurry ? 16 : 22) : p.phase === 'lined' ? 3 : 10;
+  const free = Math.max(0, ...all.filter((s) => s.from <= 0).map((s) => s.to));
+  const last = world.lastRoll;
+  const wake = last ? wakeSeconds(last.plane.type.wake, p.type.wake) - (world.time - last.at) - getOn : 0;
+  const from = 0, to = getOn + ROLL - (hurry ? 5 : 0);
+  const next = all.find((s) => s.from > 0);
+  const spare = (next?.from ?? 999) - to;
+  if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
+  if (wake > 1) return { from, to, ok: false, spare: -wake, reason: `Wake: wait ${Math.round(wake)} s` };
+  if (spare < 0) return { from, to, ok: false, spare, reason: `Gap too small: ${Math.round(next!.from)} s, needs ${Math.round(to)} s` };
+  return { from, to, ok: true, spare, reason: next && spare < 200 ? `Fits with ${Math.round(spare)} s to spare` : 'Runway is yours' };
+}
