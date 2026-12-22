@@ -32,6 +32,7 @@ const COLOR = /* glsl */ `
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
+    if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40) return; // the control tower has its own model
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
     const wall: RGB = t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
