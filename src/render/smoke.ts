@@ -7,7 +7,7 @@ const MOST = 320;
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; grow: number; dark: number; alpha: number }
 
 export class Smoke {
-  private puffs: Puff[] = []; private readonly touched = new Set<string>(); private readonly geometry = new BufferGeometry();
+  private puffs: Puff[] = []; private readonly touched = new Map<string, number>(); private readonly geometry = new BufferGeometry();
   private readonly at = new BufferAttribute(new Float32Array(MOST * 3), 3).setUsage(DynamicDrawUsage); private readonly look = new BufferAttribute(new Float32Array(MOST * 3), 3).setUsage(DynamicDrawUsage);
   private readonly uPixels = { value: 1000 };
   constructor(scene: Scene) {
@@ -27,11 +27,14 @@ export class Smoke {
     if (this.puffs.length >= MOST) this.puffs.shift();
     this.puffs.push({ x: x + r() * size * 0.5, y, z: z + r() * size * 0.5, vx: vx + r() * 3, vy: dark ? 3 + Math.random() * 3 : 0.5 + Math.random(), vz: vz + r() * 3, age: 0, life: life * (0.7 + Math.random() * 0.6), size, grow: dark ? 5 : 4.2, dark, alpha });
   }
+  private last = 0;
   update(world: World, dt: number, pixels: number): void {
     this.uPixels.value = pixels;
+    if (world.time < this.last - 0.05) this.clear(); // a replay was wound back
+    this.last = world.time;
     for (const p of world.planes) {
-      if (p.touchdown === null || this.touched.has(p.id)) continue;
-      this.touched.add(p.id); if (world.time - p.touchdown > 0.4) continue;
+      if (p.touchdown === null || this.touched.get(p.id) === p.touchdown) continue;
+      this.touched.set(p.id, p.touchdown); if (world.time - p.touchdown > 0.4) continue;
       const c = Math.cos(p.h), s = Math.sin(p.h), back = p.type.wheelbase, gap = p.type.span * 0.085;
       for (let i = 0; i < 26; i++) { const side = i % 2 ? gap : -gap, lag = back + i * 0.8; this.puff(p.x - c * lag - s * side, 0.5, p.z - s * lag + c * side, c * p.v * 0.16, s * p.v * 0.16, 1.6 + p.type.span * 0.02, 0, 0.42); }
     }

@@ -30,16 +30,18 @@ export class Game {
   onReply: (r: Reply) => void = () => {};
 
   constructor(scenario: Scenario, demo = false, seed?: number) {
-    this.world = new World(scenario, seed);
+    this.world = demo || scenario.assist ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed);
     this.demo = demo ? new Autopilot(this.world) : null;
-    if (!demo && !scenario.assist) this.handOver();
   }
 
   /** The last controller worked the first minutes, so the shift opens with planes on the move. */
-  private handOver(): void {
-    const w = this.world, before = new Autopilot(w); w.opened = HANDOVER;
-    for (let i = 0; i < HANDOVER / STEP && !w.over; i++) { w.step(); before.step(); }
-    w.handOver();
+  private static running(scenario: Scenario, seed: number): World {
+    for (let k = 0; ; k++) {
+      const w = new World(scenario, seed + k * 1009), before = new Autopilot(w); w.opened = HANDOVER;
+      for (let i = 0; i < HANDOVER / STEP && !w.over; i++) { w.step(); before.step(); }
+      if (w.over && k < 9) continue; // never hand over a wreck
+      w.handOver(); return w;
+    }
   }
   tick(dt: number): void {
     if (this.paused || this.world.over) return;
@@ -63,14 +65,14 @@ export class Game {
   run(id: CommandId): void {
     const p = this.plane;
     const c = p && commandsFor(this.world, p).find((k) => k.id === id);
-    if (!p || !c || this.world.over) return;
+    if (!p || !c || this.paused || this.world.over) return;
     if (c.opens) { this.menu = this.menu?.kind === c.opens ? null : this.open(c.opens, p); return; }
     this.menu = null;
     this.answer(give(this.world, p, id));
   }
   choose(i: number): void {
     const p = this.plane, m = this.menu, item = m?.items[i];
-    if (!p || !m || !item) return;
+    if (!p || !m || !item || this.paused || this.world.over) return;
     const r = give(this.world, p, m.kind === 'exits' ? 'exit' : 'taxi', item.id);
     if (r.ok) this.menu = null;
     this.answer(r);

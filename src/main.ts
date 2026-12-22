@@ -17,21 +17,23 @@ import { Sound } from './audio/sound.ts';
 import { Replay } from './replay.ts';
 import { Coach } from './ui/coach.ts';
 import { CREDITS } from './ui/credits.ts';
+import { fitNow } from './sim/forecast.ts';
 import { Airport } from './render/scene.ts';
 
 const stage = document.getElementById('stage')!;
 const query = new URLSearchParams(location.search);
 let view: View;
-let game: Game, hud: Hud, ended = false, coach: Coach | null = null, replay: Replay | null = null;
+let game: Game, hud: Hud, playing: Scenario, ended = false, coach: Coach | null = null, replay: Replay | null = null;
 const sound = new Sound();
 const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
 sound.set(store.settings().volume, store.settings().voice);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 
 function begin(scenario: Scenario, demo = false): void {
+  playing = scenario; // as chosen, before the settings are applied
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
-  ended = false;
+  ended = false; reach(true);
   hud = new Hud(game, view, { pause, sound: () => sound.toggle(), camera: (m) => view.setCamera(m, game.selected) });
   game.onReply = (r) => sound.click(r.ok);
   coach = null; replay = null; document.body.classList.remove('replaying');
@@ -45,18 +47,20 @@ function title(): void {
   begin({ ...SCENARIOS[1]!, minutes: 1e6 }, true);
   screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title));
 }
+/** While a sheet is up, the keyboard stays out of the controls behind it. */
+function reach(on: boolean): void { for (const id of ['hud', 'labels']) { const e = document.getElementById(id); if (e) e.inert = !on; } }
 function pause(): void {
   if (game.demo || ended) return;
-  game.paused = !game.paused;
+  game.paused = !game.paused; reach(!game.paused);
   if (!game.paused) { screens.clearScreen(); return; }
-  screens.paused(store.settings(), change, pause, () => begin(game.world.scenario), title);
+  screens.paused(store.settings(), change, pause, () => begin(playing), title);
 }
 function finish(): void {
-  ended = true;
+  ended = true; reach(false);
   const record = store.record(game.world.scenario.id, game.world.score);
   results(record);
 }
-const results = (record: boolean) => screens.results(game, record, () => begin(game.world.scenario), title, watch);
+const results = (record: boolean) => screens.results(game, record, () => begin(playing), title, watch);
 function watch(at: number): void {
   const r = replay = new Replay(game, game.tape, at);
   document.body.classList.add('replaying');
@@ -67,6 +71,8 @@ function watch(at: number): void {
 
 addEventListener('keydown', (e) => {
   if (!game || game.demo || ended || e.metaKey || e.ctrlKey || e.altKey) return;
+  // in the pause sheet, Space presses whatever has the focus
+  if (e.key === ' ' && game.paused && (e.target as Element).closest?.('.paused')) return;
   if (e.key === ' ') { e.preventDefault(); pause(); return; }
   if (game.paused) { if (e.key === 'Escape') pause(); return; }
   const mode = ({ t: 'tower', m: 'overhead', f: 'approach', c: 'follow' } as const)[e.key.toLowerCase() as 't'];
@@ -86,12 +92,12 @@ document.addEventListener('visibilitychange', () => { if (game && document.hidde
 
 let last = performance.now();
 function frame(now: number): void {
+  requestAnimationFrame(frame); // first, so one bad frame cannot stop the game
   const dt = (now - last) / 1000; last = now;
   if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
   if (view instanceof Airport) sound.update((replay ?? game).world, view.ear, dt, game.paused || (ended && !replay));
   if (game.world.over && !ended && !game.demo) finish();
-  requestAnimationFrame(frame);
 }
 async function open(): Promise<void> {
   const q = query.get('quality') ?? store.settings().quality;
@@ -109,6 +115,7 @@ async function open(): Promise<void> {
 void open();
 // For screenshots and checks: ?test lets a script move time on, with or without the plain controller.
 if (query.has('test')) Object.assign(window, { one: {
+  fit(id: string) { const p = game.world.plane(id); return p ? fitNow(game.world, p) : null; },
   get game() { return game; }, get view() { return view; },
   skip(seconds: number, auto = true) {
     const pilot = new Autopilot(game.world);

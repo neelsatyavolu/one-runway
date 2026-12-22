@@ -82,6 +82,7 @@ export class Fleet {
       const m = this.ready.get(p.type.id);
       if (!m) { void this.model(p.type.id); continue; }
       let c = this.crafts.get(p.id);
+      if (c && (c.type !== p.type.id || c.airline !== p.airline)) { this.drop(p.id, c); c = undefined; } // same callsign, new shift
       if (!c) { c = this.make(p, m); this.crafts.set(p.id, c); }
       c.seen = tick;
       const g = c.group, ahead = rest * p.v * Math.cos(p.climb), gone = p.phase === 'push' ? -1 : 1;
@@ -97,8 +98,9 @@ export class Fleet {
       const away = g.position.distanceTo(camera), size = (p.type.length / away) * pixels;
       this.dress(c, p, m, size * quality);
     }
-    for (const [id, c] of this.crafts) if (c.seen !== tick) { this.scene.remove(c.group); c.paint.material.dispose(); this.crafts.delete(id); }
+    for (const [id, c] of this.crafts) if (c.seen !== tick) this.drop(id, c);
   }
+  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.paint.material.dispose(); this.crafts.delete(id); }
 
   private dress(c: Craft, p: Plane, m: Model, size: number): void {
     if (size > 260 && !m.asked) { m.asked = true; void loadModel(`${this.base}models/${p.type.id}.hi.flam`).then((h) => { m.high = h; }, () => {}); }

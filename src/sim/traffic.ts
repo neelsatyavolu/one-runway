@@ -111,7 +111,10 @@ export class Traffic {
   private callsign(code: string): string {
     for (;;) {
       const id = `${code}${this.world.random.int(code === 'EJA' ? 200 : 101, code === 'SWA' || code === 'UAL' || code === 'DAL' ? 2899 : 989)}`;
-      if (!this.names.has(id)) { this.names.add(id); return id; }
+      if (this.names.has(id) || this.world.plane(id)) continue;
+      this.names.add(id);
+      if (this.names.size > 400) this.names.delete(this.names.values().next().value!); // an endless shift must not run out of numbers
+      return id;
     }
   }
 

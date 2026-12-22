@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe as group, expect, it } from 'vitest';
+import { commandsFor } from '../src/commands/commands.ts';
 import { spoken } from '../src/audio/sound.ts';
 import { Game } from '../src/game.ts';
 import { Replay } from '../src/replay.ts';
@@ -79,4 +80,25 @@ group('words', () => {
     for (const s of SCENARIOS) { const w = new World(s); play(w, 500, () => { if (Math.round(w.time * 20) % 200) return; for (const p of w.planes) { const d = describe(p); expect(d.state.length).toBeGreaterThan(2); expect(`${d.figure}${d.side}`).not.toMatch(/NaN|undefined/); } }); }
   });
   it('every stand has a sign short enough to paint', () => { for (const id of Object.keys(STANDS)) expect(id.length).toBeLessThan(5); });
+});
+
+group('found in review', () => {
+  it('takes no commands while paused', () => {
+    const g = new Game(scenarioOf('bay-breeze'));
+    const p = g.world.planes.find((q) => commandsFor(g.world, q).some((c) => !c.opens))!;
+    g.select(p.id); g.paused = true;
+    g.run(commandsFor(g.world, p).find((c) => !c.opens)!.id);
+    expect(g.lastReply).toBeNull();
+  });
+  it('never opens a shift on a wreck', () => {
+    for (let seed = 1; seed <= 12; seed++) expect(new Game(scenarioOf('turnaround'), false, seed).world.over).toBeNull();
+  });
+  it('replays without the alarms of the last moment', () => {
+    const g = new Game(scenarioOf('bay-breeze'));
+    for (let i = 0; i < 200; i++) g.tick(0.05);
+    g.world.alerts = [{ planes: ['A', 'B'], text: 'too close', severe: true }];
+    const r = new Replay(g, g.tape, g.tape.from);
+    expect(r.world.alerts).toEqual([]);
+    expect(r.world.planes.map((p) => p.id)).toEqual([...g.tape.shots[0]!.planes.keys()]);
+  });
 });
