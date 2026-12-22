@@ -1,0 +1,171 @@
+// What the controller can say to a plane right now, and what the pilot answers.
+import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
+import { CONNECTORS } from '../sim/network.ts';
+import type { Plane, SpeedMode } from '../sim/plane.ts';
+import type { World } from '../sim/world.ts';
+
+export type CommandId =
+  | 'land' | 'slow' | 'normal' | 'fast' | 'extend' | 'turn' | 'around'
+  | 'exit' | 'expedite' | 'taxi' | 'hold' | 'continue' | 'cross'
+  | 'lineup' | 'takeoff' | 'immediate' | 'cancel';
+
+export interface Command {
+  id: CommandId;
+  label: string;
+  /** Always the same key for the same command, so hands can learn it. */
+  key: string;
+  main?: boolean;
+  /** Opens a list (exits or routes) instead of acting at once. */
+  opens?: 'exits' | 'routes';
+  danger?: boolean;
+}
+
+const C = (id: CommandId, key: string, label: string, more: Partial<Command> = {}): Command => ({ id, key, label, ...more });
+
+export function commandsFor(world: World, p: Plane): Command[] {
+  const out: Command[] = [];
+  const speeds = () => {
+    if (p.speedMode !== 'slow') out.push(C('slow', '2', 'Slow down'));
+    if (p.speedMode !== 'fast') out.push(C('fast', '3', 'Speed up'));
+    if (p.speedMode !== 'normal') out.push(C('normal', '4', 'Normal speed'));
+  };
+  switch (p.phase) {
+    case 'pattern': {
+      if (!p.cleared) out.push(C('land', '1', 'Clear to land', { main: milesOut(p) < 7 }));
+      speeds();
+      const { canMove } = baseRange(p, world.end);
+      if (canMove && p.air!.base < FURTHEST_BASE) out.push(C('extend', '5', 'Extend approach'));
+      if (canMove) out.push(C('turn', '6', 'Turn in now'));
+      if (p.exit) out.push(C('exit', '7', p.exitChosen ? `Exit ${p.exit}` : 'Choose exit', { opens: 'exits' }));
+      break;
+    }
+    case 'final':
+      if (!p.cleared) out.push(C('land', '1', 'Clear to land', { main: true }));
+      if (milesOut(p) > 3) speeds();
+      out.push(C('exit', '7', p.exitChosen ? `Exit ${p.exit}` : 'Choose exit', { opens: 'exits' }));
+      if (p.exit) out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi route', { opens: 'routes' }));
+      out.push(C('around', '9', 'Go around', { danger: true }));
+      break;
+    case 'flare': case 'rollout':
+      out.push(C('exit', '7', 'Choose exit', { opens: 'exits', main: !p.exitChosen }));
+      if (!p.hustle) out.push(C('expedite', '2', 'Expedite'));
+      out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi route', { opens: 'routes' }));
+      break;
+    case 'taxiIn': case 'taxiOut': case 'crossing': {
+      const next = p.phase === 'taxiIn' && crossingAhead(p);
+      if (next) out.push(C('cross', '1', 'Cross runway', { main: p.v < 1 }));
+      if (p.phase !== 'crossing') {
+        out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi to gate', { opens: 'routes', main: !p.routed && p.arrival && !next }));
+        out.push(p.holdPosition ? C('continue', '2', 'Continue', { main: true }) : C('hold', '2', 'Hold position'));
+      }
+      break;
+    }
+    case 'ready': out.push(C('taxi', '8', 'Taxi to runway', { opens: 'routes', main: true })); break;
+    case 'holding':
+      out.push(C('takeoff', '1', 'Cleared for takeoff', { main: true }), C('lineup', '2', 'Line up and wait'), C('immediate', '3', 'Immediate takeoff'));
+      break;
+    case 'entering': case 'lined':
+      if (!p.takeoff) out.push(C('takeoff', '1', 'Cleared for takeoff', { main: true }), C('immediate', '3', 'Immediate takeoff'));
+      else out.push(C('cancel', '9', 'Cancel takeoff', { danger: true }));
+      break;
+    default: break;
+  }
+  return out;
+}
+
+function crossingAhead(p: Plane): boolean {
+  const d = p.drive!;
+  return !p.crossTo && d.nodes.some((n, i) => n.id.startsWith('H:') && n.s > d.s && d.nodes[i + 1]?.id.startsWith('H:'));
+}
+
+const SPEED_TALK: Record<SpeedMode, [string, string]> = {
+  slow: ['reduce to final approach speed', 'slowing'],
+  normal: ['resume normal speed', 'normal speed'],
+  fast: ['keep your speed up', 'keeping it up'],
+};
+
+export interface Reply { ok: boolean; text: string }
+
+/** Say it. `choice` is an exit for 'exit', or a route id for 'taxi'. */
+export function give(world: World, p: Plane, id: CommandId, choice?: string): Reply {
+  if (!commandsFor(world, p).some((c) => c.id === id)) return { ok: false, text: 'Not possible now' };
+  const end = world.end, me = p.id;
+  const said = (tower: string, pilot: string, ok = true): Reply => {
+    world.tell(p, `${me}, ${tower}`);
+    const text = `${pilot[0]!.toUpperCase()}${pilot.slice(1)}, ${me}`;
+    world.say(p, text);
+    return { ok, text };
+  };
+  p.asked = world.time;
+  switch (id) {
+    case 'land':
+      p.cleared = true;
+      p.exit ??= world.usualExit(p);
+      return said(`runway ${end}, cleared to land`, `cleared to land ${end}`);
+    case 'slow': case 'normal': case 'fast': {
+      p.speedMode = id;
+      const [t, r] = SPEED_TALK[id];
+      return said(t, r);
+    }
+    case 'extend':
+      moveBase(p, end, Math.min(FURTHEST_BASE, Math.max(p.air!.base, baseRange(p, end).now) + EXTEND));
+      return said('extend your downwind', 'extending');
+    case 'turn': {
+      const { now } = baseRange(p, end);
+      const others = Math.min(now, p.air!.base);
+      moveBase(p, end, others);
+      return said('turn base now', 'turning base');
+    }
+    case 'around':
+      world.goAround(p, `${me} sent around`, -40);
+      world.tell(p, `${me}, go around`);
+      return { ok: true, text: `Going around, ${me}` };
+    case 'exit': {
+      if (!choice || !CONNECTORS[choice]) return { ok: false, text: 'No such exit' };
+      const possible = world.exits(p, p.hustle ? 2.8 : 2.4).some((e) => e.id === choice);
+      if (!possible) return said(`exit at ${choice}`, `unable ${choice}, too fast`, false);
+      p.exit = choice; p.exitChosen = true; world.chosenIn.delete(me);
+      if (p.phase === 'rollout') world.buildRollout(p);
+      return said(`exit at ${choice}`, `${choice}`);
+    }
+    case 'expedite':
+      p.hustle = true;
+      if (p.phase === 'rollout') {
+        const sooner = p.exitChosen ? undefined : world.exits(p, 2.7)[0];
+        if (sooner && !world.blocks.ownerOf(`n:H:${sooner.id}`)) { p.exit = sooner.id; world.chosenIn.delete(me); }
+        world.buildRollout(p);
+      }
+      return said('expedite off the runway', 'expediting');
+    case 'taxi': {
+      const list = world.taxiChoices(p), pick = list.find((c) => c.id === choice) ?? (choice ? undefined : list[0]);
+      if (!pick) return { ok: false, text: 'That route is no longer open' };
+      const early = p.arrival && p.phase !== 'taxiIn';
+      if (!early) {
+        const by = world.routeBlocked(p, pick.route);
+        if (by) return { ok: false, text: `Blocked by ${by}: they would meet head-on` };
+      }
+      const words = pick.route.via.filter((v) => !/^(T\d|cross)/.test(v)).join(', ');
+      if (early) {
+        world.chosenIn.set(me, pick.route); p.routed = true;
+        if (p.phase === 'rollout') world.buildRollout(p);
+      } else world.assign(p, pick.route);
+      return said(p.arrival ? `taxi to gate ${p.stand} via ${words}` : `runway ${end} at ${pick.target.slice(2)}, taxi via ${words}`, `via ${words}`);
+    }
+    case 'hold': p.holdPosition = true; return said('hold position', 'holding');
+    case 'continue': p.holdPosition = false; return said('continue', 'continuing');
+    case 'cross': world.cross(p); return said(`cross runway ${end}`, `crossing ${end}`);
+    case 'lineup': world.startEntering(p); return said(`runway ${end}, line up and wait`, `line up and wait ${end}`);
+    case 'takeoff':
+      p.takeoff = true;
+      return said(`runway ${end}, cleared for takeoff`, `cleared for takeoff ${end}`);
+    case 'immediate':
+      if (p.type.wake === 'heavy' && p.phase === 'holding') return said(`runway ${end}, cleared immediate takeoff`, 'unable immediate, we need a moment', false);
+      p.takeoff = true; p.hustle = true; p.delay = Math.min(p.delay, 0.6);
+      return said(`runway ${end}, cleared immediate takeoff`, `rolling ${end}`);
+    case 'cancel':
+      p.takeoff = false; p.hustle = false;
+      if (p.phase === 'entering') p.drive!.stopAt = Math.max(p.lineupSpot, p.drive!.s + (p.v * p.v) / 1.6);
+      return said('hold position, cancel takeoff', 'holding position');
+  }
+}
+export const DEFAULT_BASE = BASE;

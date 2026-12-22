@@ -1,0 +1,186 @@
+// Moving a plane along the ground: speed limits from the turns, braking for whatever is ahead,
+// reserving blocks, and the main wheels cutting corners behind the nose wheel.
+import type { Blocks, Claim } from './blocks.ts';
+import { Path, type P2, clamp, wrap } from './geom.ts';
+import type { Drive, Plane } from './plane.ts';
+import { tailLength } from './plane.ts';
+import { type BlockSpan, type Route, routeBlocks, routePoints } from './routes.ts';
+import { EDGES } from './network.ts';
+
+export const TAXI_SPEED = 11; // m/s, about 21 knots
+const TURN_G = 1.05; // sideways, m/s2
+const BRAKE = 0.95;
+const ACCEL = 0.62;
+const PUSH_SPEED = 1.7;
+/** Kept between a stopped nose and the end of the ground it holds. */
+const MARGIN = 9;
+
+export interface Way {
+  points: readonly P2[];
+  /** Where the blocks begin along `points`. */
+  spans: readonly BlockSpan[];
+  nodes: readonly { id: string; u: number }[];
+  route: Route | null;
+}
+
+/** Ways joined end to end. */
+export function join(...ways: Way[]): Way {
+  const points: P2[] = [], spans: BlockSpan[] = [], nodes: { id: string; u: number }[] = [];
+  let at = 0;
+  for (const w of ways) {
+    const first = w.points[0]!, last = points[points.length - 1];
+    if (last) {
+      const gap = Math.hypot(first[0] - last[0], first[1] - last[1]);
+      if (gap > 0.05) { points.push(first); at += gap; }
+    } else points.push(first);
+    for (const b of w.spans) {
+      const prev = spans[spans.length - 1];
+      if (prev && prev.id === b.id) prev.to = at + b.to;
+      else spans.push({ id: b.id, from: at + b.from, to: at + b.to });
+    }
+    nodes.push(...w.nodes.map((n) => ({ id: n.id, u: at + n.u })));
+    for (let i = 1; i < w.points.length; i++) {
+      const p = w.points[i]!, q = w.points[i - 1]!;
+      points.push(p); at += Math.hypot(p[0] - q[0], p[1] - q[1]);
+    }
+  }
+  return { points, spans, nodes, route: [...ways].reverse().find((w) => w.route)?.route ?? null };
+}
+export const plain = (points: readonly P2[]): Way => ({ points, spans: [], nodes: [], route: null });
+export function along(route: Route): Way {
+  let u = 0;
+  const nodes = [{ id: route.nodes[0]!, u: 0 }];
+  route.legs.forEach((l, i) => { u += EDGES[l.edge]!.length; nodes.push({ id: route.nodes[i + 1]!, u }); });
+  return { points: routePoints(route), spans: routeBlocks(route), nodes, route };
+}
+
+export interface DriveOptions {
+  radius?: number;
+  reverse?: boolean;
+  /** Extra limits: from path-original distance u0 to u1 no faster than v (or free of the taxi limit). */
+  zones?: readonly { from: number; to: number; speed: number }[];
+  brake?: number;
+}
+
+export function makeDrive(way: Way, { radius = 30, reverse = false, zones = [], brake = BRAKE }: DriveOptions = {}): Drive {
+  const path = new Path(way.points, radius);
+  const n = path.xs.length, limits = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const zone = zones.find((z) => path.us[i]! >= z.from && path.us[i]! <= z.to);
+    // look a little either side, so one sharp sample cannot make a plane twitch
+    const bend = (path.bend[Math.max(0, i - 1)]! + path.bend[i]! * 2 + path.bend[Math.min(n - 1, i + 1)]!) / 4;
+    const turning = Math.sqrt(TURN_G / Math.max(bend, 1e-5));
+    limits[i] = zone ? zone.speed : Math.min(reverse ? PUSH_SPEED : TAXI_SPEED, Math.max(2.2, turning));
+  }
+  for (let i = n - 2; i >= 0; i--) {
+    const d = path.ss[i + 1]! - path.ss[i]!;
+    limits[i] = Math.min(limits[i]!, Math.sqrt(limits[i + 1]! ** 2 + 2 * brake * d));
+  }
+  return {
+    path, s: 0, reverse, limits, brake, route: way.route,
+    spans: way.spans.map((b) => ({ id: b.id, from: path.sOf(b.from), to: path.sOf(b.to) })),
+    nodes: way.nodes.map((m) => ({ id: m.id, s: path.sOf(m.u) })),
+    clearTo: way.spans.length ? path.sOf(way.spans[0]!.from) : path.length,
+    stopAt: path.length,
+  };
+}
+
+/** How far the plane reaches ahead of and behind its reference wheel, along the path. */
+const reach = (p: Plane): [number, number] => p.drive!.reverse
+  ? [tailLength(p) - p.type.wheelbase, p.type.wheelbase + p.type.nose]
+  : [p.type.nose, tailLength(p)];
+
+/** Blocks from where the plane stands to the end of its way. */
+export function claimOf(p: Plane): Claim {
+  const d = p.drive;
+  if (!d) return { id: p.id, held: p.held, ahead: [] };
+  const back = d.s - reach(p)[1];
+  return { id: p.id, held: p.held, ahead: d.spans.filter((b) => b.to > back && !p.held.has(b.id)).map((b) => b.id) };
+}
+
+export interface Rules {
+  blocks: Blocks;
+  claims(): readonly Claim[];
+  /** Blocks kept free for a plane leaving the runway. */
+  kept(block: string, id: string): string | undefined;
+}
+
+/** Reserve the ground needed to keep moving. */
+export function reserve(p: Plane, rules: Rules): void {
+  const d = p.drive!;
+  const [front, rear] = reach(p);
+  for (const b of d.spans) {
+    if (b.to < d.s - rear && p.held.has(b.id) && !d.spans.some((c) => c !== b && c.id === b.id && c.to >= d.s - rear)) {
+      rules.blocks.release(b.id, p.id); p.held.delete(b.id);
+    }
+  }
+  p.blockedBy = null;
+  const want = Math.min(d.stopAt + front, d.s + front + (p.v * p.v) / (2 * d.brake) + 45);
+  for (const b of d.spans) {
+    if (b.to <= d.clearTo + 1e-6) continue;
+    if (b.from > want) break;
+    if (!p.held.has(b.id)) {
+      const by = rules.blocks.blocker(b.id, p.id) ?? rules.kept(b.id, p.id);
+      if (by) { p.blockedBy = by; break; }
+      if (!rules.blocks.safe(rules.claims(), p.id, [b.id])) { p.blockedBy = 'traffic'; break; }
+      rules.blocks.take(b.id, p.id); p.held.add(b.id);
+    }
+    d.clearTo = b.to;
+  }
+  if (d.spans.length && d.clearTo >= d.spans[d.spans.length - 1]!.to - 1e-6) d.clearTo = Infinity;
+}
+
+/** Room left before the plane must be standing still. */
+export function room(p: Plane): number {
+  const d = p.drive!;
+  const [front] = reach(p);
+  return Math.min(d.stopAt - d.s, d.clearTo - MARGIN - front - d.s);
+}
+
+const limitAt = (d: Drive, s: number): number => {
+  const i = d.path.indexAt(s);
+  return Math.min(d.limits[i]!, d.limits[Math.min(i + 1, d.limits.length - 1)]!);
+};
+
+/** One step along the ground. */
+export function roll(p: Plane, dt: number, options: { accel?: number; brake?: number; coast?: number; quick?: boolean } = {}): void {
+  const d = p.drive!;
+  const brake = options.brake ?? d.brake;
+  const gap = p.holdPosition && !d.reverse ? Math.min(room(p), (p.v * p.v) / (2 * brake)) : room(p);
+  const target = Math.min(limitAt(d, d.s) * (options.quick ? 1.2 : 1), Math.sqrt(2 * brake * 0.92 * Math.max(0, gap)));
+  const before = p.v;
+  if (target >= p.v) p.v = Math.min(target, p.v + (options.accel ?? (d.reverse ? 0.3 : ACCEL)) * dt);
+  else p.v = Math.max(target, p.v - Math.max(brake * 1.25, options.coast ?? 0) * dt);
+  if (p.v < 0.12 && gap < 0.4) p.v = 0;
+  p.brakes = clamp((before - p.v) / dt / 2.5, 0, 1);
+  d.s = Math.min(d.s + p.v * dt, d.s + Math.max(0, gap) + 0.02);
+  follow(p, p.v * dt);
+}
+
+/** Put the body where the wheels are. */
+export function follow(p: Plane, moved: number): void {
+  const d = p.drive!;
+  const q = d.path.at(d.s);
+  if (d.reverse) {
+    // pushed back: the main wheels follow the line, the nose swings
+    p.h = wrap(q.h + Math.PI);
+    p.x = q.x + Math.cos(p.h) * p.type.wheelbase; p.z = q.z + Math.sin(p.h) * p.type.wheelbase;
+    p.steer = 0;
+    return;
+  }
+  p.x = q.x; p.z = q.z;
+  const off = wrap(q.h - p.h);
+  p.steer = clamp(off, -1.2, 1.2);
+  p.h = wrap(p.h + (Math.sin(off) * moved) / p.type.wheelbase);
+}
+
+/** Put the plane on a new way, keeping any ground it already holds there. */
+export function setDrive(p: Plane, d: Drive, blocks: Blocks): void {
+  const [, rear] = p.drive === null ? [0, 0] : reach(p);
+  void rear;
+  p.drive = d;
+  const used = new Set(d.spans.map((b) => b.id));
+  for (const b of [...p.held]) if (!used.has(b)) { blocks.release(b, p.id); p.held.delete(b); }
+  d.clearTo = d.spans.length ? d.spans[0]!.from : Infinity;
+  for (const b of d.spans) { if (!p.held.has(b.id)) break; d.clearTo = b.to; }
+}
