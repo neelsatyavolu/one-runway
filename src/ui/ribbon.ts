@@ -90,7 +90,7 @@ export class Ribbon {
     c.fillStyle = INK.desk; c.textAlign = 'left'; c.font = code(12);
     const x = Math.max(x0 + (land ? 10 : 6), 78);
     const label = `${land ? '▼' : kind === 'cross' ? '↕' : '▲'}${id}`;
-    if (width > 78) c.fillText(label, x, y + h / 2 + 1); else { c.fillText(id.slice(0, 3), x, y + h / 2 - 6); c.fillText(id.slice(3), x, y + h / 2 + 8); }
+    if (width > 78) c.fillText(label, x, y + h / 2 + 1); else if (width > 30) { c.fillText(id.slice(0, 3), x, y + h / 2 - 6); c.fillText(id.slice(3), x, y + h / 2 + 8); }
     c.restore();
     this.hits.push({ id, x0, x1: x0 + width });
   }

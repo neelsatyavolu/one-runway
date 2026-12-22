@@ -35,6 +35,8 @@ export class World {
   readonly traffic: Traffic;
   readonly scenario: Scenario;
   time = 0;
+  /** Shift time at which the player took over; what came before does not count. */
+  opened = 0;
   score = 0;
   end: RunwayEnd;
   alerts: Alert[] = [];
@@ -56,8 +58,14 @@ export class World {
     this.traffic = new Traffic(this);
   }
 
+  /** Hands a running airport to the player: keeps the planes, forgets the record. */
+  handOver(): void {
+    this.opened = this.time; this.score = 0; this.events.length = this.radio.length = this.uses.length = 0;
+    this.stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
+    for (const p of this.planes) p.waiting = 0;
+  }
   /** Clock time in seconds since midnight. */
-  get clock(): number { return this.scenario.start + this.time; }
+  get clock(): number { return this.scenario.start + this.time - this.opened; }
   plane(id: string): Plane | undefined { return this.planes.find((p) => p.id === id); }
 
   // ---- making planes
@@ -497,7 +505,7 @@ export class World {
     this.leaveScene();
     if (tick % 5 === 0) this.watch();
     this.collisions();
-    if (this.time >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
+    if (this.time - this.opened >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
   }
 
   /** The wind turns: everyone already on the way uses the old runway, then the airport reverses. */

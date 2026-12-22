@@ -11,7 +11,7 @@ interface Orbit { x: number; y: number; z: number; far: number; yaw: number; til
 export class Cameras {
   mode: CameraMode = 'tower';
   readonly focus = new Vector3(1400, 0, 0);
-  private yaw = Math.PI / 2; private tilt = -0.12; private fov = 52;
+  private yaw = Math.PI / 2; private tilt = -0.145; private fov = 38;
   private over: Orbit = { x: 1430, y: 0, z: 60, far: 2300, yaw: -Math.PI / 2, tilt: 1.02 };
   private chase: Orbit = { x: 0, y: 0, z: 0, far: 95, yaw: 2.5, tilt: 0.2 };
   private plane: string | null = null;
@@ -58,7 +58,7 @@ export class Cameras {
     if (mode === this.mode && plane === this.plane) return;
     if (mode === 'follow' && !plane) return;
     this.from.copy(this.eye); this.fromLook.copy(this.look); this.moving = this.calm ? 1 : 0;
-    if (mode === 'tower' && this.mode === 'tower') { this.yaw = Math.PI / 2; this.tilt = -0.12; this.fov = 52; }
+    if (mode === 'tower' && this.mode === 'tower') { this.yaw = Math.PI / 2; this.tilt = -0.145; this.fov = 38; }
     this.mode = mode; this.plane = plane;
   }
   follow(id: string | null): void { if (this.mode === 'follow' && id && id !== this.plane) this.set('follow', id); }

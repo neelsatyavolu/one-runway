@@ -40,32 +40,33 @@ export function paused(settings: Settings, change: (s: Partial<Settings>) => voi
 
 export function results(game: Game, record: boolean, again: () => void, leave: () => void, replay: ((at: number) => void) | null): void {
   const w = game.world, s = w.stats, crash = w.over === 'crash';
-  const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time)) * 3600;
+  const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time - w.opened)) * 3600;
   const fig = (name: string, value: string, big = false) => h('div', { className: big ? 'big' : '' }, h('dt', {}, name), h('dd.code', {}, value));
   const headline = crash ? 'Two planes met' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
   const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? '' : `${w.scenario.target} points makes a good shift.`}`;
-  const notable = w.events.filter((e) => e.points < 0 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
+  const notable = w.events.filter((e) => e.points <= -50 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
   const first = h('button.cmd.main', { type: 'button', onclick: again }, 'Play again');
   box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),
     h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
     h('div.long', { tabIndex: 0, 'aria-label': 'The whole shift on the runway' }, unrolled(w, replay)),
-    h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at)), e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
+    replay ? h('p.tip', {}, 'Click anywhere on the runway strip to watch that moment again.') : null,
+    h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at - w.opened)), e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
     h('div.row', {}, first, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
   first.focus();
 }
 
 /** The whole shift's ribbon, one long strip of asphalt. */
 function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasElement {
-  const canvas = h('canvas'), px = Math.max(850 / Math.max(60, w.time), 0.9), width = Math.min(12000, w.time * px + 40), height = 92, d = 2;
+  const canvas = h('canvas'), px = Math.max(850 / Math.max(60, w.time - w.opened), 0.9), from = w.opened, width = Math.min(12000, (w.time - from) * px + 40), height = 92, d = 2;
   canvas.width = width * d; canvas.height = height * d; canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
   const c = canvas.getContext('2d')!; c.scale(d, d);
   c.fillStyle = INK.asphalt; c.fillRect(0, 18, width, 56);
   c.fillStyle = '#eef2ea2e'; for (let x = 0; x < width; x += 26) c.fillRect(x, 45, 14, 2);
   c.font = code(12, 500); c.fillStyle = INK.soft;
-  for (let t = Math.ceil(w.scenario.start / 120) * 120 - w.scenario.start; t < w.time; t += 120) c.fillText(clock(w.scenario.start + t), t * px, 12);
-  for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect(u.from * px, u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), 21); }
-  for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); c.moveTo(e.at * px, 76); c.lineTo(e.at * px - 5, 87); c.lineTo(e.at * px + 5, 87); c.fill(); }
-  if (replay) { canvas.style.cursor = 'pointer'; canvas.title = 'Click to watch that moment again'; canvas.onclick = (e) => replay(Math.max(0, e.offsetX / px - 12)); }
+  for (let t = Math.ceil(w.scenario.start / 120) * 120 - w.scenario.start; t < w.time - from; t += 120) c.fillText(clock(w.scenario.start + t), t * px, 12);
+  for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect((u.from - from) * px, u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), 21); }
+  for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); const x = (e.at - from) * px; c.moveTo(x, 76); c.lineTo(x - 5, 87); c.lineTo(x + 5, 87); c.fill(); }
+  if (replay) { canvas.style.cursor = 'pointer'; canvas.title = 'Click to watch that moment again'; canvas.onclick = (e) => replay(from + Math.max(0, e.offsetX / px - 12)); }
   return canvas;
 }
 
@@ -89,7 +90,7 @@ export function replayBar(r: Playing, w: World, plane: string | null, camera: (m
   const quick = b('Half speed', () => { r.speed = r.speed === 1 ? 0.5 : 1; quick.setAttribute('aria-pressed', String(r.speed !== 1)); });
   box().replaceChildren(h('div.replay', { role: 'toolbar', 'aria-label': 'Replay' }, time, play, b('Back 10 s', () => { r.at -= 10; }), b('On 10 s', () => { r.at += 10; }), quick, h('span.grow'),
     b('Tower', () => camera('tower', null)), b('Map', () => camera('overhead', null)), plane ? b(`Follow ${plane}`, () => camera('follow', plane)) : null, h('button.cmd.main', { type: 'button', onclick: back }, 'Back to results')));
-  line = { clock: time, start: w.scenario.start, play };
+  line = { clock: time, start: w.scenario.start - w.opened, play };
 }
 export function replayTick(r: Playing): void {
   if (!line) return; const s = Math.floor(line.start + r.at) % 86400;

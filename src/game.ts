@@ -13,6 +13,7 @@ export type MenuKind = 'exits' | 'routes';
 export interface MenuItem { id: string; title: string; detail: string; figure: string; blocked: string | null; route: Route | null; points: P2[] }
 export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: number }
 
+const HANDOVER = 200; // seconds
 const SPEEDS = [1, 2, 4] as const;
 
 export class Game {
@@ -31,8 +32,15 @@ export class Game {
   constructor(scenario: Scenario, demo = false, seed?: number) {
     this.world = new World(scenario, seed);
     this.demo = demo ? new Autopilot(this.world) : null;
+    if (!demo && !scenario.assist) this.handOver();
   }
 
+  /** The last controller worked the first minutes, so the shift opens with planes on the move. */
+  private handOver(): void {
+    const w = this.world, before = new Autopilot(w);
+    for (let i = 0; i < HANDOVER / STEP && !w.over; i++) { w.step(); before.step(); }
+    w.handOver();
+  }
   tick(dt: number): void {
     if (this.paused || this.world.over) return;
     this.rest += Math.min(dt, 0.1) * this.speed;
