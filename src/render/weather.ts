@@ -1,0 +1,85 @@
+// Sun, sky, light, haze and fog for a time of day at San Diego.
+import { Color, DirectionalLight, HemisphereLight, type PerspectiveCamera, type Scene, Vector3, type WebGLRenderer } from 'three';
+import type { Scenario } from '../sim/scenario.ts';
+import type { Conditions } from './sky/conditions.ts';
+import { type Lighting, lightingFor } from './sky/lighting.ts';
+import { type Sky, type SkyLook, createSky } from './sky/sky.ts';
+import { shared } from './shared.ts';
+
+const LAT = (32.7338 * Math.PI) / 180;
+const RUNWAY_BEARING = 106.02;
+/** A day in mid October: declination, and solar noon by the clock (daylight time). */
+const DECLINATION = (-8.5 * Math.PI) / 180;
+const NOON = 12 + 35 / 60;
+
+/** Degrees above the horizon and compass bearing. */
+export function sunAt(seconds: number, declination = DECLINATION, noon = NOON): { azimuth: number; elevation: number } {
+  const h = ((seconds / 3600 - noon) * 15 * Math.PI) / 180;
+  const up = Math.asin(Math.sin(LAT) * Math.sin(declination) + Math.cos(LAT) * Math.cos(declination) * Math.cos(h));
+  const az = Math.atan2(-Math.cos(declination) * Math.sin(h), Math.sin(declination) * Math.cos(LAT) - Math.cos(declination) * Math.sin(LAT) * Math.cos(h));
+  return { azimuth: ((az * 180) / Math.PI + 360) % 360, elevation: (up * 180) / Math.PI };
+}
+/** A bearing and height as a direction in the runway's frame. */
+export function towards(azimuth: number, elevation: number, out = new Vector3()): Vector3 {
+  const a = ((azimuth - RUNWAY_BEARING) * Math.PI) / 180, e = (elevation * Math.PI) / 180;
+  return out.set(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a));
+}
+
+export class Weather {
+  readonly key = new DirectionalLight(0xffffff, 3);
+  readonly fill = new HemisphereLight(0xffffff, 0x777766, 0.5);
+  readonly sky: Sky;
+  lighting!: Lighting;
+  private readonly renderer: WebGLRenderer; private readonly scene: Scene;
+  private lastElevation = 999; private scenario: Scenario;
+  private readonly keyWay = new Vector3();
+
+  constructor(renderer: WebGLRenderer, scene: Scene, scenario: Scenario) {
+    this.renderer = renderer; this.scene = scene; this.scenario = scenario;
+    this.sky = createSky(renderer, shared.uNoise.value, this.look(scenario.start));
+    shared.uSkyMap.value = this.sky.lookup;
+    scene.add(this.sky.dome, this.key, this.key.target, this.fill);
+    scene.environment = this.sky.environment;
+    this.key.castShadow = true;
+    const s = this.key.shadow; s.mapSize.set(2048, 2048); s.camera.near = 100; s.camera.far = 6000; s.bias = -0.0004; s.normalBias = 0.6;
+  }
+  conditions(): Conditions {
+    const { fog, cloud } = this.scenario;
+    return { overcast: cloud > 0.8 ? 0.85 : cloud > 0.55 ? 0.35 : 0, fog, cumulus: Math.min(0.62, cloud), cirrus: cloud < 0.8 ? 0.35 : 0, rain: 0, extinction: 3 / (fog > 0.5 ? 1500 : 60000), tint: 'water' };
+  }
+  private look(clock: number): SkyLook {
+    const c = this.conditions(), sun = sunAt(clock), moon = { ...sunAt(clock - 8.2 * 3600, 0.2), fraction: 0.8 };
+    this.lighting = lightingFor({ sun, moon, conditions: c, minutes: (clock / 60) % 1440 });
+    this.lastElevation = sun.elevation;
+    return { sun: towards(sun.azimuth, sun.elevation), moon: towards(moon.azimuth, moon.elevation), moonFraction: moon.fraction, lighting: this.lighting, cumulus: c.cumulus, cirrus: c.cirrus, extinction: c.fog > 0.5 ? c.extinction : 0, fogHeightM: 90, fog: c.fog > 0.5 ? c.fog * 0.75 : 0 };
+  }
+  use(scenario: Scenario, clock: number): void {
+    this.scenario = scenario;
+    this.sky.set(this.look(clock), true); this.sky.work(true); this.apply();
+    this.scene.environment = this.sky.environment;
+  }
+  update(clock: number, dt: number, focus: Vector3, reach: number, camera: PerspectiveCamera): void {
+    if (Math.abs(sunAt(clock).elevation - this.lastElevation) > 0.12) { this.sky.set(this.look(clock), true); this.apply(); }
+    this.sky.work();
+    this.sky.drift.x += dt * 0.0006; this.sky.drift.y += dt * 0.0003;
+    // the shadow map follows what is being looked at, in whole texels so edges do not crawl
+    const s = this.key.shadow, texel = (reach * 2) / s.mapSize.x;
+    if (Math.abs(s.camera.right - reach) > reach * 0.02) { s.camera.left = s.camera.bottom = -reach; s.camera.right = s.camera.top = reach; s.camera.updateProjectionMatrix(); s.normalBias = Math.max(0.1, texel * 0.9); }
+    const t = this.key.target.position; t.set(Math.round(focus.x / texel / 8) * texel * 8, 0, Math.round(focus.z / texel / 8) * texel * 8);
+    this.key.position.copy(t).addScaledVector(this.keyWay, 3000);
+    void camera;
+  }
+  private apply(): void {
+    const l = this.lighting, f = shared;
+    this.key.color.setRGB(...l.key.colour); this.key.intensity = l.key.intensity; this.key.shadow.intensity = l.shadowStrength;
+    towards(l.key.azimuth, l.key.elevation, this.keyWay);
+    this.fill.color.setRGB(...l.fill.sky); this.fill.groundColor.setRGB(...l.fill.ground); this.fill.intensity = l.fill.intensity;
+    this.scene.environmentIntensity = l.envIntensity * 0.75;
+    this.renderer.toneMappingExposure = l.exposure;
+    f.uDark.value = l.dark; f.uWindows.value = l.windows; f.uLampGain.value = l.flood;
+    f.uFogColour.value.copy(new Color().setRGB(...l.air.fogColour));
+    const thick = this.scenario.fog;
+    f.uFog.value.set(thick > 0.5 ? 0.0021 * thick : 0, 75);
+    f.uHaze.value = 2.6e-5 + this.scenario.cloud * 2e-5;
+  }
+}

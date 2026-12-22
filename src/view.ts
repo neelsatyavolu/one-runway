@@ -10,7 +10,7 @@ export interface View {
   pick(x: number, y: number): string | null;
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void;
   resize(): void;
-  camera(mode: CameraMode, plane?: string | null): void;
+  setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;
   dispose(): void;
 }

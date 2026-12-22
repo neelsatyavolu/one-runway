@@ -1,0 +1,108 @@
+// The 3D airport. Draws a Game; never changes it.
+import { type Mesh, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import type { Game } from '../game.ts';
+import type { P2 } from '../sim/geom.ts';
+import { SCENARIOS } from '../sim/scenario.ts';
+import type { Scenario } from '../sim/scenario.ts';
+import type { World } from '../sim/world.ts';
+import type { CameraMode, Spot, View } from '../view.ts';
+import { Cameras } from './cameras.ts';
+import { Fleet } from './fleet.ts';
+import { landMesh, picture } from './land.ts';
+import { shared } from './shared.ts';
+import { type Things, cityMesh } from './buildings.ts';
+import { JetBridges, terminalMesh } from './terminals.ts';
+import { trees } from './trees.ts';
+import { Weather } from './weather.ts';
+
+export type Quality = 'high' | 'medium' | 'low';
+const FIRST = ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
+
+export class Airport implements View {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(50, 1, 5, 70000);
+  readonly cameras: Cameras;
+  readonly fleet: Fleet;
+  readonly weather: Weather;
+  private height: (x: number, z: number) => number = () => 0;
+  private readonly bridges = new JetBridges();
+  private tower: Mesh | null = null;
+  private spots = new Map<string, Spot>();
+  private world: World | null = null;
+  private tick = 0;
+  private readonly v = new Vector3();
+  private readonly ray = new Raycaster();
+  private quality: Quality;
+
+  private constructor(stage: HTMLElement, quality: Quality) {
+    this.quality = quality;
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
+    const r = this.renderer;
+    r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.toneMapping = ACESFilmicToneMapping;
+    stage.replaceChildren(r.domElement);
+    this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
+    this.fleet = new Fleet(this.scene, r.capabilities.getMaxAnisotropy());
+    this.cameras = new Cameras(this.camera, r.domElement);
+    this.resize();
+  }
+  static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
+    const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 10, 'Rolling out San Diego'); return v; });
+    const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
+    const [land, near, mid, far, mask, maskFar, field, , things] = await Promise.all([
+      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)),
+    ]);
+    const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field });
+    const built = terminalMesh(); a.tower = built.tower;
+    a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, ...trees(things.trees, quality === 'low' ? 0.35 : 1));
+    progress(1, 'Ready');
+    return a;
+  }
+
+  get mode(): CameraMode { return this.cameras.mode; }
+  setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
+  resize(): void {
+    const cap = { high: 2, medium: 1.5, low: 1 }[this.quality];
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
+  }
+  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { void on; void others; }
+
+  draw(game: Game, dt: number): void {
+    const w = game.world, c = this.camera;
+    if (w !== this.world) { this.world = w; this.fleet.dispose(); this.setScenario(w.scenario, w.clock); }
+    this.tick++;
+    shared.uTime.value += game.paused ? 0 : dt;
+    this.cameras.follow(game.selected);
+    this.cameras.update(w, dt, this.height);
+    this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
+    const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
+    this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
+    this.bridges.update(w, game.paused ? 0 : dt * game.speed);
+    if (this.tower) this.tower.visible = this.cameras.mode !== 'tower';
+    c.updateMatrixWorld();
+    this.placeSpots(w);
+    this.renderer.render(this.scene, c);
+  }
+  private placeSpots(w: World): void {
+    this.spots.clear();
+    for (const p of w.planes) {
+      const back = p.type.length * 0.4, v = this.v.set(p.x - Math.cos(p.h) * back, p.alt + p.type.length * 0.16, p.z - Math.sin(p.h) * back);
+      const near = v.distanceTo(this.camera.position);
+      v.project(this.camera);
+      const ahead = this.camera.getWorldDirection(new Vector3()).dot(new Vector3(p.x, p.alt, p.z).sub(this.camera.position)) > 0;
+      const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight;
+      this.spots.set(p.id, { x, y, near, on: ahead && x > 0 && x < innerWidth && y > 48 && y < innerHeight - 136 });
+    }
+  }
+  spot(id: string): Spot | null { return this.spots.get(id) ?? null; }
+  pick(x: number, y: number): string | null {
+    this.ray.setFromCamera(new Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
+    let best: string | null = null, near = 34;
+    for (const [id, s] of this.spots) { if (!s.on) continue; const d = Math.hypot(s.x - x, s.y - y); const grab = Math.max(34, 1400000 / (s.near * s.near) + 24000 / s.near); if (d < Math.min(near === 34 ? grab : near, grab)) { near = d; best = id; } }
+    return best;
+  }
+  setCamera(mode: CameraMode, plane: string | null): void { this.cameras.set(mode, plane); }
+  dispose(): void { this.fleet.dispose(); this.renderer.dispose(); }
+}

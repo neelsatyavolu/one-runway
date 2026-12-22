@@ -146,7 +146,7 @@ export class Hud {
     const s: Strip = { root: h('button.strip', { type: 'button', tabIndex: -1 }), name, type, num: h('span.num.code'), state: h('span.state'), side: h('span.side') };
     s.root.append(h('span', {}, name, type), s.num, s.state, s.side);
     s.root.onclick = () => this.game.select(p.id);
-    s.root.ondblclick = () => this.view.camera('follow', p.id);
+    s.root.ondblclick = () => this.view.setCamera('follow', p.id);
     this.strips.set(key, s);
     return s;
   }

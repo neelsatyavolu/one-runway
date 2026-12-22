@@ -1,0 +1,53 @@
+# Aircraft model sources
+
+Every model below is converted from the named FlightGear aircraft by the scripts in
+`viewer/models/` (`aircraft/convert.py` with `aircraft/configs/`). The converted files and
+the textures derived from upstream ones are distributed under the same licence as their
+source. The public site carries the licence texts in `/models/aircraft/licences/`, this
+list as `/models/aircraft/SOURCES.txt`, and our scripts as
+`/models/aircraft/conversion-source.zip`; with the upstream downloads named here that is
+the complete source. Airline names and logos belong to their owners.
+
+The light aircraft (`c172`), the business jets `c25b`, `c560`, `c56x`, `c68a`, `c700`,
+`e550`, `cl35`, `glex`, `gl7t`, `f2th`, `f900`, `fa7x` and `g280`, and the King Airs `be20`
+and `be9l` are our own models, drawn by script from published dimensions
+(`aircraft/build.py`). `b737`, `b739`, `b38m`, `b39m`, `b753`, `b764`, `b789`, `b78x`,
+`a35k`, `a339`, `e170`, `e290`, `bcs1`, `cl60`, `glf4` and `glf5` are derived from a
+neighbouring type (fuselage plugs, engines, wingtips, wing span): upstream has no model of
+them.
+
+| Source | Models | Licence | Authors | Download | SHA-256 |
+|---|---|---|---|---|---|
+| 737-800 | b738, b737, b739, b38m, b39m | GPL-2.0 | FlightGear 737-800 authors (Gary Neely, Michael Soitanen, Joshua Davidson, legoboyvdlp and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/737-800.zip | `0d2b71223ecff73a45efb63653e26cf5a2d53658c3ad5ab31bda0f7ee3a38198` |
+| 747-400 | b744 | GPL-2.0 | FlightGear 747-400 authors (Gijs de Rooy, Syd Adams and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/747-400.zip | `b921c08b11fe6f76c758bc4117c327170b6759b5327ee08a989e2bdb5c26a159` |
+| 747-8i | b748 | GPL-2.0 | FlightGear 747-8i authors (Michael Sgier and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/747-8i.zip | `f0629910c3dfd8b37c00604bded7ad56e11fed97cfa14a7af8d45f911dec9e03` |
+| 757-200 | b752, b753 | GPL (see licence file) | FlightGear 757-200 authors (Liam Gathercole, Isaias V. Prestes, StuartC and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/757-200.zip | `9723e097996e8b6872610f2ffbd3534078870bdeefba4d51919c36419c92e831` |
+| 767-300 | b763, b764 | GPL-3.0 | FlightGear 767-300 authors (Isaias V. Prestes, Liam Gathercole, Michael Soitanen and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/767-300.zip | `163828d3435921cceb1b49501d53a71efcb9d85ce3244f2aa2683f11eb0531f0` |
+| 777 | b77w, b772 | GPL-2.0 | FlightGear 777 authors (Syd Adams, Gijs de Rooy, Jon Ortuno, Josh Davidson and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/777.zip | `d18a3ca74534e1d80c27bdc12fc3e5e27d2f797276caa52a76acacadc136b71e` |
+| 787-8 | b788, b789, b78x | GPL-2.0 | FlightGear 787-8 authors (Omega95, Redneck, Jentron, Thomas Albrecht and others; see Authors.txt) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/787-8.zip | `9061f74b83edeacbbc0b205c128494edb81a29b5b35530e21f1660ddd32018c6` |
+| A320-family | a320, a319, a321, a20n, a21n | GPL-2.0 | FlightGear A320-family authors (Josh Davidson (it0uchpods), Jonathan Redpath, legoboyvdlp, merspieler and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/A320-family.zip | `173135d658b5c8c612a486aefc40d4932a4bd6cd7000315227c659b7da7befe6` |
+| A330-200 | a332 | GPL-2.0 | FlightGear A330 authors (Narendran Muraleedharan, Jonathan Redpath, Josh Davidson and contributors; FGMEMBERS) | https://codeload.github.com/FGMEMBERS/A330-200/zip/refs/heads/master | `342a09d5e50faa01ed502867105acc8e908c835ca7d4c1008d654a7be37aae66` |
+| A330-300 | a333, a339 | GPL-2.0 | FlightGear A330 authors (Narendran Muraleedharan, Jonathan Redpath, Josh Davidson and contributors; FGMEMBERS) | https://codeload.github.com/FGMEMBERS/A330-300/zip/refs/heads/master | `54968aadac4511f71f188ee759412870d9f1978d13431eef52bda8088c7c6e54` |
+| A350XWB | a359, a35k | GPL-2.0 | FlightGear A350XWB authors (Josh Davidson, Merlin Fisher and contributors; Ger272/A350XWB) | https://codeload.github.com/Ger272/A350XWB/zip/refs/heads/master | `e96e7e5160edaaa396e9e4a6e5c04bac1133b926aebeed26d0d6758acb9e322b` |
+| A380 | a388 | GPL, stated in A380-set.xml; no licence file | FlightGear A380 authors (Gary Brown, Muhammad Mujtaba Zaidi and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/A380.zip | `7cdf95e00376654dd1b0e8f8740dc5968cb665a64299a7d30267e23794d3bfc8` |
+| CRJ-200 | crj2, cl60 | GPL-2.0 | FlightGear CRJ-200 authors (Joshua Wilson, Nick Inzucchi and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/CRJ-200.zip | `631f044be5b50845fc8e15e513ce5d2b71492d443e69f553822091dd4d6ef027` |
+| CRJ700-family | crj9, crj7 | CC-BY-4.0 for models and textures | FlightGear CRJ700-family authors (Ryan Miller and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/CRJ700-family.zip | `ebb870a81c6437839cd79f8bacbdb55713f20d1b733e5cc155f985dd938faec7` |
+| CSeries | bcs3, bcs1 | GPL-2.0 | FlightGear CSeries authors (GodBoyBr/CSeries and contributors) | https://codeload.github.com/GodBoyBr/CSeries/zip/refs/heads/main | `84b045295d562b0aa5bb74140245a31566412324cad3e111b8127bbff3ad86bb` |
+| Dauphin | as65 | GPL-2.0 | FlightGear Dauphin authors (Alexandre Guilhem, Maik Justus and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/Dauphin.zip | `572f793209d464fc4b0d76012d322f889067f22da2c17d1f675df4053f1938c6` |
+| E-jet-family | e75l, e170, e290 | GPL-2.0 | FlightGear E-jet family authors (D-ECHO, Raphael Davis, Tobias Dammers and contributors) | https://codeload.github.com/FGMEMBERS/E-jet-family/zip/refs/heads/master | `76454127c8d09442ca5a485945faf0719b96b877738419f3ee787189505ffe60` |
+| GulfstreamG550 | glf6, glf5, glf4 | GPL-2.0 | FlightGear Gulfstream G550 authors (Syd Adams and contributors) | https://codeload.github.com/FGMEMBERS/GulfstreamG550/zip/refs/heads/master | `e37ae6c187861d0b9bfe0ffeb902f967028e17e948f8da2f33830999f5171ce5` |
+| ec130 | heli | GPL-2.0 | FlightGear EC130 authors (Melchior Franz, Sebastian Mueller and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/ec130.zip | `b59de743ebe45b078b0a9f2157109679eb5aae46b8b14b958c0b03ec26990d3a` |
+
+## Models from Sketchfab
+
+These are not FlightGear conversions and are not covered by the GPL statement above. Each is
+used under the licence named, converted by `viewer/models/sketchfab/import_models.py`.
+Airline and maker names belong to their owners.
+
+| Models | Type | Title | Author | Licence | Source | Changes |
+|---|---|---|---|---|---|---|
+| c750 | Cessna Citation X | Cessna Citation X | SnowCrow | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/cessna-citation-x-1d7bb0b48301482f8145cb121268dd7f | changed: resized, split into parts, repainted and simplified |
+| e55p | Embraer Phenom 300E | Embraer_ Phenom_300E_AR_v006 | ryan_cd | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/embraer--phenom-300e-ar-v006-8087da16bf3e43f1b79ddb05b91ae246 | changed: resized, split into parts, repainted and simplified |
+| h25b | BAe 125 / Hawker 800 | Bae 125 (Raytheon Hawker 800) | helijah | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/bae-125-raytheon-hawker-800-73f446e055bf47a0920312a6c8e0156d | changed: resized, split into parts, repainted and simplified |
+| pc12 | Pilatus PC-12/47 | Pilatus PC 12/47 | helijah | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/pilatus-pc-1247-d8ab7be8b9794910930e7919d0bf3f5a | changed: resized, split into parts, repainted and simplified |
+| pc24 | Pilatus PC-24 | Pilatus PC-24 | betterspace | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/pilatus-pc-24-198282addbd841ab9408cf933069763e | changed: resized, split into parts, repainted and simplified |

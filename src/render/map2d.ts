@@ -34,7 +34,7 @@ export class MapView implements View {
     this.canvas.width = innerWidth * d; this.canvas.height = innerHeight * d;
     this.scale = Math.max(0.12, (innerWidth - (innerWidth > 860 ? 560 : 20)) / 3000);
   }
-  camera(): void {}
+  setCamera(): void {}
   dispose(): void { this.canvas.remove(); }
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes = { on, others }; }
   spot(id: string): Spot | null { return this.spots.get(id) ?? null; }

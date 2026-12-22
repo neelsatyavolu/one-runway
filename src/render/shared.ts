@@ -1,0 +1,130 @@
+// Uniforms every surface shares, and the two ways detail gets into three.js's own materials:
+// procedural patterns from the world position, and lamp light at night from one map of the airfield.
+import { type IUniform, type Material, type MeshStandardMaterial, type Texture, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector4 } from 'three';
+
+/** Four octaves of tiling value noise, one per channel. */
+function noise(size = 256): DataTexture {
+  let seed = 9176;
+  const next = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const layer = (cells: number, octaves: number) => {
+    const out = new Float32Array(size * size);
+    for (let o = 0, n = cells, amp = 0.5; o < octaves && n <= size; o++, n *= 2, amp *= 0.5) {
+      const g = Float32Array.from({ length: n * n }, next);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const fx = (x / size) * n, fy = (y / size) * n, ix = Math.floor(fx), iy = Math.floor(fy), s = (t: number) => t * t * (3 - 2 * t), u = s(fx - ix), v = s(fy - iy);
+        const at = (i: number, j: number) => g[((j % n) * n) + (i % n)]!;
+        out[y * size + x]! += amp * ((at(ix, iy) * (1 - u) + at(ix + 1, iy) * u) * (1 - v) + (at(ix, iy + 1) * (1 - u) + at(ix + 1, iy + 1) * u) * v);
+      }
+    }
+    let lo = Infinity, hi = -Infinity; for (const q of out) { lo = Math.min(lo, q); hi = Math.max(hi, q); }
+    return out.map((q) => (q - lo) / (hi - lo));
+  };
+  const parts = [layer(64, 3), layer(4, 6), layer(12, 5), layer(128, 2)], data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) for (let k = 0; k < 4; k++) data[i * 4 + k] = parts[k]![i]! * 255;
+  const t = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.colorSpace = NoColorSpace; t.needsUpdate = true;
+  return t;
+}
+const blank = new DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
+
+export const shared = {
+  uNoise: { value: noise() },
+  uTime: { value: 0 },
+  uDark: { value: 0 }, // 0 by day .. 1 full night
+  uWindows: { value: 0 }, // share of rooms lit
+  uLampGain: { value: 0 },
+  uLamps: { value: blank as DataTexture },
+  uLampRect: { value: new Vector4(0, 0, 1, 1) },
+  uSkyMap: { value: null as Texture | null },
+  uHaze: { value: 3e-5 }, // per metre, clear air
+  uFog: { value: new Vector2(0, 60) }, // thickness per metre at the ground, height it thins over
+  uFogColour: { value: new Color(0.6, 0.63, 0.68) },
+} satisfies Record<string, IUniform>;
+
+export const HELPERS = /* glsl */ `
+uniform sampler2D uNoise;
+uniform float uTime;
+uniform float uDark;
+uniform float uWindows;
+float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+/** Coverage of a stripe from..to repeating every period, fading to its mean when finer than a pixel. */
+float stripe(float x, float period, float from, float to) {
+  float w = max(fwidth(x), 1e-4), t = mod(x, period);
+  float m = clamp((t - from) / w + .5, 0., 1.) * clamp((to - t) / w + .5, 0., 1.);
+  return mix(m, (to - from) / period, smoothstep(.4, 1.4, w / (to - from)));
+}
+/** One line of this half width at distance d: at least a pixel wide, but paler as it thins. */
+float line(float d, float hw) { float w = max(fwidth(d), 1e-4); return clamp((hw - abs(d)) / w + .5, 0., 1.) * clamp(hw * 2. / w, 0., 1.); }
+float shown(float size) { return 1. - smoothstep(.2, .6, max(fwidth(vWorld.x), fwidth(vWorld.z)) / size); }
+`;
+
+export interface Patch {
+  key: string; uniforms?: Record<string, IUniform>;
+  vertexPars?: string; vertex?: string; pars?: string; color?: string; surface?: string; normal?: string; emissive?: string;
+}
+const put = (source: string, after: string, code: string) => source.replace(`#include <${after}>`, `#include <${after}>\n${code}`);
+
+export function patch<T extends MeshStandardMaterial>(material: T, p: Patch): T {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared, p.uniforms);
+    let v = put(shader.vertexShader, 'common', `varying vec3 vWorld; varying vec3 vWorldN; varying vec2 vSurf;\n${p.vertexPars ?? ''}`);
+    if (p.vertex) v = put(v, 'begin_vertex', p.vertex);
+    v = put(v, 'fog_vertex', `vec4 ww = vec4(transformed, 1.); vec3 wn = objectNormal;
+      #ifdef USE_INSTANCING
+        ww = instanceMatrix * ww; wn = mat3(instanceMatrix) * wn;
+      #endif
+      vWorld = (modelMatrix * ww).xyz; vWorldN = normalize(mat3(modelMatrix) * wn); vSurf = uv;`);
+    shader.vertexShader = v;
+    let f = put(shader.fragmentShader, 'common', `varying vec3 vWorld; varying vec3 vWorldN; varying vec2 vSurf;\n${HELPERS}\n${p.pars ?? ''}`);
+    if (p.color) f = put(f, 'color_fragment', `{${p.color}}`);
+    if (p.surface) f = put(f, 'metalnessmap_fragment', `{${p.surface}}`);
+    if (p.normal) f = put(f, 'normal_fragment_maps', `{${p.normal}}`);
+    if (p.emissive) f = put(f, 'emissivemap_fragment', `{${p.emissive}}`);
+    shader.fragmentShader = f;
+  };
+  material.customProgramCacheKey = () => p.key;
+  return lampLit(material);
+}
+
+const LAMP = /* glsl */ `
+if (uLampGain > .001) {
+  vec2 lampAt = (vLampAt.xz - uLampRect.xy) / uLampRect.zw;
+  if (lampAt.x > 0. && lampAt.y > 0. && lampAt.x < 1. && lampAt.y < 1.) {
+    vec3 pool = texture2D(uLamps, lampAt).rgb;
+    float up = clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.);
+    float reach = 1. - smoothstep(9., 26., vLampAt.y);
+    totalEmissiveRadiance += (diffuseColor.rgb + .015 * up) * pool * pool * uLampGain * reach * (.6 + .4 * up);
+  }
+  totalEmissiveRadiance += (diffuseColor.rgb + .01) * vec3(.045, .04, .042) * uLampGain * .25; // the city's own glow
+}
+`;
+/** Air between the eye and the thing seen: haze takes the sky's own colour, fog lies low. */
+const AIR = /* glsl */ `
+{
+  vec3 ray = vLampAt - cameraPosition; float far = length(ray); vec3 d = ray / max(far, .01);
+  float haze = 1. - exp(-far * uHaze * mix(1., .55, smoothstep(0., 600., cameraPosition.y)));
+  vec3 behind = texture2D(uSkyMap, vec2(atan(d.z, d.x) / 6.2831853 + .5, sqrt(max(d.y, .012) / 1.5707963) * .995 + .0025)).rgb;
+  outgoingLight = mix(outgoingLight, behind, haze);
+  if (uFog.x > 0.) {
+    float a = exp(-max(cameraPosition.y, 0.) / uFog.y), b = exp(-max(vLampAt.y, 0.) / uFog.y), dy = abs(cameraPosition.y - vLampAt.y);
+    float depth = uFog.x * far * (dy > .5 ? uFog.y * abs(a - b) / dy : a);
+    outgoingLight = mix(outgoingLight, uFogColour, 1. - exp(-depth));
+  }
+}
+`;
+/** Lets a material take the apron floodlights and stand in the scene's air. */
+export function lampLit<T extends Material>(material: T): T {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = function (this: Material, shader, renderer) {
+    before.call(this, shader, renderer);
+    Object.assign(shader.uniforms, { uLamps: shared.uLamps, uLampRect: shared.uLampRect, uLampGain: shared.uLampGain, uSkyMap: shared.uSkyMap, uHaze: shared.uHaze, uFog: shared.uFog, uFogColour: shared.uFogColour });
+    shader.vertexShader = put(put(shader.vertexShader, 'common', 'varying vec3 vLampAt;'), 'fog_vertex', `{ vec4 lw = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        lw = instanceMatrix * lw;
+      #endif
+      vLampAt = (modelMatrix * lw).xyz; }`);
+    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour;'), 'emissivemap_fragment', LAMP)
+      .replace('#include <opaque_fragment>', `${AIR}\n#include <opaque_fragment>`);
+  };
+  return material;
+}

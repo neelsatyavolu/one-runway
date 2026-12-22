@@ -13,17 +13,18 @@ import * as store from './store.ts';
 import { Hud } from './ui/hud.ts';
 import * as screens from './ui/screens.ts';
 import type { View } from './view.ts';
+import { Airport } from './render/scene.ts';
 
 const stage = document.getElementById('stage')!;
 const query = new URLSearchParams(location.search);
-let view: View = new MapView(stage);
+let view: View;
 let game: Game, hud: Hud, ended = false;
 
 function begin(scenario: Scenario, demo = false): void {
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
   ended = false;
-  hud = new Hud(game, view, { pause, sound: () => false, camera: (m) => view.camera(m, game.selected) });
+  hud = new Hud(game, view, { pause, sound: () => false, camera: (m) => view.setCamera(m, game.selected) });
   if (!demo) screens.clearScreen();
 }
 function title(): void {
@@ -43,22 +44,22 @@ function finish(): void {
 }
 
 addEventListener('keydown', (e) => {
-  if (game.demo || ended || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!game || game.demo || ended || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === ' ') { e.preventDefault(); pause(); return; }
   if (game.paused) { if (e.key === 'Escape') pause(); return; }
   const mode = ({ t: 'tower', m: 'overhead', f: 'approach', c: 'follow' } as const)[e.key.toLowerCase() as 't'];
-  if (mode) { view.camera(mode, game.selected); return; }
+  if (mode) { view.setCamera(mode, game.selected); return; }
   if (hud.key(e)) e.preventDefault();
 });
 let down: [number, number] = [0, 0];
 stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
 stage.addEventListener('pointerup', (e) => {
-  if (game.demo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  if (!game || game.demo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const id = view.pick(e.clientX, e.clientY);
   if (id) game.select(id); else if (game.menu) game.menu = null; else game.select(null);
 });
-addEventListener('resize', () => view.resize());
-document.addEventListener('visibilitychange', () => { if (document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });
+addEventListener('resize', () => view?.resize());
+document.addEventListener('visibilitychange', () => { if (game && document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });
 
 let last = performance.now();
 function frame(now: number): void {
@@ -69,9 +70,20 @@ function frame(now: number): void {
   if (game.world.over && !ended && !game.demo) finish();
   requestAnimationFrame(frame);
 }
-const asked = query.get('shift');
-if (asked) begin(scenarioOf(asked)); else title();
-requestAnimationFrame(frame);
+async function open(): Promise<void> {
+  const q = query.get('quality') ?? store.settings().quality;
+  if (query.has('flat')) view = new MapView(stage);
+  else {
+    screens.loading(0, 'Opening the tower');
+    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), screens.loading); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    screens.clearScreen();
+  }
+  const asked = query.get('shift');
+  if (asked) begin(scenarioOf(asked)); else title();
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+void open();
 // For screenshots and checks: ?test lets a script move time on, with or without the plain controller.
 if (query.has('test')) Object.assign(window, { one: {
   get game() { return game; }, get view() { return view; },
