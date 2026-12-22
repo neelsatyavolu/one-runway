@@ -25,16 +25,16 @@ void main() {
   else if (look.y > 2.5) on = smoothstep(-.2, .2, sin(t * 3.2));
   else if (look.y > 1.5) { float f = fract(t / 1.15); on = step(f, .05) + step(abs(f - .14), .025); }
   else if (look.y > .5) on = step(fract(t / 1.05), .11);
-  float facing = dot(aim, aim) > .5 ? smoothstep(.42, .97, dot(toEye, aim)) : 1.;
+  float facing = dot(aim, aim) > .5 ? mix(look.y > .5 || length(colour) > 9. ? 0. : .3, 1., smoothstep(.42, .97, dot(toEye, aim))) : 1.;
   float glare = dot(aim, aim) > .5 ? smoothstep(.9, .995, dot(toEye, aim)) : 0.;
   float light = mix(look.w, 1., uDark) * facing;
   float depth = uFog.x * away * (abs(cameraPosition.y - position.y) > .5 ? uFog.y * abs(exp(-max(cameraPosition.y, 0.) / uFog.y) - exp(-max(position.y, 0.) / uFog.y)) / abs(cameraPosition.y - position.y) : 1.);
   float px = look.x * uPixels / max(1., away);
-  float size = clamp(px * (2.2 + 2.6 * glare), 1.7 + 4. * glare, 46.);
+  float size = clamp(px * (2.2 + 2.6 * glare), mix(1.7, 2.6, uDark) + 4. * glare, 46.);
   // through fog a lamp loses its edge and grows a glow
   float murk = 1. - exp(-depth); size *= 1. + 1.6 * murk;
   gl_PointSize = on * light > .004 ? size * uRatio : 0.;
-  vColour = c * on * light * mix(.3, 1., clamp(px, 0., 1.)) * exp(-depth * .62) * exp(-away * uHaze * .5) * (1. + 1.4 * glare);
+  vColour = c * on * light * mix(mix(.3, .62, uDark), 1., clamp(px, 0., 1.)) * exp(-depth * .62) * exp(-away * uHaze * .5) * (1. + 1.4 * glare);
 }`;
 const FRAGMENT = /* glsl */ `
 varying vec3 vColour;

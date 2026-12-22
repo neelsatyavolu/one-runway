@@ -43,9 +43,9 @@ group('forecast', () => {
   it('lists the runway in order and never claims a takeoff fits over a landing', () => {
     const w = new World(scenarioOf('bay-breeze')); let seen = 0;
     play(w, 700, () => {
-      if (Math.round(w.time * 20) % 100) return;
+      if (!w.planes.some((p) => p.phase === 'lined' || p.phase === 'holding')) return;
       const s = slots(w); for (let i = 1; i < s.length; i++) expect(s[i]!.from).toBeGreaterThanOrEqual(s[i - 1]!.from);
-      for (const p of w.planes) { const f = p.phase === 'holding' && fitNow(w, p); if (!f || !f.ok) continue; seen++; const land = s.find((x) => x.kind === 'land'); if (land) expect(f.to).toBeLessThanOrEqual(land.from + 1); }
+      for (const p of w.planes) { const f = ['holding', 'lined'].includes(p.phase) && fitNow(w, p); if (!f || !f.ok) continue; seen++; const land = s.find((x) => x.kind === 'land' && x.from > 0); if (land) expect(f.to).toBeLessThanOrEqual(land.from + 1); }
     });
     expect(seen).toBeGreaterThan(0);
   });
