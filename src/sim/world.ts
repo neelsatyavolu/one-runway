@@ -406,6 +406,9 @@ export class World {
       const by = this.blocks.blocker(b, p.id) ?? this.kept(b, p.id);
       if (by) { p.blockedBy = by; return; }
     }
+    // an arrival already stopped on its way through here goes first
+    const first = this.planes.find((q) => q.phase === 'taxiIn' && q.v < 0.5 && q.drive && this.time - q.since > 60 && claimOf(q).ahead.some((b) => plan.blocks.includes(b)));
+    if (first) { p.blockedBy = first.id; return; }
     const after: Claim = { id: p.id, held: new Set(plan.blocks), ahead: routeBlocks(plan.route).map((b) => b.id).filter((b) => !plan.blocks.includes(b)) };
     if (!this.blocks.safe([...this.claims(), after], p.id, plan.blocks)) { p.blockedBy = 'traffic'; return; }
     for (const b of plan.blocks) { this.blocks.take(b, p.id); p.held.add(b); }
