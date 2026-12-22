@@ -9,5 +9,7 @@ try {
   page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 400)));
   await page.goto(/^https?:/.test(target) ? target : 'file://' + resolve(target), { timeout: 20000 });
   await page.waitForTimeout(+wait);
+  if (process.env.EVAL) { const r = await page.evaluate(process.env.EVAL); if (r !== undefined) console.log(typeof r === 'string' ? r : JSON.stringify(r)); await page.waitForTimeout(+(process.env.THEN ?? 700)); }
+  if (process.env.KEYS) for (const k of process.env.KEYS.split(' ')) { await page.keyboard.press(k); await page.waitForTimeout(150); }
   await page.screenshot({ path: out, timeout: 20000 });
 } finally { await browser.close(); }

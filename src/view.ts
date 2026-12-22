@@ -1,0 +1,17 @@
+import type { Game } from './game.ts';
+import type { P2 } from './sim/geom.ts';
+
+export interface Spot { x: number; y: number; on: boolean; near: number }
+/** Something that can show the airport: the plain map or the 3D scene. */
+export interface View {
+  draw(game: Game, dt: number): void;
+  /** Where a plane is on screen, in CSS pixels. */
+  spot(id: string): Spot | null;
+  pick(x: number, y: number): string | null;
+  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void;
+  resize(): void;
+  camera(mode: CameraMode, plane?: string | null): void;
+  readonly mode: CameraMode;
+  dispose(): void;
+}
+export type CameraMode = 'tower' | 'overhead' | 'follow' | 'approach';

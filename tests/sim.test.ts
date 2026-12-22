@@ -123,7 +123,9 @@ describe('leaving', () => {
   it('does not offer a short runway to a heavy plane', () => {
     const { w, p } = withDeparture('b789', '48');
     run(w, () => p.phase === 'ready');
-    expect(w.taxiChoices(p).every((c) => c.target === 'H:B1')).toBe(true);
+    const offered = w.taxiChoices(p).map((c) => c.target.slice(2));
+    expect(offered).toContain('B1'); expect(offered).not.toContain('B4');
+    for (const id of offered) expect(w.runwayLeft(id)).toBeGreaterThan(takeoffRun(p.type, p.mass, w.headwind, 1) * 1.15);
   });
 });
 

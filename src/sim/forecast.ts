@@ -3,7 +3,7 @@ import { wakeSeconds } from './aircraft.ts';
 import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
 
-export interface Slot { plane: string; kind: 'land' | 'depart' | 'cross'; from: number; to: number; heavy: boolean }
+export interface Slot { plane: string; kind: 'land' | 'depart' | 'cross'; from: number; to: number; heavy: boolean; waiting?: boolean }
 export interface Fit { from: number; to: number; ok: boolean; spare: number; reason: string }
 
 /** Seconds from now until the plane crosses the threshold. */
@@ -25,8 +25,8 @@ export function slots(world: World): Slot[] {
     else if (p.phase === 'flare') out.push({ plane: p.id, kind: 'land', from: 0, to: LANDING - 4, heavy });
     else if (p.phase === 'rollout') out.push({ plane: p.id, kind: 'land', from: 0, to: Math.max(4, LANDING - 8 - t), heavy });
     else if (p.phase === 'crossing') out.push({ plane: p.id, kind: 'cross', from: 0, to: Math.max(4, 26 - t), heavy: false });
-    else if (p.phase === 'entering') out.push({ plane: p.id, kind: 'depart', from: 0, to: p.takeoff ? Math.max(10, 20 - t) + ROLL : 160, heavy });
-    else if (p.phase === 'lined') out.push({ plane: p.id, kind: 'depart', from: 0, to: p.takeoff ? ROLL + 3 : 160, heavy });
+    else if (p.phase === 'entering') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(10, 20 - t) + ROLL, heavy, waiting: !p.takeoff });
+    else if (p.phase === 'lined') out.push({ plane: p.id, kind: 'depart', from: 0, to: ROLL + 3, heavy, waiting: !p.takeoff });
     else if (p.phase === 'roll') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(4, ROLL - t), heavy });
   }
   return out.sort((a, b) => a.from - b.from);
@@ -43,6 +43,8 @@ export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   const from = 0, to = getOn + ROLL - (hurry ? 5 : 0);
   const next = all.find((s) => s.from > 0);
   const spare = (next?.from ?? 999) - to;
+  const first = all.find((s) => s.waiting);
+  if (first) return { from, to, ok: false, spare: -1, reason: `${first.plane} is ahead on the runway` };
   if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
   if (wake > 1) return { from, to, ok: false, spare: -wake, reason: `Wake: wait ${Math.round(wake)} s` };
   if (spare < 0) return { from, to, ok: false, spare, reason: `Gap too small: ${Math.round(next!.from)} s, needs ${Math.round(to)} s` };

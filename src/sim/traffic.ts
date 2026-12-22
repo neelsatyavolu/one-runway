@@ -45,6 +45,10 @@ export class Traffic {
   /** Set while the runway is being turned round. */
   paused = false;
 
+  private early = 60;
+  /** After a runway change: the next few arrivals are already close. */
+  hurry(): void { this.nextArrival = this.world.time; this.early = this.world.time + 60; }
+
   constructor(world: World) {
     this.world = world;
     const { random, scenario } = world;
@@ -74,7 +78,7 @@ export class Traffic {
       if (p) {
         if (random.chance(0.35)) this.side = this.side === 1 ? -1 : 1;
         // the first ones start further in, so a shift does not open with an empty sky
-        const early = world.time < 60 ? BASE - 2500 : 3200;
+        const early = world.time < this.early ? BASE - 2500 : 3200;
         world.addArrival(p, this.side, early);
       }
       const [a, b] = scenario.arrivals;

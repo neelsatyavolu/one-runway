@@ -42,6 +42,8 @@ export class World {
   crash: { x: number; z: number; planes: string[] } | null = null;
   headwind: number;
   stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
+  /** Shift time at which the wind turned, while the old runway is still being emptied. */
+  turning: number | null = null;
   private lastDeparture: { plane: Plane; at: number } | null = null;
   get lastRoll(): { plane: Plane; at: number } | null { return this.lastDeparture; }
   private warned = new Map<string, number>();
@@ -386,7 +388,7 @@ export class World {
   }
 
   private tryPush(p: Plane): void {
-    if (this.time < p.due) return;
+    if (this.time < p.due || this.turning !== null) return;
     if (this.planes.filter((q) => !q.arrival && ['push', 'ready', 'taxiOut', 'holding'].includes(q.phase)).length >= this.scenario.queue) return;
     const plan = this.pushPlan(p);
     if (!plan) throw new Error(`gate ${p.stand} has no way to push back a ${p.type.id}`);
@@ -489,12 +491,37 @@ export class World {
     if (this.over) return;
     this.time += STEP;
     const tick = Math.round(this.time / STEP);
+    this.turnRunway();
     this.traffic.step(tick);
     for (const p of this.planes) this.move(p, tick);
     this.leaveScene();
     if (tick % 5 === 0) this.watch();
     this.collisions();
     if (this.time >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
+  }
+
+  /** The wind turns: everyone already on the way uses the old runway, then the airport reverses. */
+  private turnRunway(): void {
+    const at = this.scenario.switchAt;
+    if (at === null || this.time < at) return;
+    const next: RunwayEnd = this.scenario.runway === '27' ? '09' : '27';
+    if (this.end === next) return;
+    if (this.turning === null) {
+      this.turning = this.time;
+      this.traffic.paused = true;
+      this.note('switch', [], `Wind turning. Clear everyone on runway ${this.end}, then runway ${next} opens`, 0);
+    }
+    this.headwind = Math.max(-4 * KT, this.headwind - STEP * 0.03);
+    const busy = this.planes.some((p) => !['gate', 'parked', 'taxiIn', 'climb'].includes(p.phase));
+    const crossing = this.planes.some((p) => p.phase === 'taxiIn' && p.drive?.nodes.some((n, i) => n.id.startsWith('H:') && n.s > p.drive!.s && p.drive!.nodes[i + 1]?.id.startsWith('H:')));
+    if (busy || crossing) return;
+    const took = this.time - this.turning, bonus = Math.max(50, Math.round((420 - took) / 10) * 10);
+    this.turning = null;
+    this.end = next;
+    this.headwind = this.scenario.wind * KT;
+    this.traffic.paused = false;
+    this.traffic.hurry();
+    this.note('switch', [], `Runway ${next} is open`, bonus);
   }
 
   private ground(p: Plane, tick: number, options: Parameters<typeof roll>[2] = {}): void {

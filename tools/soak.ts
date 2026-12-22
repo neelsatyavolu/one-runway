@@ -14,7 +14,7 @@ function queued(world: World, id: string): boolean {
 }
 for (let seed = first; seed < first + shifts; seed++) {
   const base = SCENARIOS[seed % SCENARIOS.length]!;
-  const world = new World({ ...base, minutes, switchAt: null, curfew: null, seed }, seed), pilot = new Autopilot(world);
+  const world = new World({ ...base, minutes, curfew: null, seed }, seed), pilot = new Autopilot(world);
   const t0 = performance.now();
   const trouble: string[] = [];
   const stuck = new Map<string, { s: number; at: number }>();

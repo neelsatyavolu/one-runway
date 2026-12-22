@@ -1,0 +1,104 @@
+// One shift being played: the world, what is selected, the speed, and the player's commands.
+import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
+import { Autopilot } from './sim/autopilot.ts';
+import type { P2 } from './sim/geom.ts';
+import { CONNECTORS } from './sim/network.ts';
+import type { Plane } from './sim/plane.ts';
+import { type Choice, type Route, routePoints } from './sim/routes.ts';
+import type { Scenario } from './sim/scenario.ts';
+import { STEP, World } from './sim/world.ts';
+
+export type MenuKind = 'exits' | 'routes';
+export interface MenuItem { id: string; title: string; detail: string; figure: string; blocked: string | null; route: Route | null; points: P2[] }
+export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: number }
+/** A few numbers per plane, twice a second, so a finished shift can be watched again. */
+export type Frame = Float32Array;
+export interface Take { ids: string[]; frames: { at: number; data: Frame }[] }
+
+const SPEEDS = [1, 2, 4] as const;
+
+export class Game {
+  readonly world: World;
+  readonly demo: Autopilot | null;
+  selected: string | null = null;
+  menu: Menu | null = null;
+  paused = false;
+  speed: number = 1;
+  lastReply: { reply: Reply; at: number } | null = null;
+  /** Fraction of a step not yet simulated, for smooth drawing. */
+  rest = 0;
+  onReply: (r: Reply) => void = () => {};
+
+  constructor(scenario: Scenario, demo = false, seed?: number) {
+    this.world = new World(scenario, seed);
+    this.demo = demo ? new Autopilot(this.world) : null;
+  }
+
+  tick(dt: number): void {
+    if (this.paused || this.world.over) return;
+    this.rest += Math.min(dt, 0.1) * this.speed;
+    while (this.rest >= STEP) {
+      this.rest -= STEP;
+      this.world.step();
+      this.demo?.step();
+    }
+    if (this.selected && !this.world.plane(this.selected)) this.select(null);
+    if (this.menu) this.refreshMenu();
+  }
+
+  get plane(): Plane | null { return (this.selected && this.world.plane(this.selected)) || null; }
+  select(id: string | null): void { if (id !== this.selected) { this.selected = id; this.menu = null; } }
+  nextSpeed(): void { this.speed = SPEEDS[(SPEEDS.indexOf(this.speed as 1) + 1) % SPEEDS.length]!; }
+
+  commands() { const p = this.plane; return p ? commandsFor(this.world, p) : []; }
+
+  run(id: CommandId): void {
+    const p = this.plane;
+    const c = p && commandsFor(this.world, p).find((k) => k.id === id);
+    if (!p || !c || this.world.over) return;
+    if (c.opens) { this.menu = this.menu?.kind === c.opens ? null : this.open(c.opens, p); return; }
+    this.menu = null;
+    this.answer(give(this.world, p, id));
+  }
+  choose(i: number): void {
+    const p = this.plane, m = this.menu, item = m?.items[i];
+    if (!p || !m || !item) return;
+    const r = give(this.world, p, m.kind === 'exits' ? 'exit' : 'taxi', item.id);
+    if (r.ok) this.menu = null;
+    this.answer(r);
+  }
+  private answer(reply: Reply): void { this.lastReply = { reply, at: performance.now() }; this.onReply(reply); }
+
+  private open(kind: MenuKind, p: Plane): Menu {
+    const items = this.items(kind, p);
+    return { kind, plane: p.id, items, on: Math.max(0, items.findIndex((i) => !i.blocked)) };
+  }
+  private refreshed = 0;
+  private refreshMenu(): void {
+    const p = this.plane, m = this.menu!;
+    if (!p || !commandsFor(this.world, p).some((c) => c.opens === m.kind)) { this.menu = null; return; }
+    if (this.world.time - this.refreshed < 0.5) return;
+    this.refreshed = this.world.time;
+    const on = m.items[m.on]?.id;
+    m.items = this.items(m.kind, p);
+    m.on = Math.max(0, m.items.findIndex((i) => i.id === on));
+  }
+  private items(kind: MenuKind, p: Plane): MenuItem[] {
+    const w = this.world;
+    if (kind === 'exits') return w.exits(p, p.hustle ? 2.8 : 2.4).slice(0, 7).map((e) => {
+      const c = CONNECTORS[e.id]!, r = w.routeIn(p, e.id), path = c.exits[w.end]!.path;
+      const by = w.blocks.blocker(`n:H:${e.id}`, p.id) ?? null;
+      return {
+        id: e.id, title: `Exit ${e.id}`, detail: `${e.need > 1.9 ? 'Hard braking' : e.need > 1.2 ? 'Firm braking' : 'Easy braking'}${r?.crosses ? ', crosses the runway' : ''}${by ? `, ${by} is there` : ''}`,
+        figure: `${Math.round((r?.length ?? 0) / 0.3048 / 100) / 10}k ft`, blocked: null, route: r, points: [...path, c.hold, ...(r ? routePoints(r).slice(1) : [])],
+      };
+    });
+    return w.taxiChoices(p).map((c: Choice) => {
+      const early = p.arrival && p.phase !== 'taxiIn';
+      return {
+        id: c.id, title: c.label, detail: `via ${c.route.via.join(', ')}${c.route.crosses ? ', crosses the runway' : ''}`,
+        figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
+      };
+    });
+  }
+}

@@ -1,0 +1,81 @@
+// Title, pause and end-of-shift screens.
+import type { Game } from '../game.ts';
+import { SCENARIOS, type Scenario } from '../sim/scenario.ts';
+import type { World } from '../sim/world.ts';
+import { type Settings, best } from '../store.ts';
+import { h } from './dom.ts';
+import { INK, code } from './ribbon.ts';
+
+const box = () => document.getElementById('screen')!;
+export const clearScreen = (): void => box().replaceChildren();
+const clock = (s: number) => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
+
+const credits = `Not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Names and liveries belong to their owners. Not for real-world navigation.`;
+
+export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void): void {
+  const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
+  box().replaceChildren(h('div.title', {},
+    h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
+      h('p.lead', {}, 'San Diego has a single runway and a plane every ninety seconds. You have the tower.'),
+      h('p.fine', {}, credits, ' ', h('button', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
+    h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
+      ...SCENARIOS.map((s) => h('button.shift', { type: 'button', onclick: () => start(s) }, h('b', {}, s.name), h('span', {}, `${s.line}. ${s.minutes < 100 ? `${s.minutes} min` : 'Endless'}`), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''))),
+      h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
+}
+function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
+  const slider = (name: string, key: 'volume' | 'voice') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
+  const quality = h('select', { onchange: (e: Event) => change({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] }) }, ...(['auto', 'high', 'medium', 'low'] as const).map((q) => h('option', { value: q, selected: q === s.quality }, q[0]!.toUpperCase() + q.slice(1))));
+  const taxi = h('input', { type: 'checkbox', checked: s.autoTaxi, onchange: (e: Event) => change({ autoTaxi: (e.target as HTMLInputElement).checked }) });
+  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), h('label', {}, 'Graphics', quality), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
+}
+
+export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void): void {
+  const keys: [string, string][] = [['1 to 9', 'Commands, as shown on the bar'], ['Q', 'Next plane waiting on you'], ['Tab', 'Next plane'], ['S', 'Speed'], ['T M F C', 'Tower, map, final and follow views'], ['Space', 'Pause'], ['Esc', 'Close or deselect']];
+  const b = h('button.cmd.main', { type: 'button', onclick: resume }, 'Resume');
+  box().replaceChildren(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p', {}, 'Nothing moves until you are back.'),
+    h('ul.moments', {}, ...keys.map(([k, t]) => h('li', {}, h('span.code', {}, k), t))),
+    h('div.settings', {}, ...settingRows(settings, change)), h('div.row', { style: 'margin-top:16px' }, b, h('button.cmd', { type: 'button', onclick: restart }, 'Restart shift'), h('button.cmd', { type: 'button', onclick: leave }, 'End shift')))));
+  b.focus();
+}
+
+export function results(game: Game, record: boolean, again: () => void, leave: () => void, replay: ((at: number) => void) | null): void {
+  const w = game.world, s = w.stats, crash = w.over === 'crash';
+  const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time)) * 3600;
+  const fig = (name: string, value: string, big = false) => h('div', { className: big ? 'big' : '' }, h('dt', {}, name), h('dd.code', {}, value));
+  const headline = crash ? 'Two planes met' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
+  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? '' : `${w.scenario.target} points makes a good shift.`}`;
+  const notable = w.events.filter((e) => e.points < 0 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
+  const first = h('button.cmd.main', { type: 'button', onclick: again }, 'Play again');
+  box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),
+    h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
+    h('div.long', { tabIndex: 0, 'aria-label': 'The whole shift on the runway' }, unrolled(w, replay)),
+    h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at)), e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
+    h('div.row', {}, first, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
+  first.focus();
+}
+
+/** The whole shift's ribbon, one long strip of asphalt. */
+function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasElement {
+  const canvas = h('canvas'), px = Math.max(850 / Math.max(60, w.time), 0.9), width = Math.min(12000, w.time * px + 40), height = 92, d = 2;
+  canvas.width = width * d; canvas.height = height * d; canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
+  const c = canvas.getContext('2d')!; c.scale(d, d);
+  c.fillStyle = INK.asphalt; c.fillRect(0, 18, width, 56);
+  c.fillStyle = '#eef2ea2e'; for (let x = 0; x < width; x += 26) c.fillRect(x, 45, 14, 2);
+  c.font = code(12, 500); c.fillStyle = INK.soft;
+  for (let t = Math.ceil(w.scenario.start / 120) * 120 - w.scenario.start; t < w.time; t += 120) c.fillText(clock(w.scenario.start + t), t * px, 12);
+  for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect(u.from * px, u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), 21); }
+  for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); c.moveTo(e.at * px, 76); c.lineTo(e.at * px - 5, 87); c.lineTo(e.at * px + 5, 87); c.fill(); }
+  if (replay) { canvas.style.cursor = 'pointer'; canvas.title = 'Click to watch that moment again'; canvas.onclick = (e) => replay(Math.max(0, e.offsetX / px - 12)); }
+  return canvas;
+}
+
+export function sheet(name: string, body: string, close: () => void): void {
+  const b = h('button.cmd.main', { type: 'button', onclick: close }, 'Close');
+  box().append(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': name }, h('h2', {}, name), h('pre', {}, body), b)));
+  b.focus();
+}
+export function loading(done: number, what: string): void {
+  let e = document.querySelector<HTMLElement>('.loading');
+  if (!e) { e = h('div.loading', {}, h('span'), h('i')); box().append(e); }
+  e.firstChild!.textContent = what; e.style.setProperty('--done', `${Math.round(done * 100)}%`);
+}
