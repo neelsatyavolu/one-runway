@@ -514,7 +514,7 @@ export class World {
   /** The wind turns: everyone already on the way uses the old runway, then the airport reverses. */
   private turnRunway(): void {
     const at = this.scenario.switchAt;
-    if (at === null || this.time < at) return;
+    if (at === null || this.time - this.opened < at) return;
     const next: RunwayEnd = this.scenario.runway === '27' ? '09' : '27';
     if (this.end === next) return;
     if (this.turning === null) {

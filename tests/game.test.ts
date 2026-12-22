@@ -1,0 +1,82 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe as group, expect, it } from 'vitest';
+import { spoken } from '../src/audio/sound.ts';
+import { Game } from '../src/game.ts';
+import { Replay } from '../src/replay.ts';
+import { TYPES } from '../src/sim/aircraft.ts';
+import { Autopilot } from '../src/sim/autopilot.ts';
+import { fitNow, slots } from '../src/sim/forecast.ts';
+import { STANDS } from '../src/sim/network.ts';
+import { SCENARIOS, scenarioOf } from '../src/sim/scenario.ts';
+import { AIRLINES } from '../src/sim/traffic.ts';
+import { World } from '../src/sim/world.ts';
+import { describe, inBay } from '../src/ui/describe.ts';
+
+const play = (w: World, seconds: number, each: () => void = () => {}) => { const a = new Autopilot(w), end = w.time + seconds; while (w.time < end && !w.over) { w.step(); each(); a.step(); } };
+
+group('files the game asks for', () => {
+  const index = JSON.parse(readFileSync('public/liveries/index.json', 'utf8')) as Record<string, Record<string, unknown>>;
+  it('has a model, lamp places and both livery sizes for every plane that can appear', () => {
+    const lights = JSON.parse(readFileSync('public/models/lights.json', 'utf8')) as Record<string, unknown>;
+    for (const a of AIRLINES) for (const t of Object.keys(TYPES)) {
+      if (!JSON.stringify(a).includes(`"${t}"`)) continue;
+      for (const f of [`models/${t}.flam`, `models/${t}.hi.flam`, `liveries/${t}/${a.code}.webp`, `liveries/${t}/${a.code}.small.webp`]) expect(existsSync(`public/${f}`), f).toBe(true);
+      expect(index[t]?.[a.code], `${t} ${a.code}`).toBeDefined(); expect(lights[t], t).toBeDefined();
+    }
+  });
+});
+
+group('a shift as the player gets it', () => {
+  it('opens with planes on the move and a clean record', () => {
+    const g = new Game(scenarioOf('bay-breeze'));
+    expect(g.world.score).toBe(0); expect(g.world.events).toHaveLength(0); expect(g.world.clock).toBe(g.world.scenario.start);
+    expect(g.world.planes.filter((p) => inBay(p)).length).toBeGreaterThan(2);
+  });
+  it('ends after the promised minutes', () => {
+    const g = new Game({ ...scenarioOf('bay-breeze'), minutes: 3 }); play(g.world, 600);
+    expect(g.world.over).toBe('done'); expect(g.world.time - g.world.opened).toBeCloseTo(180, 0);
+  });
+  it('the lesson starts from the beginning', () => { expect(new Game(scenarioOf('first-light')).world.opened).toBe(0); });
+});
+
+group('forecast', () => {
+  it('lists the runway in order and never claims a takeoff fits over a landing', () => {
+    const w = new World(scenarioOf('bay-breeze')); let seen = 0;
+    play(w, 700, () => {
+      if (Math.round(w.time * 20) % 100) return;
+      const s = slots(w); for (let i = 1; i < s.length; i++) expect(s[i]!.from).toBeGreaterThanOrEqual(s[i - 1]!.from);
+      for (const p of w.planes) { const f = p.phase === 'holding' && fitNow(w, p); if (!f || !f.ok) continue; seen++; const land = s.find((x) => x.kind === 'land'); if (land) expect(f.to).toBeLessThanOrEqual(land.from + 1); }
+    });
+    expect(seen).toBeGreaterThan(0);
+  });
+});
+
+group('turning the runway round', () => {
+  it('empties the old direction, then lands planes the other way', () => {
+    const g = new Game({ ...scenarioOf('turnaround'), minutes: 30 }), w = g.world; let west = 0;
+    play(w, 1700, () => { for (const p of w.planes) if (p.phase === 'rollout' && w.end === '09' && Math.cos(p.h) > 0.9) west++; });
+    expect(w.over).not.toBe('crash'); expect(w.end).toBe('09'); expect(west).toBeGreaterThan(0);
+  });
+});
+
+group('replay', () => {
+  it('puts planes back where they were', () => {
+    const g = new Game({ ...scenarioOf('bay-breeze'), minutes: 2 }), a = new Autopilot(g.world), was = new Map<number, [string, number, number][]>();
+    while (!g.world.over) { g.tick(0.05); a.step(); const t = Math.round(g.world.time * 20) / 20; was.set(t, g.world.planes.map((p) => [p.id, p.x, p.z])); }
+    const at = g.world.opened + 60, r = new Replay(g, g.tape, at); r.tick(0);
+    for (const [id, x, z] of was.get(Math.round(r.at * 20) / 20) ?? []) { const p = r.world.plane(id)!; expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(3); }
+    expect(was.get(Math.round(r.at * 20) / 20)?.length).toBeGreaterThan(5);
+    expect(g.world.time).toBeGreaterThan(at + 50); // the finished shift is untouched
+  });
+});
+
+group('words', () => {
+  it('says callsigns and runways the way they are spoken', () => {
+    expect(spoken('SWA892, runway 27, cleared to land')).toBe('Southwest 8 92, runway two seven, cleared to land');
+    expect(spoken('taxi via A, A2, B, B1')).toContain('alpha 2, bravo, bravo 1');
+  });
+  it('describes every plane in every shift', () => {
+    for (const s of SCENARIOS) { const w = new World(s); play(w, 500, () => { if (Math.round(w.time * 20) % 200) return; for (const p of w.planes) { const d = describe(p); expect(d.state.length).toBeGreaterThan(2); expect(`${d.figure}${d.side}`).not.toMatch(/NaN|undefined/); } }); }
+  });
+  it('every stand has a sign short enough to paint', () => { for (const id of Object.keys(STANDS)) expect(id.length).toBeLessThan(5); });
+});

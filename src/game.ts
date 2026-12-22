@@ -37,7 +37,7 @@ export class Game {
 
   /** The last controller worked the first minutes, so the shift opens with planes on the move. */
   private handOver(): void {
-    const w = this.world, before = new Autopilot(w);
+    const w = this.world, before = new Autopilot(w); w.opened = HANDOVER;
     for (let i = 0; i < HANDOVER / STEP && !w.over; i++) { w.step(); before.step(); }
     w.handOver();
   }
