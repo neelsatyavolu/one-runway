@@ -19,7 +19,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
       h('p.lead', {}, 'San Diego has a single runway and a plane every ninety seconds. You have the tower.'),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
-      ...SCENARIOS.map((s) => h('button.shift', { type: 'button', onclick: () => start(s) }, h('b', {}, s.name), h('span', {}, `${s.line}. ${s.minutes < 100 ? `${s.minutes} min` : 'Endless'}`), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''))),
+      ...SCENARIOS.map((s) => h('button.shift', { type: 'button', onclick: () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes} min` : s.line), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''))),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
 }
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
