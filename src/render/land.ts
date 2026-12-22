@@ -91,7 +91,9 @@ const COLOR = /* glsl */ `
     }
     // the new Terminal 1 opened after the picture was taken: cover the building site
     float site = smoothstep(516., 530., p.x + (p.y - 150.) * -.16) * (1. - smoothstep(2080., 2120., p.x)) * smoothstep(126., 132., p.y) * (1. - smoothstep(500., 520., p.y));
-    c = mix(c, vec3(.10, .10, .102) * (1. + n2 * .35 + n1 * .4 * shown(.1)), site * .94);
+    { vec3 cover = vec3(.10, .10, .102) * (1. + n2 * .35 + n1 * .4 * shown(.1));
+      vec3 planted = mix(vec3(.115, .098, .068), vec3(.05, .075, .03), smoothstep(.42, .6, texture2D(uNoise, p / 57.).g)) * (1. + n2 * .5 + n1 * .5);
+      c = mix(c, mix(cover, planted, smoothstep(372., 380., p.y) * smoothstep(-2., -4., edge)), site * .94); }
     if (pave > 0.) {
       float runway = clamp(rw / max(fwidth(rw), .05) + .5, 0., 1.);
       // concrete on the aprons, asphalt where planes roll

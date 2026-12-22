@@ -14,7 +14,7 @@ import { RouteLines } from './route.ts';
 import { Service, harbour } from './service.ts';
 import { Smoke } from './smoke.ts';
 import { shared } from './shared.ts';
-import { Cars, type Road } from './cars.ts';
+import { Cars, type Road, newRoads } from './cars.ts';
 import { type Things, cityMesh } from './buildings.ts';
 import { JetBridges, terminalMesh } from './terminals.ts';
 import { trees } from './trees.ts';
@@ -22,6 +22,9 @@ import { Weather } from './weather.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
 const FIRST = ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
+
+/** Ground of the new Terminal 1, where the picture still shows the old one. */
+const onSite = (x: number, z: number) => x > 520 && x < 2090 && z > 128 && z < 516;
 
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
@@ -66,7 +69,7 @@ export class Airport implements View {
     const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field });
     const built = terminalMesh(); a.tower = built.tower;
     a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), ...marks(max), ...trees(things.trees, quality === 'low' ? 0.35 : 1));
-    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1); a.scene.add(a.cars.mesh);
+    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1); a.scene.add(a.cars.mesh, newRoads(roads, onSite));
     a.lights = new AirfieldLights(a.scene, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     progress(1, 'Ready');
     return a;

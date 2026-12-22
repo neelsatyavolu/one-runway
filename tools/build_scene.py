@@ -162,6 +162,10 @@ if 'field' in step:
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
     U = unary_union([Polygon(p).buffer(0) for p in af['pavement'] if len(p) > 3]).buffer(.8).buffer(-.8)
+    # the picture shows parked freighters on the cargo ramp: pave over them, planes of ours stand there
+    from shapely.geometry import LineString, MultiPoint
+    c, s = math.cos(2.81), math.sin(2.81)
+    U = unary_union([U, MultiPoint([(x + c * k, z + s * k) for x, z in ((1614, -401), (1702, -330)) for k in (16, -62)] + [(1570, -600), (1580, -500), (1660, -605), (1700, -565), (1790, -420), (1775, -470)]).convex_hull.buffer(30)])
     for g in getattr(U, 'geoms', [U]):
         d.polygon([px(q) for q in g.exterior.coords], fill=1)
         for hole in g.interiors: d.polygon([px(q) for q in hole.coords], fill=0)

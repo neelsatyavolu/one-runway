@@ -1,5 +1,5 @@
 // Traffic on the real roads around the airport. Each car keeps to one lane of one road and starts again at its end.
-import { Color, DynamicDrawUsage, InstancedMesh, MeshStandardMaterial } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, DynamicDrawUsage, InstancedMesh, MeshStandardMaterial } from 'three';
 import { patch } from './shared.ts';
 import { Builder, type RGB } from './solids.ts';
 
@@ -22,6 +22,28 @@ function lanes(roads: readonly Road[], height: (x: number, z: number) => number)
     l.length = l.ss[n - 1]!; out.push(l);
   }
   return out;
+}
+/** The stretches laid since the picture was taken: asphalt with edge and lane lines, just above the ground. */
+export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean): Mesh {
+  const p: number[] = [], uv: number[] = [], size: number[] = [], ix: number[] = [];
+  for (const r of roads) {
+    const half = r.one ? r.n * 1.75 + 0.8 : r.n * 3.5 + 0.8; let s = 0;
+    for (let i = 0; i + 5 < r.p.length; i += 3) {
+      const [a, b, , c, d] = r.p.slice(i, i + 6) as [number, number, number, number, number, number], L = Math.hypot(c - a, d - b); if (L < 0.1) continue;
+      const steps = Math.max(1, Math.ceil(L / 12)), dx = (c - a) / L, dz = (d - b) / L;
+      for (let k = 0; k < steps; k++) { const u = (k / steps) * L, v = ((k + 1) / steps) * L; if (!inside(a + dx * (u + v) / 2, b + dz * (u + v) / 2)) continue;
+        const at = p.length / 3; for (const [q, side] of [[u - 0.6, -1], [u - 0.6, 1], [v + 0.6, 1], [v + 0.6, -1]] as const) { p.push(a + dx * q - dz * half * side, 0.03, b + dz * q + dx * half * side); uv.push(s + q, side * half); size.push(half); }
+        ix.push(at, at + 1, at + 2, at, at + 2, at + 3); }
+      s += L;
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('halfW', new Float32BufferAttribute(size, 1));
+  g.setAttribute('normal', new Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(ix);
+  const m = patch(new MeshStandardMaterial({ roughness: 0.9, side: 2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), {
+    key: 'roads', vertexPars: 'attribute float halfW; varying float vHalf;', vertex: 'vHalf = halfW;', pars: 'varying float vHalf;',
+    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r; diffuseColor.rgb = vec3(.052, .053, .056) * (.8 + .4 * n); float e = vHalf - .8 - abs(vSurf.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5), line(e, .09) + stripe(vSurf.y + vHalf - .8 - .07, 3.5, 0., .14) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.45));`,
+  });
+  const mesh = new Mesh(g, m); mesh.receiveShadow = true; return mesh;
 }
 export class Cars {
   readonly mesh: InstancedMesh; private readonly cars: Car[] = [];
