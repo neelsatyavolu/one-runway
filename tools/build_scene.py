@@ -125,6 +125,7 @@ if 'things' in step:
         if not (a['x0'] < c.x < a['x1'] and a['z0'] < c.y < a['z1']): continue
         if name.startswith('Terminal') or kind in ('roof', 'carport') and poly.area < 150: continue
         on = any(p.contains(c) for p in pavement)
+        if 525 < c.x < 2080 and 126 < c.y < 505: continue  # demolished for the new Terminal 1
         if on and -900 < c.x < 3000 and -340 < c.y < 380: continue
         h = num(t.get('height')) or (num(t.get('building:levels')) or 0) * 3.3
         if not h: h = {'house': 5.5, 'detached': 5.5, 'garage': 3, 'shed': 3, 'apartments': 11, 'office': 13, 'hotel': 20, 'commercial': 8, 'industrial': 9, 'warehouse': 9, 'retail': 6}.get(kind) or (5.5 if poly.area < 260 else 8 if poly.area < 1500 else 10) * rng.uniform(.85, 1.2)
@@ -143,7 +144,7 @@ if 'things' in step:
         j, i = js[k], is_[k]
         if taken[max(0, j - 4):j + 5, max(0, i - 4):i + 5].any(): continue
         x, z = n['x0'] + (i + .5) * n['m'], n['z0'] + (j + .5) * n['m']
-        if -200 < x < 3000 and -330 < z < 330: continue
+        if -200 < x < 3000 and -330 < z < 330 or 525 < x < 2080 and 126 < z < 605: continue
         taken[j, i] = True; trees.append((x, z))
         if len(trees) >= 9000: break
     hs = elevation(np.array([[t[0] for t in trees]]), np.array([[t[1] for t in trees]]))[0] - FIELD

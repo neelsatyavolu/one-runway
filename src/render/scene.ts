@@ -1,14 +1,18 @@
 // The 3D airport. Draws a Game; never changes it.
 import { type Mesh, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
-import type { Game } from '../game.ts';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
 import type { Scenario } from '../sim/scenario.ts';
 import type { World } from '../sim/world.ts';
-import type { CameraMode, Spot, View } from '../view.ts';
+import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
 import { Fleet } from './fleet.ts';
 import { landMesh, picture } from './land.ts';
+import { AirfieldLights, mastMesh } from './lights.ts';
+import { marks } from './marks.ts';
+import { RouteLines } from './route.ts';
+import { Service, harbour } from './service.ts';
+import { Smoke } from './smoke.ts';
 import { shared } from './shared.ts';
 import { type Things, cityMesh } from './buildings.ts';
 import { JetBridges, terminalMesh } from './terminals.ts';
@@ -28,9 +32,13 @@ export class Airport implements View {
   private height: (x: number, z: number) => number = () => 0;
   private readonly bridges = new JetBridges();
   private tower: Mesh | null = null;
+  private lights: AirfieldLights | null = null;
+  private readonly routes = new RouteLines();
   private spots = new Map<string, Spot>();
   private world: World | null = null;
   private tick = 0;
+  private readonly service = new Service();
+  private readonly smoke = new Smoke(this.scene);
   private readonly v = new Vector3();
   private readonly ray = new Raycaster();
   private quality: Quality;
@@ -55,23 +63,34 @@ export class Airport implements View {
     ]);
     const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field });
     const built = terminalMesh(); a.tower = built.tower;
-    a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, ...trees(things.trees, quality === 'low' ? 0.35 : 1));
+    a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), ...marks(max), ...trees(things.trees, quality === 'low' ? 0.35 : 1));
+    a.lights = new AirfieldLights(a.scene, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     progress(1, 'Ready');
     return a;
   }
 
   get mode(): CameraMode { return this.cameras.mode; }
   setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
+  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; if (q !== 'auto') { this.quality = q; this.resize(); } }
+  /** On automatic, drops the sharpness when frames come slowly. */
+  private auto = false; private slow = 0; private settled = 0;
+  private pace(dt: number): void {
+    if (!this.auto || dt > 0.25 || document.hidden) return;
+    this.settled += dt; if (this.settled < 6) return;
+    this.slow = this.slow * 0.98 + dt * 0.02;
+    if (this.slow > 1 / 38 && this.quality !== 'low') { this.quality = this.quality === 'high' ? 'medium' : 'low'; this.settled = 0; this.slow = 0; this.resize(); }
+  }
   resize(): void {
     const cap = { high: 2, medium: 1.5, low: 1 }[this.quality];
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
   }
-  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { void on; void others; }
+  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes.set(on, others, this.camera.position.distanceTo(this.cameras.focus)); }
 
-  draw(game: Game, dt: number): void {
+  draw(game: Shown, dt: number): void {
     const w = game.world, c = this.camera;
-    if (w !== this.world) { this.world = w; this.fleet.dispose(); this.setScenario(w.scenario, w.clock); }
+    this.pace(dt);
+    if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setScenario(w.scenario, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
     this.cameras.follow(game.selected);
@@ -79,8 +98,10 @@ export class Airport implements View {
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
-    this.bridges.update(w, game.paused ? 0 : dt * game.speed);
+    const moved = game.paused ? 0 : dt * game.speed;
+    this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels);
     if (this.tower) this.tower.visible = this.cameras.mode !== 'tower';
+    this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     c.updateMatrixWorld();
     this.placeSpots(w);
     this.renderer.render(this.scene, c);
@@ -104,5 +125,10 @@ export class Airport implements View {
     return best;
   }
   setCamera(mode: CameraMode, plane: string | null): void { this.cameras.set(mode, plane); }
+  /** Where the player's ears are, for the sound. */
+  get ear(): { x: number; y: number; z: number; rx: number; rz: number; inside: boolean } {
+    const e = this.camera.matrixWorld.elements, p = this.camera.position;
+    return { x: p.x, y: p.y, z: p.z, rx: e[0]!, rz: e[2]!, inside: this.cameras.mode === 'tower' };
+  }
   dispose(): void { this.fleet.dispose(); this.renderer.dispose(); }
 }

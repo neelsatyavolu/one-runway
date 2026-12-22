@@ -71,7 +71,9 @@ const COLOR = /* glsl */ `
   float sea = mix((texture2D(uMaskFar, inside(p, uFarR)).r - .502) * 640., (texture2D(uMask, um).r - .502) * 127., inMid);
   // the picture is coarse close up: break it with grit
   float n1 = texture2D(uNoise, p / 3.1).r - .5, n2 = texture2D(uNoise, p.yx / 23. + .3).b - .5, n3 = texture2D(uNoise, p / 170.).g - .5;
-  c *= 1. + n1 * .3 * shown(.12) + n2 * .14;
+  c *= 1. + n1 * .42 * shown(.12) + n2 * .22;
+  { float dry = texture2D(uNoise, p / 7.3).b, tuft = texture2D(uNoise, p / .9).r; float close = shown(.1);
+    c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   gGloss = 0.; gPave = 0.;
   if (inField > 0.) {
     vec4 f = textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw);

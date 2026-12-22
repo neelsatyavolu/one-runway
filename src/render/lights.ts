@@ -1,0 +1,142 @@
+// Every lamp on the airfield and on the planes, as points that stay visible when far smaller than a pixel;
+// and the pools of light under the apron masts.
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
+import airfield from '../../data/ksan/airfield.json';
+import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
+import type { World } from '../sim/world.ts';
+import type { Craft, V3 } from './fleet.ts';
+import { patch, shared } from './shared.ts';
+import { Builder } from './solids.ts';
+
+type RGB = [number, number, number];
+/** flash: 0 steady, 1 beacon, 2 double strobe, 3 slow wig-wag, 4 glide path (white above, red below). */
+
+const VERTEX = /* glsl */ `
+attribute vec3 colour; attribute vec4 look; attribute vec3 aim;
+uniform float uTime, uPixels, uDark, uRatio; uniform vec2 uFog; uniform float uHaze;
+varying vec3 vColour;
+void main() {
+  vec4 view = modelViewMatrix * vec4(position, 1.);
+  gl_Position = projectionMatrix * view;
+  vec3 toEye = cameraPosition - position; float away = length(toEye); toEye /= away;
+  float on = 1., t = uTime + look.z * 7.;
+  vec3 c = colour;
+  if (look.y > 3.5) { float angle = degrees(atan(toEye.y, length(toEye.xz))); c = mix(vec3(6., .3, .15), vec3(5.), smoothstep(look.z - .06, look.z + .06, angle)); }
+  else if (look.y > 2.5) on = smoothstep(-.2, .2, sin(t * 3.2));
+  else if (look.y > 1.5) { float f = fract(t / 1.15); on = step(f, .05) + step(abs(f - .14), .025); }
+  else if (look.y > .5) on = step(fract(t / 1.05), .11);
+  float facing = dot(aim, aim) > .5 ? smoothstep(.1, .97, dot(toEye, aim)) : 1.;
+  float glare = dot(aim, aim) > .5 ? smoothstep(.9, .995, dot(toEye, aim)) : 0.;
+  float light = mix(look.w, 1., uDark) * facing;
+  float depth = uFog.x * away * (abs(cameraPosition.y - position.y) > .5 ? uFog.y * abs(exp(-max(cameraPosition.y, 0.) / uFog.y) - exp(-max(position.y, 0.) / uFog.y)) / abs(cameraPosition.y - position.y) : 1.);
+  float px = look.x * uPixels / max(1., away);
+  float size = clamp(px * (2.2 + 2.6 * glare), 1.7 + 4. * glare, 46.);
+  // through fog a lamp loses its edge and grows a glow
+  float murk = 1. - exp(-depth); size *= 1. + 1.6 * murk;
+  gl_PointSize = on * light > .004 ? size * uRatio : 0.;
+  vColour = c * on * light * mix(.3, 1., clamp(px, 0., 1.)) * exp(-depth * .62) * exp(-away * uHaze * .5) * (1. + 1.4 * glare);
+}`;
+const FRAGMENT = /* glsl */ `
+varying vec3 vColour;
+void main() {
+  float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard;
+  gl_FragColor = vec4(vColour * ((1. - smoothstep(.16, .55, r)) + (1. - r) * (1. - r) * .2), 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const uniforms = { uTime: shared.uTime, uDark: shared.uDark, uFog: shared.uFog, uHaze: shared.uHaze, uPixels: { value: 1000 }, uRatio: { value: 1 } };
+
+class Lamps {
+  readonly points: Points; private readonly a: BufferAttribute[]; private n = 0; private readonly most: number;
+  constructor(most: number) {
+    this.most = most;
+    const g = new BufferGeometry(); this.a = [3, 3, 4, 3].map((k) => new BufferAttribute(new Float32Array(most * k), k).setUsage(DynamicDrawUsage));
+    ['position', 'colour', 'look', 'aim'].forEach((name, i) => g.setAttribute(name, this.a[i]!));
+    this.points = new Points(g, new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    this.points.frustumCulled = false; this.points.renderOrder = 20;
+  }
+  begin(): void { this.n = 0; }
+  put(at: Vector3 | V3, colour: RGB, size: number, flash = 0, phase = 0, aim?: Vector3 | V3, day = 0.12): void {
+    if (this.n >= this.most) return; const i = this.n++, v = (p: Vector3 | V3): V3 => (Array.isArray(p) ? p : [p.x, p.y, p.z]), [p, c, l, d] = this.a as [BufferAttribute, BufferAttribute, BufferAttribute, BufferAttribute];
+    p.setXYZ(i, ...v(at)); c.setXYZ(i, ...colour); l.setXYZW(i, size, flash, phase, day); d.setXYZ(i, ...(aim ? v(aim) : [0, 0, 0] as V3));
+  }
+  end(): void { (this.points.geometry as BufferGeometry).setDrawRange(0, this.n); for (const a of this.a) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } }
+}
+
+const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [0.3, 4.2, 1.2], RED: RGB = [4.8, 0.25, 0.12], BLUE: RGB = [0.18, 0.5, 4.6];
+/** Mast places: x, z, height. */
+export const MASTS: readonly V3[] = [
+  ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1360, 1450, 1540].map((x): V3 => [x, 24, 376]),
+  [60, 26, 262], [150, 26, 252], [335, 26, 250], [430, 26, 285], [505, 26, 292], [30, 26, 405], [-20, 26, 520], [160, 26, 430], [625, 26, 250], [600, 26, 410],
+  [1650, 22, -470], [1780, 22, -390], [1180, 22, -190], [1420, 22, -190], [1690, 22, -190], [2430, 20, -262], [2290, 20, -255],
+];
+
+export class AirfieldLights {
+  private readonly still = new Lamps(4200); private readonly moving = new Lamps(1400);
+  constructor(scene: Scene, masts: readonly { x: number; y: number; z: number }[]) {
+    const s = this.still, L = RUNWAY.length, t27 = RUNWAY.thresholds['27'], t09 = RUNWAY.thresholds['09'];
+    s.begin();
+    for (let x = 0; x <= L; x += 60) for (const z of [-32, 32]) {
+      // white, amber toward the far end of each landing direction
+      s.put([x, 0.5, z], x < 610 ? AMBER : WHITE, 0.5, 0, 0, [1, 0.03, 0], 0.1); s.put([x, 0.5, z], x > L - 610 ? AMBER : WHITE, 0.5, 0, 0, [-1, 0.03, 0], 0.1);
+    }
+    for (let x = 60; x < L - 40; x += 15.24) s.put([x, 0.1, 0.4], WHITE, 0.26, 0, 0, undefined, 0.03);
+    for (let z = -30; z <= 30; z += 3.2) { s.put([t27 + 1, 0.3, z], GREEN, 0.42, 0, 0, [1, 0.05, 0], 0.12); s.put([t09 - 1, 0.3, z], GREEN, 0.42, 0, 0, [-1, 0.05, 0], 0.12); s.put([-1, 0.3, z], RED, 0.42, 0, 0, [1, 0.05, 0], 0.12); s.put([L + 1, 0.3, z], RED, 0.42, 0, 0, [-1, 0.05, 0], 0.12); }
+    for (let i = 0; i < 4; i++) { const step = [3.1, 3.35, 3.65, 3.95][i]!; s.put([t27 - 330, 1, 46 + i * 9], WHITE, 1.0, 4, step, [1, 0.08, 0], 0.7); s.put([t09 + 330, 1, -46 - i * 9], WHITE, 1.0, 4, step - 0.35, [-1, 0.08, 0], 0.7); }
+    for (const z of [-40, 40]) s.put([t27 + 8, 1, z], [12, 12, 13], 1.3, 2, 0, [1, 0.1, 0], 0.5);
+    for (let k = 1; k <= 11; k++) { const x = t09 - k * 61; for (let z = -6; z <= 6; z += 3) s.put([x, x < -90 ? 3 : 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); if (k > 7) s.put([x, 3.4, 0], [10, 10, 11], 1.1, 2, -k * 0.018, [-1, 0.06, 0], 0.3); if (k === 5) for (const z of [-26, -23, -20, -17, 17, 20, 23, 26]) s.put([x, 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); }
+    // blue along every edge of the taxiways
+    for (const poly of airfield.pavement as number[][][]) { let run = 0; for (let i = 0; i < poly.length; i++) {
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue;
+      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }
+      run = (run + len) % 26;
+    } }
+    for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) s.put([c.hold[0] + side * (15 + k), 0.7, c.hold[1]], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5);
+    for (const m of MASTS) for (const d of [-1.2, 0, 1.2]) s.put([m[0] + d, m[1], m[2]], [7, 6, 4.3], 1.5, 0, 0, undefined, 0);
+    for (const m of masts) s.put([m.x, m.y, m.z], RED, 1.4, 1, (m.x * 0.013) % 1, undefined, 0.25);
+    s.end();
+    scene.add(s.points, this.moving.points);
+    pools();
+  }
+  update(world: World, crafts: ReadonlyMap<string, Craft>, pixels: number, ratio: number): void {
+    uniforms.uPixels.value = pixels; uniforms.uRatio.value = ratio;
+    const m = this.moving, v = new Vector3(), ahead = new Vector3();
+    m.begin();
+    for (const p of world.planes) {
+      const c = crafts.get(p.id), l = c?.places; if (!c || !l) continue;
+      c.mesh.updateWorldMatrix(true, false); const at = (q: V3) => v.set(...q).applyMatrix4(c.mesh.matrixWorld);
+      const seed = (p.born * 0.37) % 1, air = p.alt > 1, runway = air || ['rollout', 'entering', 'lined', 'roll', 'crossing'].includes(p.phase), cold = p.phase === 'parked' || p.phase === 'gate';
+      if (!cold || p.due < world.time + 60) { m.put(at(l.navL), RED, 0.4, 0, 0, undefined, 0.3); m.put(at(l.navR), GREEN, 0.4, 0, 0, undefined, 0.3); m.put(at(l.tail), WHITE, 0.35, 0, 0, undefined, 0.3); }
+      if (!cold) l.beacon.forEach((q, i) => m.put(at(q), [9, 0.4, 0.15], 0.7, 1, seed + i * 0.07, undefined, 0.5));
+      if (runway) for (const q of [l.navL, l.navR, l.tail]) m.put(at(q), [14, 14, 15], 0.8, 2, seed, undefined, 0.6);
+      ahead.set(0, 0.02, -1).transformDirection(c.mesh.matrixWorld);
+      if (runway && !(p.phase === 'climb' && p.alt > 1500)) l.landing.forEach((q) => m.put(at(q), [13, 12, 10], 1, 0, 0, ahead, 0.55));
+      else if (['taxiIn', 'taxiOut'].includes(p.phase)) l.taxi.forEach((q) => m.put(at(q), [6, 5.4, 4.2], 0.6, 0, 0, ahead, 0.4));
+    }
+    m.end();
+  }
+}
+
+/** Light on the ground: one small picture of the airfield that every material reads at night. */
+function pools(): void {
+  const x0 = -300, z0 = -640, w = 3360, h = 1340, m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);
+  const pool = (x: number, z: number, r: number, power: number, tint: RGB) => {
+    for (let j = Math.max(0, Math.floor((z - z0 - r * 2.4) / m)); j < Math.min(nz, (z - z0 + r * 2.4) / m); j++) for (let i = Math.max(0, Math.floor((x - x0 - r * 2.4) / m)); i < Math.min(nx, (x - x0 + r * 2.4) / m); i++) {
+      const d = Math.hypot(x0 + (i + 0.5) * m - x, z0 + (j + 0.5) * m - z) / r, k = power / (1 + d * d * 1.5) ** 2 * Math.max(0, 1 - d / 2.4), at = (j * nx + i) * 3;
+      f[at]! += k * tint[0]; f[at + 1]! += k * tint[1]; f[at + 2]! += k * tint[2];
+    }
+  };
+  for (const p of MASTS) pool(p[0], p[2], 62, 0.85, [1, 0.8, 0.52]);
+  for (const s of Object.values(STANDS)) pool(s.stop[0] - Math.cos(s.heading) * 8, s.stop[1] - Math.sin(s.heading) * 8, 30, 0.4, [1, 0.88, 0.68]);
+  const data = new Uint8Array(nx * nz * 4);
+  for (let i = 0; i < nx * nz; i++) { for (let k = 0; k < 3; k++) data[i * 4 + k] = Math.min(255, Math.sqrt(f[i * 3 + k]!) * 200); data[i * 4 + 3] = 255; }
+  const t = new DataTexture(data, nx, nz, RGBAFormat, UnsignedByteType); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true;
+  shared.uLamps.value = t; shared.uLampRect.value = new Vector4(x0, z0, nx * m, nz * m);
+}
+export function mastMesh(): Mesh {
+  const b = new Builder();
+  for (const [x, y, z] of MASTS) { b.tube(x, 0, z, 0.32, y, [0.4, 0.41, 0.42], 0.16, 6); b.box(x, y - 0.4, z, 3.6, 0.7, 0.8, [0.3, 0.31, 0.32]); }
+  // approach lights stand on frames west of the runway
+  for (let k = 5; k <= 11; k++) b.box(RUNWAY.thresholds['09'] - k * 61, k > 6 ? -4 : 0, 0, 0.3, k > 6 ? 7 : 0.5, 13, [0.5, 0.35, 0.1]);
+  const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'plain-colour' })); m.castShadow = true; return m;
+}

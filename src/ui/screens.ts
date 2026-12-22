@@ -17,7 +17,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
       h('p.lead', {}, 'San Diego has a single runway and a plane every ninety seconds. You have the tower.'),
-      h('p.fine', {}, credits, ' ', h('button', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
+      h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
       ...SCENARIOS.map((s) => h('button.shift', { type: 'button', onclick: () => start(s) }, h('b', {}, s.name), h('span', {}, `${s.line}. ${s.minutes < 100 ? `${s.minutes} min` : 'Endless'}`), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''))),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
@@ -78,4 +78,20 @@ export function loading(done: number, what: string): void {
   let e = document.querySelector<HTMLElement>('.loading');
   if (!e) { e = h('div.loading', {}, h('span'), h('i')); box().append(e); }
   e.firstChild!.textContent = what; e.style.setProperty('--done', `${Math.round(done * 100)}%`);
+}
+
+interface Playing { at: number; speed: number; paused: boolean; readonly done: boolean }
+let line: { clock: HTMLElement; start: number; play: HTMLButtonElement } | null = null;
+/** Controls under a replayed moment. */
+export function replayBar(r: Playing, w: World, plane: string | null, camera: (m: 'tower' | 'overhead' | 'follow' | 'approach', id: string | null) => void, back: () => void): void {
+  const time = h('span.clock.code'), play = h('button.cmd', { type: 'button', onclick: () => { r.paused = !r.paused; } }, 'Pause');
+  const b = (name: string, act: () => void) => h('button.cmd', { type: 'button', onclick: act }, name);
+  const quick = b('Half speed', () => { r.speed = r.speed === 1 ? 0.5 : 1; quick.setAttribute('aria-pressed', String(r.speed !== 1)); });
+  box().replaceChildren(h('div.replay', { role: 'toolbar', 'aria-label': 'Replay' }, time, play, b('Back 10 s', () => { r.at -= 10; }), b('On 10 s', () => { r.at += 10; }), quick, h('span.grow'),
+    b('Tower', () => camera('tower', null)), b('Map', () => camera('overhead', null)), plane ? b(`Follow ${plane}`, () => camera('follow', plane)) : null, h('button.cmd.main', { type: 'button', onclick: back }, 'Back to results')));
+  line = { clock: time, start: w.scenario.start, play };
+}
+export function replayTick(r: Playing): void {
+  if (!line) return; const s = Math.floor(line.start + r.at) % 86400;
+  line.clock.textContent = `${clock(s)}:${String(s % 60).padStart(2, '0')}`; line.play.textContent = r.paused ? 'Play' : 'Pause';
 }

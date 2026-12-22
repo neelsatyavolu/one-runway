@@ -1,10 +1,9 @@
 // A plain map of the airport. It is the fallback when WebGL is missing, and was the first playable version.
 import airfield from '../../data/ksan/airfield.json';
-import type { Game } from '../game.ts';
 import { type P2, clamp } from '../sim/geom.ts';
 import { EDGES, RUNWAY, STANDS } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
-import type { CameraMode, Spot, View } from '../view.ts';
+import type { CameraMode, Spot, Shown, View } from '../view.ts';
 
 const C = { ground: '#4c5c4a', water: '#35586a', apron: '#67716f', line: '#d8b04a', runway: '#3a4244', paint: '#eef2ea', plane: '#ffffff', in: '#8ccbe8', out: '#f2b84b' };
 
@@ -44,7 +43,7 @@ export class MapView implements View {
     return best;
   }
 
-  draw(game: Game): void {
+  draw(game: Shown): void {
     const { c, scale } = this, d = Math.min(2, devicePixelRatio);
     c.setTransform(d, 0, 0, d, 0, 0);
     c.fillStyle = C.ground; c.fillRect(0, 0, innerWidth, innerHeight);

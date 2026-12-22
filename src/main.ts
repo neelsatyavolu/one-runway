@@ -13,34 +13,56 @@ import * as store from './store.ts';
 import { Hud } from './ui/hud.ts';
 import * as screens from './ui/screens.ts';
 import type { View } from './view.ts';
+import { Sound } from './audio/sound.ts';
+import { Replay } from './replay.ts';
+import { Coach } from './ui/coach.ts';
+import { CREDITS } from './ui/credits.ts';
 import { Airport } from './render/scene.ts';
 
 const stage = document.getElementById('stage')!;
 const query = new URLSearchParams(location.search);
 let view: View;
-let game: Game, hud: Hud, ended = false;
+let game: Game, hud: Hud, ended = false, coach: Coach | null = null, replay: Replay | null = null;
+const sound = new Sound();
+const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
+sound.set(store.settings().volume, store.settings().voice);
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 
 function begin(scenario: Scenario, demo = false): void {
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
   ended = false;
-  hud = new Hud(game, view, { pause, sound: () => false, camera: (m) => view.setCamera(m, game.selected) });
-  if (!demo) screens.clearScreen();
+  hud = new Hud(game, view, { pause, sound: () => sound.toggle(), camera: (m) => view.setCamera(m, game.selected) });
+  game.onReply = (r) => sound.click(r.ok);
+  coach = null; replay = null; document.body.classList.remove('replaying');
+  if (view instanceof Airport) view.cameras.idle = demo;
+  if (demo) return;
+  view.setCamera('tower');
+  screens.clearScreen();
+  if (scenario.id === 'first-light' && !query.has('test')) coach = new Coach(game, view, () => { coach = null; });
 }
 function title(): void {
   begin({ ...SCENARIOS[1]!, minutes: 1e6 }, true);
-  screens.title(store.settings(), store.change, (s) => begin(s), () => screens.sheet('Credits and licences', 'To be written', title));
+  screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title));
 }
 function pause(): void {
   if (game.demo || ended) return;
   game.paused = !game.paused;
   if (!game.paused) { screens.clearScreen(); return; }
-  screens.paused(store.settings(), store.change, pause, () => begin(game.world.scenario), title);
+  screens.paused(store.settings(), change, pause, () => begin(game.world.scenario), title);
 }
 function finish(): void {
   ended = true;
   const record = store.record(game.world.scenario.id, game.world.score);
-  screens.results(game, record, () => begin(game.world.scenario), title, null);
+  results(record);
+}
+const results = (record: boolean) => screens.results(game, record, () => begin(game.world.scenario), title, watch);
+function watch(at: number): void {
+  const r = replay = new Replay(game, game.tape, at);
+  document.body.classList.add('replaying');
+  const near = game.world.events.filter((e) => e.planes.length && Math.abs(e.at - at - 12) < 30).sort((a, b) => Math.abs(a.at - at - 12) - Math.abs(b.at - at - 12))[0];
+  view.setCamera('tower');
+  screens.replayBar(r, game.world, near ? near.planes[0]! : null, (m, id) => view.setCamera(m, id), () => { replay = null; document.body.classList.remove('replaying'); results(false); });
 }
 
 addEventListener('keydown', (e) => {
@@ -48,6 +70,7 @@ addEventListener('keydown', (e) => {
   if (e.key === ' ') { e.preventDefault(); pause(); return; }
   if (game.paused) { if (e.key === 'Escape') pause(); return; }
   const mode = ({ t: 'tower', m: 'overhead', f: 'approach', c: 'follow' } as const)[e.key.toLowerCase() as 't'];
+  if (e.key === 'v' || e.key === 'V') { document.querySelector<HTMLButtonElement>('.sound')?.click(); return; }
   if (mode) { view.setCamera(mode, game.selected); return; }
   if (hud.key(e)) e.preventDefault();
 });
@@ -64,9 +87,9 @@ document.addEventListener('visibilitychange', () => { if (game && document.hidde
 let last = performance.now();
 function frame(now: number): void {
   const dt = (now - last) / 1000; last = now;
-  game.tick(dt);
-  view.draw(game, dt);
-  hud.draw(now);
+  if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
+  else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
+  if (view instanceof Airport) sound.update((replay ?? game).world, view.ear, dt, game.paused || (ended && !replay));
   if (game.world.over && !ended && !game.demo) finish();
   requestAnimationFrame(frame);
 }
@@ -75,7 +98,7 @@ async function open(): Promise<void> {
   if (query.has('flat')) view = new MapView(stage);
   else {
     screens.loading(0, 'Opening the tower');
-    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), screens.loading); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), screens.loading); (view as Airport).setQuality(q as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
     screens.clearScreen();
   }
   const asked = query.get('shift');

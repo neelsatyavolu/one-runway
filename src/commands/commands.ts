@@ -149,7 +149,8 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
         world.chosenIn.set(me, pick.route); p.routed = true;
         if (p.phase === 'rollout') world.buildRollout(p);
       } else world.assign(p, pick.route);
-      return said(p.arrival ? `taxi to gate ${p.stand} via ${words}` : `runway ${end} at ${pick.target.slice(2)}, taxi via ${words}`, `via ${words}`);
+      const by = words ? ` via ${words}` : '';
+      return said(p.arrival ? `taxi to gate ${p.stand}${by}` : `runway ${end} at ${pick.target.slice(2)}, taxi${by}`, words ? `via ${words}` : p.arrival ? `gate ${p.stand}` : `runway ${end}`);
     }
     case 'hold': p.holdPosition = true; return said('hold position', 'holding');
     case 'continue': p.holdPosition = false; return said('continue', 'continuing');

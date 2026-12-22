@@ -43,7 +43,7 @@ function look(): MeshStandardMaterial {
     key: 'terminal', pars: 'float gPane = 0.;', color: COLOR,
     surface: 'roughnessFactor = mix(roughnessFactor, .07, gPane); metalnessFactor = gPane * .5;',
     emissive: `float kind = floor(vColor.a * 10. + .5); if (uDark > .01) {
-      if (kind < 1.5 && vSurf.x > -.5 && kind > .5) { float r = hash12(floor(vec2(vSurf.x / 12.8, vSurf.y / 5.2))); totalEmissiveRadiance += vec3(1., .82, .58) * gPane * uDark * (.35 + .4 * r); if (vSurf.y < 4.9) totalEmissiveRadiance += vec3(1., .8, .5) * .05 * uDark; }
+      if (kind < 1.5 && vSurf.x > -.5 && kind > .5) { float r = hash12(floor(vec2(vSurf.x / 12.8, vSurf.y / 5.2))); totalEmissiveRadiance += vec3(1., .82, .58) * gPane * uDark * (.1 + .2 * r); if (vSurf.y < 4.9) totalEmissiveRadiance += vec3(1., .8, .5) * .05 * uDark; }
       if (kind > 2.5 && kind < 3.5 && vSurf.x > -.5) totalEmissiveRadiance += vec3(1., .85, .6) * .16 * uDark * stripe(vSurf.y + 3.1, 3.2, 0., 1.7);
       if (kind > 4.5 && kind < 5.5) totalEmissiveRadiance += vec3(.6, .8, .9) * .06 * uDark; }`,
   });

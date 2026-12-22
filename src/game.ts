@@ -6,20 +6,19 @@ import { CONNECTORS } from './sim/network.ts';
 import type { Plane } from './sim/plane.ts';
 import { type Choice, type Route, routePoints } from './sim/routes.ts';
 import type { Scenario } from './sim/scenario.ts';
+import { Recorder } from './replay.ts';
 import { STEP, World } from './sim/world.ts';
 
 export type MenuKind = 'exits' | 'routes';
 export interface MenuItem { id: string; title: string; detail: string; figure: string; blocked: string | null; route: Route | null; points: P2[] }
 export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: number }
-/** A few numbers per plane, twice a second, so a finished shift can be watched again. */
-export type Frame = Float32Array;
-export interface Take { ids: string[]; frames: { at: number; data: Frame }[] }
 
 const SPEEDS = [1, 2, 4] as const;
 
 export class Game {
   readonly world: World;
   readonly demo: Autopilot | null;
+  readonly tape = new Recorder();
   selected: string | null = null;
   menu: Menu | null = null;
   paused = false;
@@ -41,6 +40,7 @@ export class Game {
       this.rest -= STEP;
       this.world.step();
       this.demo?.step();
+      if (!this.demo) this.tape.take(this.world);
     }
     if (this.selected && !this.world.plane(this.selected)) this.select(null);
     if (this.menu) this.refreshMenu();
@@ -96,7 +96,7 @@ export class Game {
     return w.taxiChoices(p).map((c: Choice) => {
       const early = p.arrival && p.phase !== 'taxiIn';
       return {
-        id: c.id, title: c.label, detail: `via ${c.route.via.join(', ')}${c.route.crosses ? ', crosses the runway' : ''}`,
+        id: c.id, title: c.label, detail: `${c.route.via.length ? `via ${c.route.via.join(', ')}` : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
         figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
       };
     });

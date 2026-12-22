@@ -43,8 +43,8 @@ export class Hud {
     this.ribbon = new Ribbon((id) => game.select(id));
     this.speed.onclick = () => game.nextSpeed();
     this.pauseButton.onclick = act.pause;
-    const sound = h('button', { title: 'Sound (V)' }, 'Sound');
-    sound.onclick = () => sound.setAttribute('aria-pressed', String(act.sound()));
+    const sound = h('button.sound', { title: 'Sound (V)', 'aria-pressed': 'false' }, 'Sound');
+    sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     const cams = CAMERAS.map(([mode, name, key]) => {
       const b = h('button', { title: `${name} view (${key})`, onclick: () => act.camera(mode) }, name);
       this.cameras.set(mode, b); return b;
@@ -159,7 +159,7 @@ export class Hud {
       if (!p) this.bar.replaceChildren(h('span.hint', {}, 'Pick a plane: click it, its strip, or press Q for the next one waiting on you'));
       else this.bar.replaceChildren(
         h('div.who', {}, h('b.code', {}, p.id), h('span')),
-        ...list.map((c) => h('button.cmd', { type: 'button', className: `cmd${c.main ? ' main' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)),
+        ...list.map((c) => h('button.cmd', { type: 'button', 'data-id': c.id, className: `cmd${c.main ? ' main' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)),
         h('span.note', { role: 'status' }),
       );
       const danger = this.bar.querySelector('.danger'), note = this.bar.querySelector('.note');

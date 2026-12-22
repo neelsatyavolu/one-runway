@@ -1,10 +1,13 @@
 import type { Game } from './game.ts';
+
+/** What a view needs to know to draw: a game, or a replay standing in for one. */
+export type Shown = Pick<Game, 'world' | 'rest' | 'paused' | 'speed' | 'selected'>;
 import type { P2 } from './sim/geom.ts';
 
 export interface Spot { x: number; y: number; on: boolean; near: number }
 /** Something that can show the airport: the plain map or the 3D scene. */
 export interface View {
-  draw(game: Game, dt: number): void;
+  draw(game: Shown, dt: number): void;
   /** Where a plane is on screen, in CSS pixels. */
   spot(id: string): Spot | null;
   pick(x: number, y: number): string | null;

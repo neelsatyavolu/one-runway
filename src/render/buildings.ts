@@ -48,7 +48,7 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
     key: 'city', uniforms: { uNear: { value: near }, uMid: { value: mid } }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.;', color: COLOR,
     surface: 'roughnessFactor = mix(roughnessFactor, .12, gPane); metalnessFactor = gPane * .35;',
     emissive: `if (uDark > .01 && vSurf.x > -.5) { vec2 id = floor(vec2(vSurf.x / 3.6, vSurf.y / 3.5)); float r = hash12(id + floor(vWorld.xz / 60.) * 17.);
-      float on = step(1. - .42 * uWindows, r); totalEmissiveRadiance += mix(vec3(1., .72, .42), vec3(.85, .92, 1.), step(.75, fract(r * 91.))) * on * gPane * uDark * (.35 + .7 * fract(r * 37.)); }`,
+      float on = step(1. - .26 * uWindows, r); totalEmissiveRadiance += mix(vec3(1., .72, .42), vec3(.85, .92, 1.), step(.75, fract(r * 91.))) * on * gPane * uDark * (.35 + .7 * fract(r * 37.)); }`,
   });
   const mesh = new Mesh(g, material); mesh.castShadow = true; mesh.receiveShadow = true;
   return mesh;
