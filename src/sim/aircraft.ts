@@ -60,14 +60,12 @@ export const typeOf = (id: string): AircraftType => {
 };
 
 /** Miles an arrival must stay behind the one ahead, by the wake of each. */
+// FAA Order JO 7110.65, 5-5-4 (miles on final) and 3-9-6 (minutes between departures).
 export function wakeMiles(leader: Wake, follower: Wake): number {
   if (leader === 'heavy') return follower === 'heavy' ? 4 : follower === 'small' ? 6 : 5;
-  if (leader === 'b757') return follower === 'small' ? 5 : 4;
-  return leader === 'large' && follower === 'small' ? 4 : 3;
+  return leader !== 'small' && follower === 'small' ? 4 : 3;
 }
 /** Seconds between two departures (start of roll to start of roll) for wake; 0 when none is needed. */
 export function wakeSeconds(leader: Wake, follower: Wake): number {
-  if (leader === 'heavy') return follower === 'small' ? 150 : 120;
-  if (leader === 'b757') return 120;
-  return leader === 'large' && follower === 'small' ? 120 : 0;
+  return leader === 'heavy' || (leader === 'b757' && follower === 'small') ? 120 : 0;
 }

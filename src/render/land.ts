@@ -81,7 +81,7 @@ const COLOR = /* glsl */ `
     float rw = min(30.5 - abs(p.y), min(p.x, ${RUNWAY.length.toFixed(1)} - p.x));
     float pave = clamp(edge / max(fwidth(edge), .08) + .5, 0., 1.);
     // beside the pavement: dark asphalt islands with green painted margins, as San Diego has them
-    float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.);
+    float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. ? 1. : step(-14.5, edge));
     if (movement > 0. && pave < 1.) {
       vec3 tar = vec3(.052, .055, .057) * (1. + n2 * .5 + n3 * .6 + n1 * .5 * shown(.1));
       vec3 green = vec3(.052, .165, .098) * (1. + n2 * .5 + n1 * .35);

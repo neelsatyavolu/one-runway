@@ -25,7 +25,7 @@ void main() {
   else if (look.y > 2.5) on = smoothstep(-.2, .2, sin(t * 3.2));
   else if (look.y > 1.5) { float f = fract(t / 1.15); on = step(f, .05) + step(abs(f - .14), .025); }
   else if (look.y > .5) on = step(fract(t / 1.05), .11);
-  float facing = dot(aim, aim) > .5 ? smoothstep(.1, .97, dot(toEye, aim)) : 1.;
+  float facing = dot(aim, aim) > .5 ? smoothstep(.42, .97, dot(toEye, aim)) : 1.;
   float glare = dot(aim, aim) > .5 ? smoothstep(.9, .995, dot(toEye, aim)) : 0.;
   float light = mix(look.w, 1., uDark) * facing;
   float depth = uFog.x * away * (abs(cameraPosition.y - position.y) > .5 ? uFog.y * abs(exp(-max(cameraPosition.y, 0.) / uFog.y) - exp(-max(position.y, 0.) / uFog.y)) / abs(cameraPosition.y - position.y) : 1.);

@@ -1,0 +1,42 @@
+# One Runway
+
+A tower-control game that runs in the browser. You have San Diego's only runway, real aircraft performance, and a plane every ninety seconds or so.
+
+![The tower's view](docs/tower.jpg)
+
+- Tell arrivals to speed up, slow down, extend, land or go around, then pick their exit and the way to the gate.
+- Departures push back and ask to taxi. Hover over a route to see it on the airport. Line them up, clear them, or make it immediate.
+- Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
+- The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits.
+- Six shifts: a lesson, a busy afternoon, fog, a wind change that turns the runway round, the 23:30 curfew, and one without an end.
+
+Not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Not for navigation.
+
+## Run it
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # static site in dist/
+npm test
+npm run soak     # simulated shifts with a plain controller, looking for lock-ups
+```
+
+Node 22 or later. There is no server: `dist/` works from any static host. Add `?flat` for the plain map, `?quality=low` for slow machines.
+
+## Where things are
+
+| Folder | What it holds |
+|---|---|
+| `src/sim` | The airport, flight and taxi model. No drawing, fixed 20 steps a second, repeatable from a seed |
+| `src/commands` | What a player may tell a plane, and what it answers |
+| `src/render` | The 3D airport and the plain map |
+| `src/ui`, `src/audio` | Strips, command bar, runway ribbon, screens, sound |
+| `tools` | Builds the airport from map, height and photograph data; checks and screenshots |
+| `data/ksan` | The runway, taxiway and terminal data |
+
+`DESIGN.md` describes the look, `PLAN.md` the game design.
+
+## Licence
+
+GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their authors, sources and conversion scripts are in `licences/aircraft`. Map data © OpenStreetMap contributors, ODbL. Airline names and liveries belong to their owners.
