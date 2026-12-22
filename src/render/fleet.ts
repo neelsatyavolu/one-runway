@@ -3,13 +3,14 @@ import { BufferGeometry, Color, Group, LinearFilter, LinearMipmapLinearFilter, M
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { type SkinPlace, loadModel } from './modelFile.ts';
+import { Surfaces, measure } from './wings.ts';
 import { type PlaneMaterial, planeMaterial } from './planeMaterial.ts';
 
 export type V3 = [number, number, number];
 export interface LampPlaces { navL: V3; navR: V3; tail: V3; beacon: V3[]; landing: V3[]; taxi: V3[]; engines: V3[] }
 interface Livery { registration?: unknown; freighter?: SkinPlace }
 interface Model { low: Map<string, BufferGeometry>; high: Map<string, BufferGeometry> | null; asked: boolean }
-export interface Craft { group: Group; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean }
+export interface Craft { group: Group; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null }
 
 const white = new DataTexture(new Uint8Array([225, 228, 230, 255]), 1, 1); white.colorSpace = SRGBColorSpace; white.needsUpdate = true;
 const DETAILED = new Set(['b737', 'b738', 'b38m', 'b739', 'b39m', 'e75l']);
@@ -73,7 +74,8 @@ export class Fleet {
     const paint = planeMaterial({ livery: this.livery(p.type.id, p.airline, false), skin: this.skin(p, g), freighter: !!this.index[p.type.id]?.[p.airline]?.freighter });
     const mesh = new Mesh(g, paint.material); mesh.castShadow = true; mesh.receiveShadow = true; mesh.rotation.y = -Math.PI / 2; mesh.userData.plane = p.id;
     const group = new Group(); group.rotation.order = 'YZX'; group.add(mesh); this.scene.add(group);
-    return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false };
+    const wing = measure(m.low.values().next().value!, p.type.span), surfaces = wing && new Surfaces(wing); if (surfaces) group.add(surfaces.mesh);
+    return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false, surfaces };
   }
   private skin(p: Plane, g: BufferGeometry): SkinPlace | null { return this.index[p.type.id]?.[p.airline]?.freighter ?? (g.userData.skin as SkinPlace | null); }
 
@@ -97,10 +99,13 @@ export class Fleet {
       c.paint.state.set(p.born % 61, p.gear, c.engines ? 1 : 0, 1);
       const away = g.position.distanceTo(camera), size = (p.type.length / away) * pixels;
       this.dress(c, p, m, size * quality);
+      c.surfaces?.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
     }
+    this.time = world.time;
     for (const [id, c] of this.crafts) if (c.seen !== tick) this.drop(id, c);
   }
-  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.paint.material.dispose(); this.crafts.delete(id); }
+  private time = 0;
+  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.surfaces?.dispose(); c.paint.material.dispose(); this.crafts.delete(id); }
 
   private dress(c: Craft, p: Plane, m: Model, size: number): void {
     if (size > 260 && !m.asked) { m.asked = true; void loadModel(`${this.base}models/${p.type.id}.hi.flam`).then((h) => { m.high = h; }, () => {}); }
@@ -119,6 +124,6 @@ export class Fleet {
     }
     c.paint.livery.value = this.livery(p.type.id, p.airline, size > 230);
   }
-  dispose(): void { for (const c of this.crafts.values()) { this.scene.remove(c.group); c.paint.material.dispose(); } this.crafts.clear(); }
+  dispose(): void { for (const [id, c] of this.crafts) this.drop(id, c); }
 }
 export const TINT = new Color();
