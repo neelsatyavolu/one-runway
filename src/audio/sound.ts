@@ -58,7 +58,7 @@ export class Sound {
     const was = this.spool.get(p.id) ?? want, n = was + (want - was) * Math.min(1, dt / (want > was ? 1.8 : 1.2)); this.spool.set(p.id, n);
     const dx = p.x - ear.x, dy = p.alt - ear.y, dz = p.z - ear.z, far = Math.hypot(dx, dy, dz) || 1, toward = (dx * Math.cos(p.h) + dz * Math.sin(p.h)) / far;
     // the jet is loudest behind the plane
-    return { n, far, loud: n < 0.02 ? 0 : (0.1 + n * n * 1.9) * (1 + 0.4 * toward) * Math.min(1, 70 / (far + 25)) * (p.type.wake === 'heavy' ? 1.4 : 1), pan: Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / far)), doppler: 1 / (1 + (toward * p.v) / 340) };
+    return { n, far, loud: n < 0.02 ? 0 : (0.1 + n * n * 1.9) * (1 + 0.4 * toward) * Math.min(0.75, (ear.inside ? 260 : 52) / (far + 25)) * (p.type.wake === 'heavy' ? 1.4 : 1), pan: Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / far)), doppler: 1 / (1 + (toward * p.v) / 340) };
   }
   private burst(f: number, q: number, gain: number, long: number, to: AudioNode, slide = 1): void {
     const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); k.frequency.exponentialRampToValueAtTime(f * slide, t + long); k.Q.value = q;

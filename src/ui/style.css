@@ -146,5 +146,5 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .bar { flex-wrap: wrap; row-gap: 6px; height: 116px; align-content: center; overflow: hidden; padding: 6px 8px; } .bar .who { width: 100%; flex-direction: row; justify-content: flex-start; align-items: baseline; gap: 10px; min-width: 0; } .cmd { flex: 1 1 auto; justify-content: center; padding: 0 6px; font-size: 14px; gap: 5px; } .cmd.danger { margin-left: 0; } .cmd kbd { display: none; } .bar .note { order: -1; width: 100%; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: absolute; left: 8px; bottom: calc(100% + 4px); background: var(--desk); padding: 3px 8px; width: auto; } .bar .note:empty { display: none; }
   .bay { bottom: 196px; max-height: 184px; } .radio { bottom: 386px; } .coach { bottom: 200px; font-size: 14px; } .title h1 { font-size: 56px; } .sheet { padding: 20px 16px; }
 }
-@media (max-width: 560px) { .title .lead { font-size: 16px; } .shift .best { display: none; } }
+@media (max-width: 560px) { .radio > :not(:last-child), .points > :nth-last-child(n+3) { display: none; } .bay { height: 184px; max-height: 184px; } .title .lead { font-size: 16px; } .shift .best { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

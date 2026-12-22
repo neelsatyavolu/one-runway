@@ -89,7 +89,10 @@ export class Airport implements View {
   resize(): void {
     const cap = { high: 2, medium: 1.5, low: 1 }[this.quality];
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); this.renderer.setSize(innerWidth, innerHeight, false);
-    this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
+    this.camera.aspect = innerWidth / innerHeight;
+    // on a phone the strips cover the lower half: aim at the middle of what is left
+    if (innerWidth <= 560) this.camera.setViewOffset(innerWidth, innerHeight, 0, Math.round(innerHeight * 0.15), innerWidth, innerHeight); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
   }
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes.set(on, others, this.camera.position.distanceTo(this.cameras.focus)); }
 
