@@ -26,7 +26,7 @@ export function streets(list: readonly (readonly number[])[], height: (x: number
     key: 'streets', normal: 'if (!gl_FrontFacing) normal = -normal;',
     color: `float side = abs(vSurf.y), n = texture2D(uNoise, vWorld.xz / 6.).r, wide = texture2D(uNoise, vec2(vSurf.x / 47., vSurf.y / 6.)).b, w = max(fwidth(vSurf.y), .02), walk = clamp((side - ${KERB.toFixed(1)}) / w + .5, 0., 1.);
       diffuseColor.rgb = mix(vec3(.105, .104, .102) * (.7 + .3 * n + .35 * wide), vec3(.35, .335, .3) * (.8 + .25 * n) * (1. - .3 * stripe(vSurf.x, 1.6, 0., .05) * shown(.3)), walk);`,
-    emissive: `if (uDark > .01) { vec2 q = vec2(mod(vSurf.x, 46.) - 23., vSurf.y - 5. * (mod(floor(vSurf.x / 46.), 2.) * 2. - 1.)); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .46) * uDark * (2.1 * exp(-dot(q, q) / 90.) + .1); }`,
+    emissive: `if (uDark > .01) { vec2 q = vec2(mod(vSurf.x, 46.) - 23., vSurf.y - 5. * (mod(floor(vSurf.x / 46.), 2.) * 2. - 1.)); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .46) * uDark * (1.5 * exp(-dot(q, q) / 80.) + .07); }`,
   });
   const mesh = new Mesh(g, m); mesh.receiveShadow = true; return mesh;
 }

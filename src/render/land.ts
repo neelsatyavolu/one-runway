@@ -253,6 +253,7 @@ const EMISSIVE = /* glsl */ `
     vec2 ls = (vWorld.xz - uStreetsR.xy) / uStreetsR.zw; float mapped = step(0., min(min(ls.x, ls.y), min(1. - ls.x, 1. - ls.y))), street = texture2D(uStreets, ls).r * mapped;
     // off the mapped streets a few porch and yard lamps, none on the parade ground
     float some = mix(.45, .72, mapped) + step(60., vWorld.x) * step(vWorld.x, 1330.) * step(-800., vWorld.z) * step(vWorld.z, -330.);
+    if (vWorld.z > -1500. && vWorld.z < 1350. && (vWorld.x > 2990. && vWorld.x < 7300. || vWorld.x > -4000. && vWorld.x < -330.)) some = max(some, .92); // side streets there have lamps of their own
     float lamp = step(some, hash12(cell)) * exp(-pow(length(vWorld.xz - at) / r, 2.)) * smoothstep(.12, .2, lum) * (3.2 / r) * (3.2 / r + .25);
     float outside = 1. - smoothstep(-40., 0., min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z)));
     // from close by a lamp lights a wide patch of ground; from far off it is a point
