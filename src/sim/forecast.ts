@@ -4,7 +4,7 @@ import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
 
 export interface Slot { plane: string; kind: 'land' | 'depart' | 'cross'; from: number; to: number; heavy: boolean; waiting?: boolean }
-export interface Fit { from: number; to: number; ok: boolean; spare: number; reason: string; lineUp?: boolean }
+export interface Fit { from: number; to: number; ok: boolean; spare: number; reason: string; lineUp?: boolean; quick?: boolean }
 
 /** Seconds from now until the plane crosses the threshold. */
 export function secondsOut(p: Plane): number {
@@ -15,6 +15,8 @@ export function secondsOut(p: Plane): number {
 }
 const LANDING = 48;
 const ROLL = 44;
+/** An arrival breaks off this long before the runway if someone is still on it, and nobody times a call to the second. */
+const CLEAR = 13;
 
 export function slots(world: World): Slot[] {
   const out: Slot[] = [];
@@ -39,17 +41,20 @@ export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   const getOn = p.phase === 'holding' ? (hurry ? 16 : 22) : p.phase === 'lined' ? 3 : 10;
   const free = Math.max(0, ...all.filter((s) => s.from <= 0).map((s) => s.to));
   const last = world.lastRoll;
-  const wake = last ? wakeSeconds(last.plane.type.wake, p.type.wake) - (world.time - last.at) - getOn : 0;
-  const from = 0, to = getOn + ROLL - (hurry ? 5 : 0);
+  const wake = last ? wakeSeconds(last.plane.type.wake, p.type.wake) - (world.time - last.at) - Math.min(getOn, p.phase === 'holding' ? 22 : p.phase === 'lined' ? 1 : 5) : 0;
+  const from = 0, roll = ROLL + (p.type.wake === 'heavy' ? 12 : 0), to = getOn + roll + CLEAR - (hurry ? 5 : 0);
   const next = all.find((s) => s.from > 0);
   const spare = (next?.from ?? 999) - to;
   const first = all.find((s) => s.waiting);
   if (first) return { from, to, ok: false, spare: -1, reason: `Wait: ${first.plane} is ahead on the runway` };
   // behind a landing plane it can already line up, unless another departure is on its way to the same spot
   const landed = !all.some((s) => s.from <= 0 && s.kind === 'depart') && all.find((s) => s.from <= 0 && s.kind === 'land' && world.plane(s.plane)?.phase === 'rollout');
+  const after = (next?.from ?? 999) - free - roll - CLEAR - 3; // the time left when the one that landed is off and this one has gone
+  if (free > getOn + 2 && landed && p.phase === 'holding' && after < 0) return { from, to, ok: false, spare: after, reason: `Wait: ${next!.plane} is too close behind ${landed.plane}` };
   if (free > getOn + 2 && landed && p.phase === 'holding') return { from, to, ok: false, spare: -(free - getOn), reason: `Line up now, go when ${landed.plane} is off`, lineUp: true };
   if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
   if (wake > 1) return { from, to, ok: false, spare: -wake, reason: `Wake: wait ${Math.round(wake)} s` };
+  if (spare < 0 && !hurry && p.type.wake !== 'heavy' && fitNow(world, p, true)?.ok) return { from, to, ok: false, spare, reason: 'Only an immediate takeoff fits', quick: true };
   if (spare < 0) return { from, to, ok: false, spare, reason: `Gap too small: ${Math.round(next!.from)} s, needs ${Math.round(to)} s` };
   return { from, to, ok: true, spare, reason: next && spare < 200 ? `Fits with ${Math.round(spare)} s to spare` : 'Runway is yours' };
 }

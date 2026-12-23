@@ -35,6 +35,8 @@ export const airline = (code: string): Line => AIRLINES.find((a) => a.code === c
 
 /** Planes boarding or unloading before the same gate sends one out again. */
 const TURNAROUND = 420;
+/** Seconds before the curfew when the last plane leaves its gate. */
+const LAST_OUT = 240;
 
 export class Traffic {
   private readonly world: World;
@@ -67,7 +69,9 @@ export class Traffic {
     if (tick % 10) return;
     const { world } = this, { scenario, random } = world;
     if (world.time >= this.nextReady) {
-      const waiting = world.planes.filter((p) => p.phase === 'gate' && p.due > 1e8);
+      // nobody starts out who could not be away before the curfew
+      const late = scenario.curfew !== null && world.clock > scenario.curfew - LAST_OUT;
+      const waiting = late ? [] : world.planes.filter((p) => p.phase === 'gate' && p.due > 1e8);
       if (waiting.length) random.pick(waiting).due = world.time;
       const [a, b] = scenario.departures;
       this.nextReady = world.time + lerp(a, b, this.progress) * random.between(0.65, 1.35) * (world.time < 120 ? 0.4 : 1);

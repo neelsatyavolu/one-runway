@@ -7,7 +7,7 @@ import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, ro
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction } from './network.ts';
-import { crossingAhead, type Exit, openExits, turnedOff } from './exits.ts';
+import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, touching } from './contact.ts';
 import { committed, holdFor, inFront } from './entry.ts';
 import { watch } from './watch.ts';
@@ -590,7 +590,7 @@ export class World {
     }
     if (p.alt < 11) {
       this.enter(p, 'flare');
-      if (!p.exitChosen) this.takeExit(p, this.usualExit(p));
+      settleExit(this, p);
     }
   }
   /** Metres past the landing threshold. */
@@ -738,7 +738,7 @@ export class World {
     this.note('departed', [p.id], `${p.id} away`, late < 660 ? 100 : 60);
     // reward fitting it in just ahead of the next arrival, safely
     const next = this.planes.filter((q) => q.phase === 'final').map((q) => (q.air!.threshold - q.air!.s) / Math.max(q.v, 40)).sort((a, b) => a - b)[0];
-    if (next !== undefined && next > 12 && next < 45) { this.note('gap', [p.id], `Tight gap: ${Math.round(next)} s to spare`, 50); this.stats.bestGap = Math.min(this.stats.bestGap, next); }
+    if (next !== undefined && next > 20 && next < 45) { this.note('gap', [p.id], `Tight gap: ${Math.round(next)} s to spare`, 50); this.stats.bestGap = Math.min(this.stats.bestGap, next); }
   }
 
   private climbOut(p: Plane, gust: number): void {

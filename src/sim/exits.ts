@@ -35,3 +35,10 @@ export function openExits(world: World, p: Plane, brake: number): Exit[] {
     return need <= brake ? [{ id: c.id, at: e.path[0]![0], need }] : [];
   }).sort((a, b) => (a.at - b.at) * d);
 }
+/** Over the threshold: the exit the player asked for, unless someone has stopped in it; else the pilot's own choice. */
+export function settleExit(w: World, p: Plane): void {
+  const was = p.exit, by = was && p.exitChosen && w.chosenIn.has(p.id) ? w.blocks.blocker(`n:H:${was}`, p.id) : null;
+  if (p.exitChosen && !by) return;
+  p.exitChosen = false; w.takeExit(p, w.usualExit(p));
+  if (by && p.exit !== was) w.say(p, `${p.id}, ${by} is in ${was}, taking ${p.exit}`);
+}

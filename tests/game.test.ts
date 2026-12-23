@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe as group, expect, it } from 'vitest';
-import { commandsFor } from '../src/commands/commands.ts';
+import { commandsFor, give } from '../src/commands/commands.ts';
 import { places, spoken } from '../src/audio/sound.ts';
 import { Game } from '../src/game.ts';
 import { Replay } from '../src/replay.ts';
@@ -123,4 +123,26 @@ group('what a place sounds like', () => {
     expect(at(1300, 4, 440).road).toBeGreaterThan(5 * at(1300, 4, 0).road); expect(at(500, 3, 700).water).toBeGreaterThan(5 * at(500, 3, 0).water); expect(at(1300, 300, 0).wind).toBeGreaterThan(2 * at(1300, 3, 0).wind);
   });
   it('is hushed inside the tower', () => { expect(at(1497, 41, -358, true).wind).toBeLessThan(at(1497, 41, -358).wind / 2); });
+});
+
+group('what the card advises', () => {
+  it('is safe to follow: no landing plane is sent around by a departure it called for', () => {
+    let blamed = 0;
+    for (const s of SCENARIOS.slice(1, 5)) {
+      const g = new Game(s, false), w = g.world, a = new Autopilot(w), told = new Set<string>(); let at = 0;
+      while (!w.over) {
+        w.step();
+        const hold = w.planes.filter((p) => ['holding', 'lined', 'entering'].includes(p.phase)), was = hold.map((p) => p.phase);
+        for (const p of hold) p.phase = 'gate'; // the plain controller leaves these to the card
+        a.step(); hold.forEach((p, i) => { p.phase = was[i]!; });
+        if (w.time - at < 1) continue; at = w.time;
+        for (const p of hold.filter((q) => !q.takeoff).sort((x, y) => x.since - y.since)) {
+          const f = fitNow(w, p), order = f?.ok ? 'takeoff' : f?.lineUp && p.phase === 'holding' ? 'lineup' : f?.quick ? 'immediate' : null;
+          if (order) { give(w, p, order); told.add(p.id); break; }
+        }
+      }
+      blamed += w.events.filter((e) => e.points <= -80 && [...told].some((id) => e.text.includes(id))).length;
+    }
+    expect(blamed).toBe(0);
+  }, 60_000);
 });

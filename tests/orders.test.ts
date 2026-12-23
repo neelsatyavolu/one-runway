@@ -25,9 +25,14 @@ describe('orders given late', () => {
   });
   it('a pilot who picks another exit drops the route from the old one', () => {
     const { w, p } = landing('112'); run(w, () => p.phase === 'final'); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id);
-    const was = p.exit!; w.usualExit = () => (was === 'B7' ? 'B9' : 'B7'); // as if a plane had stopped behind the first one
+    const was = p.exit!; w.usualExit = () => (was === 'B7' ? 'B9' : 'B7'); w.blocks.blocker = () => 'SWA9'; // a plane has stopped behind the first one
     run(w, () => p.phase === 'rollout'); expect(p.exit).not.toBe(was);
     expect(w.chosenIn.has(p.id)).toBe(false); expect(p.routed).toBe(false);
+  });
+  it('a route picked on final is kept, with its exit, though the pilot would have liked another', () => {
+    const { w, p } = landing('112'); run(w, () => p.phase === 'final'); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id);
+    const was = p.exit!; w.usualExit = () => (was === 'B7' ? 'B9' : 'B7');
+    run(w, () => p.phase === 'rollout'); expect(p.exit).toBe(was); expect(p.routed).toBe(true);
   });
   it('a takeoff cancelled at the hold line leaves the plane at the hold line', () => {
     const { w, p } = leaving('112'); run(w, () => p.phase === 'ready' && can(w, p, 'taxi') && p.delay < 0); give(w, p, 'taxi');

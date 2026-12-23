@@ -91,7 +91,7 @@ export class Sound {
   private news(world: World, quiet: boolean): void {
     for (; this.events < world.events.length; this.events++) {
       const e = world.events[this.events]!; if (quiet) continue;
-      if (e.kind === 'crash') { this.burst(110, 0.6, 5, 2.6, this.master, 0.4); this.burst(900, 0.8, 1.6, 0.9, this.master, 0.3); } else if (e.points > 0) { this.tone(660, 0, 0.12, 0.045); this.tone(990, 0.09, 0.2, 0.04); } else if (e.points < 0) this.tone(196, 0, 0.35, 0.09, 'triangle');
+      if (e.kind === 'crash') { this.burst(110, 0.6, 5, 2.6, this.master, 0.4); this.burst(900, 0.8, 1.6, 0.9, this.master, 0.3); } else if (e.kind === 'gap') { this.tone(880, 0, 0.1, 0.045); this.tone(1175, 0.08, 0.12, 0.045); this.tone(1568, 0.16, 0.3, 0.045); } else if (e.points > 0) { this.tone(660, 0, 0.12, 0.045); this.tone(990, 0.09, 0.2, 0.04); } else if (e.points < 0) this.tone(196, 0, 0.35, 0.09, 'triangle');
     }
     if (world.alerts.some((a) => a.severe) && !quiet && performance.now() - this.warned > 1150) { this.warned = performance.now(); for (const k of [0, 0.16]) this.tone(740, k, 0.12, 0.1, 'square'); }
     for (; this.radio < world.radio.length; this.radio++) { const l = world.radio[this.radio]!; if (!quiet) this.speak(l.text, l.from, l.plane); }

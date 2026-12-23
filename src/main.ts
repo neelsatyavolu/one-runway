@@ -59,7 +59,7 @@ function pause(): void {
   game.paused = !game.paused; reach(!game.paused);
   if (!game.paused) { screens.clearScreen(); return; }
   sound.hush();
-  screens.paused(store.settings(), change, pause, () => begin(playing), title);
+  screens.paused(store.settings(), change, pause, () => begin(playing), Number.isFinite(game.world.scenario.minutes) ? title : () => { game.paused = false; finish(); });
 }
 function finish(): void {
   ended = true; reach(false); document.body.classList.add('ended');

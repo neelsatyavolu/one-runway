@@ -136,7 +136,7 @@ export class Hud {
       const e = events[this.seenEvents]!;
       if (!e.points && e.kind !== 'switch') continue;
       const p = h('p', {}, `${e.text} `, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : e.points ? String(e.points) : ''));
-      this.points.replaceChildren(p); setTimeout(() => p.remove(), e.points < 0 ? 6000 : 3500);
+      this.points.append(p); while (this.points.children.length > 3) this.points.firstChild!.remove(); setTimeout(() => p.remove(), e.points < 0 ? 6000 : 3500);
     }
   }
 }
