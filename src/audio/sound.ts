@@ -1,6 +1,7 @@
 // What the player hears: engines, tyres, the bay, the road and the wind from field recordings, the interface from plain tones,
 // and the radio's recorded voices.
 import { Engines, type Heard, type Sample, Samples } from './samples.ts';
+import { Late } from './late.ts';
 import { Radio } from './radio.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -25,7 +26,7 @@ function echo(c: AudioContext, to: AudioNode): AudioNode {
 }
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private glass!: BiquadFilterNode; private noise!: AudioBuffer;
-  private engines: Engines[] = []; private samples: Samples | null = null; private room: AudioBufferSourceNode | null = null; private gulls = 6; private beds: Partial<Record<Bed, GainNode>> = {}; private readonly spool = new Map<string, number>();
+  private engines: Engines[] = []; private samples: Samples | null = null; private room: AudioBufferSourceNode | null = null; private gulls = 6; private beds: Partial<Record<Bed, GainNode>> = {}; private readonly spool = new Map<string, number>(); private readonly late = new Late();
   private engine!: GainNode;
   private beeps = 8; private volume = 0.6; private voice = 0.5; muted = false;
   private world: World | null = null; private events = 0; private radio = 0; private readonly touched = new Set<string>(); private warned = 0;
@@ -79,12 +80,13 @@ export class Sound {
   update(world: World, ear: Ear, dt: number, quiet: boolean): void {
     if (world !== this.world || (quiet && !this.quiet)) { this.hush(); for (const k of this.coming) clearTimeout(k); this.coming.clear(); }
     this.quiet = quiet;
-    if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
+    if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); this.late.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
     if (this.ctx?.state !== 'running') { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
     const t = this.ctx.currentTime;
     this.glass.frequency.setTargetAtTime(ear.inside ? 1500 : 11000, t, 0.2);
     this.engine.gain.setTargetAtTime(this.talk?.talking ? 0.6 : 1, t, this.talk?.talking ? 0.12 : 0.5); // the headset is closer than the runway
     const heard = world.planes.map((p) => ({ p, ...this.level(p, ear, dt) })).filter((q) => q.loud > 0.002).sort((a, b) => b.loud - a.loud).slice(0, VOICES);
+    this.late.keep(new Set(world.planes.map((p) => p.id)));
     const kept = new Set(quiet ? [] : heard.map((q) => q.p.id));
     this.engines = this.engines.filter((e) => { if (kept.has(e.plane)) return true; e.stop(); return false; });
     if (!quiet) for (const q of heard) {
@@ -97,10 +99,10 @@ export class Sound {
   /** Loudness, side and pitch of one plane. Fans take seconds to spool. */
   private level(p: Plane, ear: Ear, dt: number): Heard {
     const cold = p.phase === 'gate' || p.phase === 'parked' && (this.world!.time - p.since) > 20, want = cold ? 0 : p.phase === 'push' ? 0.12 : p.reverse > 0.3 ? 0.8 : 0.2 + 0.8 * Math.max(0, Math.min(1, p.power));
-    const was = this.spool.get(p.id) ?? want, n = was + (want - was) * Math.min(1, dt / (want > was ? 1.8 : 1.2)); this.spool.set(p.id, n);
-    const dx = p.x - ear.x, dy = p.alt - ear.y, dz = p.z - ear.z, far = Math.hypot(dx, dy, dz) || 1, toward = (dx * Math.cos(p.h) + dz * Math.sin(p.h)) / far;
+    const was = this.spool.get(p.id) ?? want, spun = was + (want - was) * Math.min(1, dt / (want > was ? 1.8 : 1.2)); this.spool.set(p.id, spun);
+    const dx = p.x - ear.x, dy = p.alt - ear.y, dz = p.z - ear.z, far = Math.hypot(dx, dy, dz) || 1, toward = (dx * Math.cos(p.h) + dz * Math.sin(p.h)) / far, { n, reverse } = this.late.hear(p.id, this.world!.time, { n: spun, reverse: p.reverse }, far); // seen first, heard after
     // the jet is loudest behind the plane
-    return { n, far, toward, reverse: p.reverse, gliding: p.arrival && p.alt > 1 && p.phase !== 'goaround', loud: n < 0.02 ? 0 : (0.1 + n * n * 1.9) * (1 + 0.4 * Math.max(toward, p.reverse * 0.8)) * Math.min(0.75, (ear.inside ? 260 : 52) / (far + 25)) * (p.type.wake === 'heavy' ? 1.4 : 1), pan: Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / far)), doppler: 1 / (1 + (toward * p.v) / 340) };
+    return { n, far, toward, reverse, gliding: p.arrival && p.alt > 1 && p.phase !== 'goaround', loud: n < 0.02 ? 0 : (0.1 + n * n * 1.9) * (1 + 0.4 * Math.max(toward, reverse * 0.8)) * Math.min(0.75, (ear.inside ? 260 : 52) / (far + 25)) * (p.type.wake === 'heavy' ? 1.4 : 1), pan: Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / far)), doppler: 1 / (1 + (toward * p.v) / 340) };
   }
   private burst(f: number, q: number, gain: number, long: number, to: AudioNode, slide = 1): void {
     const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); k.frequency.exponentialRampToValueAtTime(f * slide, t + long); k.Q.value = q;
