@@ -59,7 +59,28 @@ describe('every gate', () => {
   });
 });
 
+describe('looking out', () => {
+  it('stops for a plane standing in the way, and goes on when it has left', () => {
+    const { w, p } = withArrival(); p.routed = true; run(w, () => p.phase === 'final'); give(w, p, 'land'); expect(run(w, () => p.phase === 'taxiIn')).toBe(true);
+    const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400), at = p.drive!.path.at(p.drive!.s + 90); Object.assign(q, { phase: 'taxiOut', x: at.x, z: at.z, h: at.h + 1.5, alt: 0, v: 0, holdPosition: true }); q.drive = { ...p.drive!, stopAt: 0, s: 0 };
+    const others = w.planes; others.push(q); const still = () => { q.x = at.x; q.z = at.z; q.v = 0; };
+    for (let i = 0; i < 20 * 60; i++) { w.step(); still(); }
+    expect(w.over).toBeNull(); expect(p.v).toBe(0); expect(p.blockedBy).toBe('SWA101'); expect(touching(p, q)).toBe(false);
+    others.splice(others.indexOf(q), 1); expect(run(w, () => p.v > 3, 60)).toBe(true);
+  });
+});
+
 describe('landing', () => {
+  it('breaks off by itself rather than fly into the plane ahead', () => {
+    const { w, p } = withArrival(); run(w, () => p.phase === 'final');
+    const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400); w.addArrival(q, 1, 8000);
+    // put it on the same final, a little over a mile behind, and faster
+    Object.assign(q, { phase: 'final', x: p.x, z: p.z, alt: p.alt + 90, h: p.h, v: p.v + 25 }); q.air = { ...p.air!, s: p.air!.s - 2100 };
+    give(w, p, 'land'); give(w, q, 'land');
+    run(w, () => q.phase !== 'final' || p.phase !== 'final');
+    expect([p.phase, q.phase, w.over]).toEqual(['final', 'goaround', null]);
+    expect(run(w, () => p.phase === 'rollout')).toBe(true); expect(w.over).toBeNull();
+  });
   it('lands when cleared, leaves the runway and parks', () => {
     const { w, p } = withArrival();
     p.routed = true;

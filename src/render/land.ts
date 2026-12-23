@@ -89,9 +89,10 @@ const COLOR = /* glsl */ `
     float in_ = smoothstep(-340., -320., p.x) * smoothstep(-.012, .012, c.b - c.r + n1 * .01) * (1. - smoothstep(140., 170., abs(p.y)));
     c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), in_); }
   { // the town seen from a plane: read the blurred picture as street, yard, slab or garden, and draw that instead
-    float town = smoothstep(0., 50., max(max(-110. - p.x, p.x - 2990.), max(-mix(300., 400., smoothstep(1180., 1240., p.x)) - p.y, p.y - mix(880., 520., smoothstep(700., 760., p.x))))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
+    float north = mix(mix(300., 400., smoothstep(1180., 1240., p.x)), 190., smoothstep(2080., 2120., p.x));
+    float town = smoothstep(0., 24., max(max(-110. - p.x, p.x - 2990.), max(-north - p.y, p.y - mix(mix(880., 505., smoothstep(700., 760., p.x)), 330., smoothstep(2100., 2130., p.x))))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
     if (town > 0.) {
-      float ragged = n2 * .7 + n1 * .5, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
+      float ragged = n2 * .7 + n1 * .6 + (texture2D(uNoise, p.yx / .83).r - .5) * .7 * shown(.2), light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
       float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = smoothstep(.27, .3, light + ragged * .06);
       vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, vec3(.27, .215, .145) * gGrain.b, earth); t = mix(t, vec3(.36, .345, .32) * gGrain.g * (1. - .3 * max(stripe(p.x + p.y * .2, 3.1, 0., .05), stripe(p.y - p.x * .2, 3.1, 0., .05)) * shown(.3)), slab);
       t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3;

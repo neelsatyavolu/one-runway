@@ -24,6 +24,8 @@ export interface Drive {
   spans: readonly BlockSpan[]; // in path distance
   /** Path distance up to which the ground is reserved. */
   clearTo: number;
+  /** Something is right in front: the crew brakes whatever they were told. */
+  brakeFor: string | null;
   /** The nose gear stops here. */
   stopAt: number;
   limits: Float32Array; // top speed at each path point

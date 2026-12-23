@@ -12,6 +12,20 @@ export function inTheWay(p: Plane, other: Plane, reach: number): boolean {
   return false;
 }
 
+/** The plane `p` would run into if it kept its wheels rolling for `reach` metres, as seen from the cockpit. Planes at their gates have room of their own. */
+export function bumps(p: Plane, others: readonly Plane[], reach: number): string | null {
+  const middle = (x: number, z: number, h: number, q: Plane): [number, number] => { const l = q.type.nose - q.type.length / 2; return [x + Math.cos(h) * l, z + Math.sin(h) * l]; }, size = (q: Plane) => Math.max(q.type.length, q.type.span) / 2;
+  const d = p.drive!, [px, pz] = middle(p.x, p.z, p.h, p);
+  const near = others.filter((q) => { if (q === p || q.alt > 5 || q.phase === 'gate' || q.phase === 'parked') return false; const [x, z] = middle(q.x, q.z, q.h, q); return Math.hypot(x - px, z - pz) < size(p) + size(q) + reach + 2; });
+  if (!near.length) return null;
+  let h = p.h;
+  for (let u = 2; u <= reach + 2; u += 2) {
+    const q = d.path.at(Math.min(d.path.length, d.s + u)); h += (Math.sin(q.h - h) * 2) / p.type.wheelbase;
+    const hit = near.find((o) => touching({ ...p, x: q.x, z: q.z, h }, o)); if (hit) return hit.id;
+  }
+  return null;
+}
+
 /** Bodies and wings, as a few points along each. */
 export function touching(a: Plane, b: Plane): boolean {
   const body = (p: Plane): [number, number, number][] => {

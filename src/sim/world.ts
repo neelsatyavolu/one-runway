@@ -8,7 +8,7 @@ import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } 
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction, edgesAt, pointsFrom } from './network.ts';
 import { type Exit, openExits } from './exits.ts';
-import { inTheWay, touching } from './contact.ts';
+import { bumps, inTheWay, touching } from './contact.ts';
 import { pushPlan } from './pushback.ts';
 import { AIRBORNE, type Phase, type Plane, tailLength } from './plane.ts';
 import { Random } from './random.ts';
@@ -21,6 +21,8 @@ export const STEP = 1 / 20;
 const CLEAR_OF_RUNWAY = 52;
 /** Metres a departure must be ahead before the next plane may use the runway: 6,000 ft. */
 export const RUNWAY_GAP = 1829;
+/** Metres behind another plane on final at which a pilot gives up and goes around. */
+const BREAK_OFF = 1750;
 
 export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch';
 export interface GameEvent { at: number; kind: EventKind; planes: string[]; text: string; points: number }
@@ -476,8 +478,15 @@ export class World {
     this.note('switch', [], `Runway ${next} is open`, bonus);
   }
 
+  /** Takes the ground ahead, and looks out for whoever is standing in the way of it. */
+  private lookAhead(p: Plane, tick: number): void {
+    if (tick % 4 !== 0 && p.v <= 15) return;
+    reserve(p, { blocks: this.blocks, claims: this.claims, kept: this.kept });
+    p.drive!.brakeFor = p.v < 15 ? bumps(p, this.planes, (p.v * p.v) / 1.7 + 4) : null;
+    if (p.drive!.brakeFor) p.blockedBy = p.drive!.brakeFor;
+  }
   private ground(p: Plane, tick: number, options: Parameters<typeof roll>[2] = {}): void {
-    if (tick % 4 === 0 || p.v > 15) reserve(p, { blocks: this.blocks, claims: this.claims, kept: this.kept });
+    this.lookAhead(p, tick);
     roll(p, STEP, options);
     p.power = spool(p.power, p.v < 0.5 && !p.holdPosition ? 0.09 : 0.075, STEP);
   }
@@ -566,6 +575,8 @@ export class World {
     if (p.cleared && !p.exit) p.exit = this.usualExit(p);
     if (!p.cleared && toGo < 1.6 * NM && this.time - p.asked > 14) { p.asked = this.time; this.say(p, `${p.id}, short final, confirm cleared to land?`); }
     if (!p.cleared && toGo < 0.5 * NM) { this.goAround(p, `${p.id} was never cleared to land`, -120); return; }
+    const close = this.planes.find((q) => q !== p && q.phase === 'final' && q.air!.threshold - q.air!.s < toGo && toGo - q.air!.threshold + q.air!.s < BREAK_OFF);
+    if (close && toGo > 0.34 * NM) { this.goAround(p, `${p.id} broke off: too close to ${close.id}`, -60); return; }
     if (toGo < 0.34 * NM && toGo > 0) {
       const block = this.occupants(p).find((q) => !(q.phase === 'roll' && this.ahead(q) > RUNWAY_GAP && q.v > 60));
       if (block) { this.goAround(p, `${p.id} went around: ${block.id} on the runway`, -100); return; }
@@ -616,7 +627,7 @@ export class World {
     const free = this.time - p.touchdown! > 1.6;
     // no harder braking than it takes to make the exit, and no rolling along slower than needed
     const natural = p.v > 36 ? slowing(p.type, p.mass, air, p.reverse > 0.3) : 0.12;
-    if (tick % 4 === 0 || p.v > 15) reserve(p, { blocks: this.blocks, claims: this.claims, kept: this.kept });
+    this.lookAhead(p, tick);
     const before = p.v;
     roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) : 0.95, accel: p.v < 9 ? 0.5 : 0 });
     if (free && before > 36) p.v = Math.max(34, Math.min(p.v, before - natural * STEP));
@@ -665,7 +676,7 @@ export class World {
   }
 
   /** A plane anywhere on the runway in front, or rolling close ahead: nobody starts a takeoff into it. */
-  private standing(p: Plane): boolean { return this.planes.some((q) => q !== p && (q.phase === 'roll' ? inTheWay(p, q, 500) : (q.phase === 'lined' || q.phase === 'entering' || q.phase === 'crossing') && (q.v > 0.5 || this.onRunway(q)) && (q.x - p.x) * direction(this.end) > 0)); }
+  private standing(p: Plane): boolean { return this.planes.some((q) => q !== p && (q.phase === 'roll' ? inTheWay(p, q, 500) : (((q.phase === 'lined' || q.phase === 'entering' || q.phase === 'crossing') && q.v > 0.5) || (q.phase !== 'rollout' && q.phase !== 'flare' && q.alt < 5 && this.onRunway(q))) && (q.x - p.x) * direction(this.end) > 0)); }
   /** A takeoff already under way towards `x`. */
   rollingAt(x: number, except: Plane): Plane | undefined { return this.planes.find((q) => q !== except && q.phase === 'roll' && (x - q.x) * direction(this.end) > -40); }
   private takeoff(p: Plane, tick: number): void {

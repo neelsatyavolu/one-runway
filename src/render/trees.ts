@@ -3,9 +3,9 @@ import { BufferAttribute, type BufferGeometry, IcosahedronGeometry, InstancedMes
 import { patch } from './shared.ts';
 import { Builder } from './solids.ts';
 
-/** A crown of several lumps; `fine` for trees that are seen from close by. */
-function crown(fine: boolean): BufferGeometry {
-  const b = new Builder(), lumps = fine ? [[0, 1.75, 0, 0.72], [0.5, 1.45, 0.15, 0.55], [-0.42, 1.4, 0.35, 0.55], [-0.15, 1.35, -0.5, 0.58], [0.3, 2.05, -0.3, 0.45]] : [[0, 1.55, 0, 1]];
+/** A crown of several lumps; `fine` for trees that are seen from close by, a single ball for the far ones. */
+function crown(fine: boolean, far = false): BufferGeometry {
+  const b = new Builder(), lumps = fine ? [[0, 1.75, 0, 0.72], [0.5, 1.45, 0.15, 0.55], [-0.42, 1.4, 0.35, 0.55], [-0.15, 1.35, -0.5, 0.58], [0.3, 2.05, -0.3, 0.45]] : far ? [[0, 1.55, 0, 1]] : [[0.1, 1.75, 0, 0.8], [-0.5, 1.4, 0.3, 0.62], [0.35, 1.35, -0.5, 0.6]];
   b.tube(0, 0, 0, 0.1, 1.2, [0.12, 0.09, 0.06], 0.06, 6);
   lumps.forEach(([cx, cy, cz, r], n) => {
     const g = new IcosahedronGeometry(1, fine ? 2 : 1), p = g.getAttribute('position');
@@ -28,12 +28,14 @@ function palm(fine: boolean): BufferGeometry {
 }
 /** Trees this near the terminals are drawn in full. */
 const NEAR = (x: number, z: number) => x > -250 && x < 2300 && z > 330 && z < 1000;
+/** Trees round the airport, in three lumps. */
+const ROUND = (x: number, z: number) => x > -600 && x < 3400 && z > -1200 && z < 1300;
 export function trees(list: readonly number[], palms: readonly number[], share: number): InstancedMesh[] {
   const material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.5, side: 2 }), { key: 'trees', color: 'diffuseColor.rgb *= .72 + .6 * texture2D(uNoise, vWorld.xz / 9. + vWorld.y / 5.).r; vec3 side = pow(abs(normalize(vWorldN)), vec3(3.)); side /= side.x + side.y + side.z; float near = shown(.35), leaf = texture2D(uNoise, vWorld.zy / 1.7).r * side.x + texture2D(uNoise, vWorld.xz / 1.7).r * side.y + texture2D(uNoise, vWorld.xy / 1.7).r * side.z, twig = texture2D(uNoise, vWorld.zy / .43).r * side.x + texture2D(uNoise, vWorld.xz / .43).r * side.y + texture2D(uNoise, vWorld.xy / .43).r * side.z; diffuseColor.rgb *= mix(1., .35 + 1.3 * smoothstep(.25, .8, leaf * .55 + twig * .45), .35 + .6 * near); float rim = 1. - abs(dot(normalize(vWorldN), normalize(cameraPosition - vWorld))); if (vColor.g > vColor.r * 1.3 && vColor.r < .14 && shown(.8) > .3 && texture2D(uNoise, vec2(vWorld.x + vWorld.y * .7, vWorld.z - vWorld.y * .9) / 5.1).r > 1. - .62 * rim) discard;', normal: 'if (!gl_FrontFacing) normal = -normal;' });
-  const o = new Object3D(), tint = new Color(), sets: [number, number, number][][] = [[], [], [], []];
-  for (let i = 0; i < list.length; i += 3) { const k = (i / 3) % 100 / 100, x = list[i]!, z = list[i + 2]!; if (k > share) continue; sets[(Math.sin(i * 12.9) > 0.55 ? 1 : 0) + (NEAR(x, z) && share > 0.5 ? 2 : 0)]!.push([x, list[i + 1]!, z]); }
+  const o = new Object3D(), tint = new Color(), sets: [number, number, number][][] = [[], [], [], [], []];
+  for (let i = 0; i < list.length; i += 3) { const k = (i / 3) % 100 / 100, x = list[i]!, z = list[i + 2]!; if (k > share) continue; const palmy = Math.sin(i * 12.9) > 0.55; sets[!palmy && !ROUND(x, z) ? 4 : (palmy ? 1 : 0) + (NEAR(x, z) && share > 0.5 ? 2 : 0)]!.push([x, list[i + 1]!, z]); }
   for (let i = 0; i < palms.length; i += 3) sets[3]!.push([palms[i]!, palms[i + 1]!, palms[i + 2]!]);
-  return [crown(false), palm(false), crown(true), palm(true)].map((g, n) => {
+  return [crown(false), palm(false), crown(true), palm(true), crown(false, true)].map((g, n) => {
     const set = sets[n]!, kind = n % 2, m = new InstancedMesh(g, material, set.length);
     set.forEach(([x, y, z], i) => {
       const r = Math.abs(Math.sin(i * 78.2)) , size = kind ? 4.2 + r * 2.6 : 2.4 + r * 2.4;

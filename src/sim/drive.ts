@@ -80,6 +80,7 @@ export function makeDrive(way: Way, { radius = 30, reverse = false, zones = [], 
     path, s: 0, reverse, limits, brake, route: way.route,
     spans: way.spans.map((b) => ({ id: b.id, from: path.sOf(b.from), to: path.sOf(b.to) })),
     nodes: way.nodes.map((m) => ({ id: m.id, s: path.sOf(m.u) })),
+    brakeFor: null,
     clearTo: way.spans.length ? path.sOf(way.spans[0]!.from) : path.length,
     stopAt: path.length,
   };
@@ -146,7 +147,7 @@ const limitAt = (d: Drive, s: number): number => {
 export function roll(p: Plane, dt: number, options: { accel?: number; brake?: number; coast?: number; quick?: boolean } = {}): void {
   const d = p.drive!;
   const brake = options.brake ?? d.brake;
-  const gap = p.holdPosition && !d.reverse ? Math.min(room(p), (p.v * p.v) / (2 * brake)) : room(p);
+  const gap = (p.holdPosition || d.brakeFor) && !d.reverse ? Math.min(room(p), (p.v * p.v) / (2 * brake)) : room(p);
   const target = Math.min(limitAt(d, d.s) * (options.quick ? 1.2 : 1), Math.sqrt(2 * brake * 0.92 * Math.max(0, gap)));
   const before = p.v;
   if (target >= p.v) p.v = Math.min(target, p.v + (options.accel ?? (d.reverse ? 0.3 : ACCEL)) * dt);
