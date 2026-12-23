@@ -80,6 +80,8 @@ export function baseRange(p: Plane, end: RunwayEnd): { now: number; canMove: boo
   const now = Math.max(NEAREST_BASE, out + TURN + 250);
   return { now, canMove: p.phase === 'pattern' && Math.abs(p.z) > PATTERN_WIDTH * 0.97 && out < p.air!.base - TURN - 150 };
 }
+/** Metres since it came into the airspace, whatever it was told on the way. */
+export const flown = (p: Plane): number => (p.air ? (p.air.flown ?? 0) + p.air.s : 0);
 export function moveBase(p: Plane, end: RunwayEnd, base: number): void {
-  p.air = wayIn(end, [[p.x, PATTERN_WIDTH * p.air!.side]], base, p.air!.side);
+  p.air = { ...wayIn(end, [[p.x, PATTERN_WIDTH * p.air!.side]], base, p.air!.side), flown: flown(p) };
 }

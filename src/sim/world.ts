@@ -1,7 +1,7 @@
 // The whole shift: every plane, the runway, the rules and the score. No drawing happens here, so a
 // shift can run in a test. One step is 1/20 s; the same seed and commands give the same shift.
 import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
-import { BASE, flyIn, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
+import { BASE, flown, flyIn, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
 import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
@@ -118,8 +118,8 @@ export class World {
   warn(kind: EventKind, planes: string[], text: string, points: number, every = 45): void {
     if (this.over) return;
     const key = `${kind}:${[...planes].sort().join()}`;
-    if (this.time - (this.warned.get(key) ?? -1e9) < every) return;
-    this.warned.set(key, this.time);
+    const last = this.warned.get(key) ?? -1e9; this.warned.set(key, this.time); // one that goes on is still the same one
+    if (this.time - last < every) return;
     // a roll behind a heavy can break two rules at once: that is one close call
     const pair = `close:${[...planes].sort().join()}`;
     if ((kind === 'conflict' || kind === 'wake') && this.time - (this.warned.get(pair) ?? -1e9) > 5) { this.stats.conflicts++; this.warned.set(pair, this.time); }
@@ -199,6 +199,11 @@ export class World {
     return good[0]?.id ?? this.exits(p, 9).at(-1)?.id ?? null;
   }
 
+  /** A route belongs to its exit: with another exit the pilot needs a new one. */
+  takeExit(p: Plane, exit: string | null): void {
+    if (exit !== p.exit && this.chosenIn.delete(p.id)) p.routed = false;
+    p.exit = exit;
+  }
   /** The way from the runway to the gate. */
   buildRollout(p: Plane): void {
     const c = CONNECTORS[p.exit!]!, e = c.exits[this.end]!;
@@ -319,7 +324,9 @@ export class World {
     const nodes = d.nodes.filter((n) => n.s > d.s + 1 && n.s < at.s - 1).map((n) => ({ id: n.id, u: n.s - d.s }));
     const way = join({ ...before, spans: behind, nodes }, along(route), ...(p.arrival ? [this.standLead(p)] : []));
     const speed = p.v;
-    setDrive(p, makeDrive(way, { radius: 26 }), this.blocks);
+    // still coming off the runway: the exit's own speed holds as far as its hold line
+    const line = at.node.startsWith('H:') ? L : nodes.find((n) => n.id.startsWith('H:'))?.u, zones = p.phase === 'rollout' && line ? [{ from: 0, to: line - 14, speed: CONNECTORS[p.exit!]!.exits[this.end]!.speed }] : [];
+    setDrive(p, makeDrive(way, { radius: 26, zones }), this.blocks);
     p.v = speed;
     p.routed = true;
     p.holdPosition = false;
@@ -379,7 +386,7 @@ export class World {
     const c = this.holdingAt(p)!, entry = c.entries[this.end]!;
     const far: P2 = [this.end === '27' ? -1500 : RUNWAY.length + 1500, 0];
     const rear = tailLength(p);
-    const old = p.drive!; this.atHold.set(p.id, old);
+    const old = p.drive!; this.atHold.set(p, old);
     const behind = old.spans.filter((b) => b.to > old.s - rear).map((b) => ({ id: b.id, from: b.from - old.s, to: b.to - old.s }));
     const a: P2 = [p.x, p.z];
     const w = plain([a, c.hold, ...entry, far]);
@@ -393,11 +400,11 @@ export class World {
     this.goingOn = [...this.goingOn.filter((q) => q.phase === 'entering'), p];
     this.enter(p, 'entering');
   }
-  private readonly atHold = new Map<string, Drive>();
+  private readonly atHold = new WeakMap<Plane, Drive>();
   /** False when it is already on its way: then it lines up and waits. */
   cancelTakeoff(p: Plane): boolean {
     p.takeoff = false; p.hustle = false;
-    const d = p.drive!, before = this.atHold.get(p.id);
+    const d = p.drive!, before = this.atHold.get(p);
     if (p.phase === 'entering' && !committed(p) && before) { p.v = 0; setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
     if (p.phase === 'entering') d.stopAt = Math.max(p.lineupSpot, d.s + (p.v * p.v) / 1.6);
     return p.phase === 'lined';
@@ -431,7 +438,7 @@ export class World {
     this.stats.goarounds++;
     const d = direction(this.end), past = this.end === '27' ? -3600 : RUNWAY.length + 3600;
     const side = p.air!.side;
-    p.air = wayIn(this.end, [[p.x, 0], [past, 0], [past + d * 200, PATTERN_WIDTH * side]], BASE + 1500, side);
+    p.air = { ...wayIn(this.end, [[p.x, 0], [past, 0], [past + d * 200, PATTERN_WIDTH * side]], BASE + 1500, side), flown: flown(p) };
     p.speedMode = 'normal';
     this.enter(p, 'goaround');
     this.say(p, `${p.id}, going around`);
@@ -464,12 +471,13 @@ export class World {
       this.note('switch', [], `Wind turning. Clear everyone on runway ${this.end}, then runway ${next} opens`, 0);
     }
     this.headwind = Math.max(-4 * KT, this.headwind - STEP * 0.03);
-    const busy = this.planes.some((p) => !['gate', 'parked', 'taxiIn', 'climb'].includes(p.phase));
+    const busy = this.planes.some((p) => !['gate', 'parked', 'taxiIn', 'climb'].includes(p.phase) || p.phase === 'climb' && p.alt < 180);
     const crossing = this.planes.some((p) => p.phase === 'taxiIn' && p.drive?.nodes.some((n, i) => n.id.startsWith('H:') && n.s > p.drive!.s && p.drive!.nodes[i + 1]?.id.startsWith('H:')));
     if (busy || crossing) return;
     const took = this.time - this.turning, bonus = Math.max(50, Math.round((420 - took) / 10) * 10);
     this.turning = null;
     this.end = next;
+    for (const p of this.planes) if (p.phase === 'climb') p.leave += Math.PI; // measured from the other end now: the same way out
     this.headwind = this.scenario.wind * KT;
     this.traffic.paused = false;
     this.traffic.hurry();
@@ -582,8 +590,7 @@ export class World {
     }
     if (p.alt < 11) {
       this.enter(p, 'flare');
-      const was = p.exit; if (!p.exitChosen) p.exit = this.usualExit(p);
-      if (p.exit !== was) this.chosenIn.delete(p.id);
+      if (!p.exitChosen) this.takeExit(p, this.usualExit(p));
     }
   }
   /** Metres past the landing threshold. */
@@ -608,8 +615,7 @@ export class World {
     this.enter(p, 'rollout');
     if (!p.exit || !this.exits(p, p.hustle ? 2.9 : 2.5).some((e) => e.id === p.exit)) {
       const was = p.exit;
-      p.exit = this.usualExit(p);
-      this.chosenIn.delete(p.id);
+      this.takeExit(p, this.usualExit(p));
       if (was && p.exitChosen) this.say(p, `${p.id}, unable ${was}, taking ${p.exit}`);
       p.exitChosen = false;
     }
@@ -746,7 +752,7 @@ export class World {
     const wanted = clamp(spare * (air > want ? 1 : 0.62) + (air - want) * 0.004, 0.02, 0.24);
     p.climb += (wanted - p.climb) * (1 - Math.exp(-STEP / 2.4));
     p.v += flying(p.type, { ...shape, climb: p.climb }) * STEP;
-    const past = this.end === '27' ? -p.x : p.x - RUNWAY.length;
+    const past = Math.max(-p.x, p.x - RUNWAY.length);
     const dir = direction(this.end) === 1 ? 0 : Math.PI;
     const turn = past > 1400 && p.alt > 180 ? wrap(dir + p.leave - p.h) : 0;
     const bank = clamp(turn * 1.4, -0.36, 0.36);

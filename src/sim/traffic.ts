@@ -1,6 +1,6 @@
 // Who flies: airlines, types and gates that suit San Diego, and when they turn up.
 import { NM, typeOf } from './aircraft.ts';
-import { BASE } from './approach.ts';
+import { flown, BASE } from './approach.ts';
 import { STANDS, direction, RUNWAY } from './network.ts';
 import type { Plane } from './plane.ts';
 import { lerp } from './geom.ts';
@@ -73,7 +73,7 @@ export class Traffic {
       this.nextReady = world.time + lerp(a, b, this.progress) * random.between(0.65, 1.35) * (world.time < 120 ? 0.4 : 1);
     }
     if (world.time >= this.nextArrival && !this.paused) {
-      const last = world.planes.filter((p) => p.air).map((p) => p.air!.s).sort((a, b) => a - b)[0];
+      const last = world.planes.filter((p) => p.air).map(flown).sort((a, b) => a - b)[0];
       const p = last !== undefined && last < 2.6 * NM ? null : this.make(true);
       if (p) {
         if (random.chance(0.35)) this.side = this.side === 1 ? -1 : 1;

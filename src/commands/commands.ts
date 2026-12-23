@@ -1,7 +1,7 @@
 // What the controller can say to a plane right now, and what the pilot answers.
 import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
 import { CONNECTORS } from '../sim/network.ts';
-import { atCrossing, turnedOff } from '../sim/exits.ts';
+import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
 import type { Plane, SpeedMode } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
@@ -34,9 +34,9 @@ export function commandsFor(world: World, p: Plane): Command[] {
     case 'pattern': {
       if (!p.cleared) out.push(C('land', '1', 'Clear to land', { main: milesOut(p) < 7 }));
       speeds();
-      const { canMove } = baseRange(p, world.end);
+      const { canMove, now } = baseRange(p, world.end);
       if (canMove && p.air!.base < FURTHEST_BASE) out.push(C('extend', '5', 'Extend approach'));
-      if (canMove) out.push(C('turn', '6', 'Turn in now'));
+      if (canMove && now < p.air!.base - 100) out.push(C('turn', '6', 'Turn in now'));
       if (p.exit) out.push(C('exit', '7', p.exitChosen ? `Exit ${p.exit}` : 'Choose exit', { opens: 'exits' }));
       break;
     }
@@ -49,7 +49,7 @@ export function commandsFor(world: World, p: Plane): Command[] {
       break;
     case 'flare': case 'rollout':
       if (!turnedOff(world, p)) out.push(C('exit', '7', 'Choose exit', { opens: 'exits', main: !p.exitChosen }));
-      if (!p.hustle) out.push(C('expedite', '2', 'Expedite'));
+      if (!p.hustle && !turnedOff(world, p)) out.push(C('expedite', '2', 'Expedite'));
       out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi route', { opens: 'routes' }));
       break;
     case 'taxiIn': case 'taxiOut': case 'crossing': {
@@ -120,15 +120,15 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       if (!choice || !CONNECTORS[choice]) return { ok: false, text: 'No such exit' };
       const possible = world.exits(p, p.hustle ? 2.8 : 2.4).some((e) => e.id === choice);
       if (!possible) return said(`exit at ${choice}`, `unable ${choice}, too fast`, false);
-      p.exit = choice; p.exitChosen = true; world.chosenIn.delete(me);
+      world.takeExit(p, choice); p.exitChosen = true;
       if (p.phase === 'rollout') world.buildRollout(p);
       return said(`exit at ${choice}`, `${choice}`);
     }
     case 'expedite':
       p.hustle = true;
-      if (p.phase === 'rollout' && !turnedOff(world, p)) {
+      if (p.phase === 'rollout') {
         const sooner = p.exitChosen ? undefined : world.exits(p, 2.7)[0];
-        if (sooner && !world.blocks.ownerOf(`n:H:${sooner.id}`)) { p.exit = sooner.id; world.chosenIn.delete(me); }
+        if (sooner && !world.blocks.ownerOf(`n:H:${sooner.id}`)) world.takeExit(p, sooner.id);
         world.buildRollout(p);
       }
       return said('expedite off the runway', 'expediting');
@@ -152,6 +152,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     case 'continue': p.holdPosition = false; return said('continue', 'continuing');
     case 'cross': {
       const roll = world.rollingAt(p.x, p); if (roll) return said(`cross runway ${end}`, `unable, ${roll.id} is taking off`, false);
+      const over = farSide(p), met = over && world.blocks.blocker(`n:${over}`, me); if (met) return said(`cross runway ${end}`, `unable, ${met} is in the way at ${over.slice(2)}`, false);
       world.cross(p); return said(`cross runway ${end}`, `crossing ${end}`);
     }
     case 'lineup': world.startEntering(p); return said(`runway ${end}, line up and wait`, `line up and wait ${end}`);

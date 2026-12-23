@@ -17,6 +17,8 @@ export function crossingAhead(p: Plane) {
 }
 /** At that line or rolling up to it with nobody in between: only then can it be told to cross. */
 export const atCrossing = (p: Plane): boolean => { const n = crossingAhead(p); return !!n && !p.blockedBy && n.s - p.drive!.s < 90; };
+/** The hold line on the other side. */
+export const farSide = (p: Plane): string | undefined => { const near = crossingAhead(p), d = p.drive!; return near && d.nodes[d.nodes.indexOf(near) + 1]?.id; };
 
 /** Nearest first. */
 export function openExits(world: World, p: Plane, brake: number): Exit[] {

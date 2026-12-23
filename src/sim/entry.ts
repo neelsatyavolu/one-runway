@@ -20,7 +20,7 @@ function stages(q: Plane): Plane[] {
 export function holdFor(p: Plane, planes: readonly Plane[], before: readonly Plane[]): string | null {
   const reach = p.lineupSpot - p.drive!.s, body = wide(p);
   for (const q of planes) {
-    const counts = q !== p && (q.phase === 'lined' || (q.phase === 'roll' && q.v < 25) || (q.phase === 'entering' && (committed(q) || before.includes(q))));
+    const counts = q !== p && (q.phase === 'lined' || (q.phase === 'roll' && q.v < 25) || (q.phase === 'crossing' && q.blockedBy !== p.id) || (q.phase === 'entering' && (committed(q) || before.includes(q))));
     if (counts && bumps(body, stages(q), reach)) return q.id;
   }
   return null;

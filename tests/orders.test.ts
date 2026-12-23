@@ -27,7 +27,7 @@ describe('orders given late', () => {
     const { w, p } = landing('112'); run(w, () => p.phase === 'final'); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id);
     const was = p.exit!; w.usualExit = () => (was === 'B7' ? 'B9' : 'B7'); // as if a plane had stopped behind the first one
     run(w, () => p.phase === 'rollout'); expect(p.exit).not.toBe(was);
-    expect(w.chosenIn.has(p.id)).toBe(false);
+    expect(w.chosenIn.has(p.id)).toBe(false); expect(p.routed).toBe(false);
   });
   it('a takeoff cancelled at the hold line leaves the plane at the hold line', () => {
     const { w, p } = leaving('112'); run(w, () => p.phase === 'ready' && can(w, p, 'taxi') && p.delay < 0); give(w, p, 'taxi');
@@ -63,4 +63,24 @@ it('nobody pulls out in front of a plane that is lined up and cleared, still spo
   expect(to(p, 'B1')).toBe(true); expect(to(q, 'B4')).toBe(true);
   give(w, p, 'lineup'); expect(run(w, () => p.phase === 'lined')).toBe(true); give(w, p, 'takeoff'); give(w, q, 'takeoff');
   expect(run(w, () => p.phase === 'climb')).toBe(true); expect(w.over).toBeFalsy(); expect(w.onRunway(q) && q.x < p.x).toBe(false);
+});
+
+it('a route given in a fast turn-off does not make the plane brake', () => {
+  const { w, p } = landing('112'); run(w, () => p.phase === 'final'); p.exit = 'B7'; p.exitChosen = true;
+  run(w, () => p.phase === 'rollout' && Math.abs(p.z) > 8); const v = p.v, limit = p.drive!.limits[p.drive!.path.indexAt(p.drive!.s)]!;
+  give(w, p, 'taxi', w.taxiChoices(p)[0]!.id); expect(p.drive!.limits[0]!).toBeGreaterThan(Math.min(v, limit) - 1.5);
+});
+it('turning in twice changes nothing the second time, and new arrivals keep coming', () => {
+  const w = world({}), p = w.newPlane('SWA100', 'SWA', 'b738', true, '112', 400); w.addArrival(p, 1, 3200);
+  run(w, () => can(w, p, 'extend') && p.air!.s > 2500); give(w, p, 'extend'); expect((p.air!.flown ?? 0) + p.air!.s).toBeGreaterThan(2400);
+  give(w, p, 'turn'); expect(can(w, p, 'turn')).toBe(false);
+});
+it('one long breach of the spacing is one close call', () => {
+  const w = world({}); let n = 0; for (let i = 0; i < 800; i++) { w.time += 0.25; w.warn('conflict', ['A', 'B'], 'x', -80, 90); n = w.stats.conflicts; } expect(n).toBe(1);
+  w.time += 120; w.warn('conflict', ['A', 'B'], 'x', -80, 90); expect(w.stats.conflicts).toBe(2);
+});
+it('a plane that has just left flies on the same way when the runway turns round', () => {
+  const { w, p } = leaving('112', { runway: '27', switchAt: 5 }); run(w, () => p.phase === 'ready' && p.delay < 0); give(w, p, 'taxi'); run(w, () => p.phase === 'holding'); give(w, p, 'takeoff');
+  expect(run(w, () => w.end === '09')).toBe(true); expect(p.phase).toBe('climb'); expect(w.onRunway(p)).toBe(false); const h = p.h, x = p.x;
+  run(w, () => false, 60); expect(p.x).toBeLessThan(x); expect(Math.cos(p.h - h)).toBeGreaterThan(-0.2);
 });

@@ -35,7 +35,7 @@ export interface Drive {
   brake: number;
 }
 
-export interface Air { path: Path; s: number; threshold: number; base: number; side: 1 | -1 }
+export interface Air { path: Path; s: number; threshold: number; base: number; side: 1 | -1; flown?: number } // flown: metres on earlier ways, before this one
 
 export type SpeedMode = 'slow' | 'normal' | 'fast';
 
