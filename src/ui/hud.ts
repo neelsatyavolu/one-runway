@@ -48,6 +48,16 @@ export class Hud {
     this.root.hidden = this.labels.hidden = game.demo !== null;
   }
 
+  /** F6 steps into the buttons on the screen; there Tab, Enter and Space do what they do on any page, until Escape. */
+  private roaming = false;
+  roam(e: KeyboardEvent): boolean {
+    const on = document.activeElement as HTMLElement | null;
+    if (e.key === 'F6') { e.preventDefault(); const list = [this.card.root, this.top, this.board.root].filter((r) => !r.hidden), next = list[(list.findIndex((r) => r.contains(on)) + 1) % list.length]!; this.roaming = true; [...next.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled):not(.close)')].find((q) => q.offsetWidth)?.focus(); return true; }
+    if (!this.roaming) return false;
+    if (e.key === 'Escape' || !this.root.contains(on)) { this.roaming = false; on?.blur(); return e.key === 'Escape'; }
+    return e.key === 'Tab' || e.key === 'Enter' || e.key === ' ';
+  }
+
   key(e: KeyboardEvent): boolean {
     const g = this.game, m = g.menu;
     if (e.shiftKey && /^Digit[1-3]$/.test(e.code)) return this.views.recall(Number(e.code[5]) - 1);
@@ -94,6 +104,8 @@ export class Hud {
   /** What is left of the screen for cards and tags, and the panels standing in it. */
   private free: Box = { x: 12, y: 60, w: 600, h: 400 }; private fixed: Box[] = [];
   private measure(): void {
+    // on a phone the open card takes the lower part of the screen, and the list scrolls in what is left
+    const sheet = innerWidth <= 560 && !this.card.root.hidden, b = this.board.root; b.style.maxHeight = sheet ? `${Math.max(110, innerHeight - RIBBON - this.card.root.offsetHeight - b.offsetTop - 8)}px` : '';
     const top = this.top.offsetHeight + 8, list = this.board.root.getBoundingClientRect(), wide = innerWidth > NARROW && !this.board.folded;
     const x = wide ? list.right + 10 : 8;
     this.free = { x, y: top, w: innerWidth - x - 8, h: innerHeight - top - RIBBON - 8 };

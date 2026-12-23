@@ -62,7 +62,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 #hud[inert] .board, #hud[inert] .card, #hud[inert] .mine { visibility: hidden; }
 
 /* the card beside the chosen plane */
-.card { position: absolute; left: 0; top: 0; width: 292px; padding: 10px; background: var(--desk); border-radius: 4px; pointer-events: auto; will-change: transform; }
+.card { position: absolute; left: 0; top: 0; width: 292px; padding: 10px; background: var(--desk); border-radius: 4px; pointer-events: auto; will-change: transform; overflow-y: auto; }
 .card header { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; padding: 0 2px 8px; }
 .card header b { font-size: 16px; line-height: 20px; color: var(--arrival); } .card.dep header b { color: var(--departure); }
 .card .type { font-size: 14px; color: var(--ink-soft); margin-left: 8px; }

@@ -1,5 +1,6 @@
 // Where the player looks from. Every view is the same camera standing somewhere else, so the same
 // drag, turn and zoom work in all of them. The arithmetic is in rig.ts.
+import type { Box } from '../ui/layout.ts';
 import { type PerspectiveCamera, Plane as Flat, Ray, Raycaster, Vector2, Vector3 } from 'three';
 import { clamp } from '../sim/geom.ts';
 import { RUNWAY, direction } from '../sim/network.ts';
@@ -24,6 +25,9 @@ function start(mode: CameraMode, end: '27' | '09'): Orbit {
 }
 type Held = 'left' | 'right' | 'ahead' | 'back' | 'turnLeft' | 'turnRight' | 'in' | 'out';
 const KEYS: Readonly<Record<string, Held>> = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyQ: 'turnLeft', KeyE: 'turnRight', KeyR: 'in', KeyF: 'out' };
+
+/** Tall narrow screens need a wider lens to see the same width of airfield. */
+const lensOf = (fov: number): number => (innerWidth < innerHeight ? Math.min(95, fov * 1.5) : fov);
 
 export class Cameras {
   mode: CameraMode = 'tower';
@@ -111,18 +115,21 @@ export class Cameras {
     const at = this.ground(x, y); if (!at) return;
     this.free(); this.leave(); this.goal = held({ ...this.goal, x: at.x, y: 2, z: at.z, far: Math.min(this.goal.far * 0.45, 190), tilt: clamp(this.goal.tilt, 0.14, 0.42) });
   }
-  /** Turns to a plane without leaving the height the player chose. */
-  show(p: { x: number; z: number; alt: number }): void {
-    const flying = p.alt > 20; this.free(); this.leave();
-    this.goal = held({ ...this.goal, x: p.x, z: p.z, y: 2, far: clamp(this.goal.far, 120, flying ? 1600 : 700) });
+  /** Goes to a plane: over the ground without leaving the height the player chose, or alongside one that flies. */
+  show(p: { id: string; x: number; z: number; alt: number }): void {
+    if (p.alt > 20) { this.set('follow', p.id); return; }
+    this.free(); this.leave(); this.goal = held({ ...this.goal, x: p.x, z: p.z, y: 2, far: clamp(this.goal.far, 120, 700) });
   }
-  /** Backs away until all of these ground points are in sight. */
-  frame(points: readonly (readonly [number, number])[]): void {
+  /** Backs away until all of these ground points are in sight, inside the part of the screen no panel covers. */
+  frame(points: readonly (readonly [number, number])[], free: Box): void {
     if (!points.length) return; const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), a = this.goal;
     const x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2, c = Math.cos(a.yaw), n = Math.sin(a.yaw);
     const wide = Math.max(...points.map(([px, pz]) => Math.abs(-n * (px - x) + c * (pz - z)))), deep = Math.max(...points.map(([px, pz]) => Math.abs(c * (px - x) + n * (pz - z))));
-    this.free(); this.leave(); const tilt = clamp(a.tilt, 0.6, 1.1), half = Math.tan((a.fov * Math.PI) / 360);
-    this.goal = held({ ...a, x, z, y: 2, tilt, far: Math.max(160, (wide / (half * (innerWidth / innerHeight))) * 1.35 + deep * 0.6, (deep * Math.sin(tilt)) / half * 1.7) });
+    this.free(); this.leave(); const tilt = clamp(a.tilt, 0.6, 1.1), half = Math.tan((lensOf(a.fov) * Math.PI) / 360), part = Math.max(0.3, free.w / innerWidth), tall = Math.max(0.3, free.h / innerHeight);
+    const far = Math.max(160, (wide / (half * (innerWidth / innerHeight) * part)) * 1.2 + deep * 0.6, ((deep * Math.sin(tilt)) / (half * tall)) * 1.5), metres = (2 * half * far) / innerHeight;
+    // the middle of the free space is not the middle of the screen
+    const right = free.x + free.w / 2 - innerWidth / 2, down = free.y + free.h / 2 - innerHeight * (innerWidth <= 560 ? 0.35 : 0.5);
+    this.goal = slide(held({ ...a, x, z, y: 2, tilt, far }), -right * metres, (down * metres) / Math.sin(tilt));
   }
   /** Moves while a key is down. True if the key was one of ours. */
   key(code: string, down: boolean, fast: boolean): boolean {
@@ -180,15 +187,14 @@ export class Cameras {
   }
   private place(dt: number, height: (x: number, z: number) => number): void {
     const eye = eyeOf(this.now), look = lookOf(this.now), c = this.camera;
-    const need = Math.max(0, floorAt(this.blocks, eye.x, eye.z, Math.max(0, height(eye.x, eye.z))) - eye.y);
+    const ground = Math.max(0, height(eye.x, eye.z)), need = Math.max(0, floorAt(this.blocks, eye.x, eye.z, ground, 4) - eye.y);
     this.lift += (need - this.lift) * (this.calm || need > this.lift + 60 ? 1 : 1 - Math.exp(-dt * (need > this.lift ? 22 : 5)));
-    c.position.set(eye.x, Math.max(eye.y + this.lift, Math.max(0, height(eye.x, eye.z)) + 1.7), eye.z);
+    this.lift = Math.max(this.lift, floorAt(this.blocks, eye.x, eye.z, ground, 0.6) - 1.2 - eye.y); // it climbs smoothly beside a wall, but never through one
+    c.position.set(eye.x, Math.max(eye.y + this.lift, ground + 1.7), eye.z);
     c.lookAt(look.x, look.y + this.lift * 0.35, look.z);
   }
   private lens(): void {
-    const c = this.camera, fov = this.now.fov;
-    // tall narrow screens need a wider lens to see the same width of airfield
-    c.fov = innerWidth < innerHeight ? Math.min(95, fov * 1.5) : fov;
+    const c = this.camera; c.fov = lensOf(this.now.fov);
     c.near = clamp(this.now.far * 0.02, 0.5, 6); c.updateProjectionMatrix();
   }
   /** Half the width of ground the shadow map covers. */

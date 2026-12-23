@@ -77,6 +77,7 @@ addEventListener('keydown', (e) => {
   if (!game || game.demo || ended || e.metaKey || e.ctrlKey || e.altKey) return;
   // in the pause sheet, Space presses whatever has the focus
   if (e.key === ' ' && game.paused && (e.target as Element).closest?.('.paused')) return;
+  if (hud.roam(e)) return;
   if (e.key === ' ') { e.preventDefault(); pause(); return; }
   if (game.paused) { if (e.key === 'Escape') pause(); return; }
   if (game.menu && e.key.startsWith('Arrow') && hud.key(e)) { e.preventDefault(); return; }
@@ -92,12 +93,14 @@ stage.addEventListener('pointermove', (e) => {
   const id = view.pick(e.clientX, e.clientY); hud.tags.hover = id; stage.style.cursor = id ? 'pointer' : '';
 });
 stage.addEventListener('pointerleave', () => { if (hud) hud.tags.hover = null; });
-let down: [number, number] = [0, 0];
-addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }, true);
+let down: [number, number] = [0, 0], several = false; const touching = new Set<number>();
+addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; touching.add(e.pointerId); several = touching.size > 1; }, true);
+for (const e of ['pointerup', 'pointercancel'] as const) addEventListener(e, (p) => { touching.delete(p.pointerId); });
 // a drag that starts and ends on a name tag is a drag, not a choice
 document.getElementById('labels')!.addEventListener('click', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) e.stopPropagation(); }, true);
 stage.addEventListener('pointerup', (e) => {
-  if (!game || game.demo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  // the end of a drag, a pinch or a right-click is no choice
+  if (!game || game.demo || e.button !== 0 || several || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const id = view.pick(e.clientX, e.clientY);
   if (id) game.select(id); else if (game.menu) game.menu = null; else game.select(null);
 });

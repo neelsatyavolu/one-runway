@@ -35,6 +35,7 @@ export class Coach {
       this.now = { lesson: l, plane, since: t }; text(this.name, l.title); text(this.body, l.body(g)); this.root.hidden = false; break;
     }
     document.querySelectorAll('.card .cmd').forEach((b) => b.classList.toggle('hint-me', !!this.now?.lesson.mark && (b as HTMLElement).dataset.id === this.now.lesson.mark && g.selected === this.now.plane));
-    this.root.hidden = !this.now || !!g.menu;
+    // on a small screen the card needs the room, and its own button is outlined
+    this.root.hidden = !this.now || !!g.menu || (!!g.selected && (innerWidth <= 560 || innerHeight <= 500));
   }
 }

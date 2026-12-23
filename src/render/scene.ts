@@ -26,6 +26,7 @@ import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
 import { solids, terminalMesh } from './terminals.ts';
 import { beds, trees } from './trees.ts';
+import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
@@ -157,7 +158,7 @@ export class Airport implements View {
   }
   setCamera(mode: CameraMode, plane: string | null = null): void { this.cameras.set(mode, plane); }
   goTo(x: number, y: number): void { this.cameras.goTo(x, y); }
-  frame(points: readonly P2[]): void { this.cameras.frame(points); }
+  frame(points: readonly P2[], free: Box): void { this.cameras.frame(points, free); }
   show(id: string): void { const p = this.world?.plane(id); if (p) this.cameras.show(p); }
   /** Where the player's ears are, for the sound. */
   get ear(): { x: number; y: number; z: number; rx: number; rz: number; inside: boolean } {

@@ -3,6 +3,7 @@ import type { Game } from './game.ts';
 /** What a view needs to know to draw: a game, or a replay standing in for one. */
 export type Shown = Pick<Game, 'world' | 'rest' | 'paused' | 'speed' | 'selected'>;
 import type { P2 } from './sim/geom.ts';
+import type { Box } from './ui/layout.ts';
 import type { Orbit } from './render/rig.ts';
 
 /** size is the plane's length in pixels. A plane out of sight has a place beyond the edge it is nearest to. */
@@ -23,7 +24,7 @@ export interface View {
   /** Flies to the ground under a point of the screen, or turns to a plane. */
   goTo(x: number, y: number): void;
   show(id: string): void;
-  frame(points: readonly P2[]): void;
+  frame(points: readonly P2[], free: Box): void;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;
   dispose(): void;

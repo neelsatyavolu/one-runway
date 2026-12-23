@@ -130,7 +130,7 @@ export class AirfieldLights {
 function beams(planes: readonly Plane[]): void {
   const slots = shared.uBeams.value, at = shared.uBeamAt.value; let n = 0;
   const shine = (p: Plane, reach: number, power: number) => { if (n >= slots.length) return; const c = Math.cos(p.h), s = Math.sin(p.h), l = p.type.nose; slots[n]!.set(p.x + c * l, p.z + s * l, reach, power); at[n++]!.set(c, s, 0, 0); };
-  for (const p of planes) if (p.alt < 60 && ['final', 'rollout', 'entering', 'lined', 'roll', 'crossing'].includes(p.phase)) shine(p, 80, 3.8 * (1 - p.alt / 60));
+  for (const p of planes) if (p.alt < 60 && ['final', 'flare', 'rollout', 'entering', 'lined', 'roll', 'crossing'].includes(p.phase)) shine(p, 80, 3.8 * (1 - p.alt / 60));
   for (const p of planes) if (p.v > 0.3 && (p.phase === 'taxiIn' || p.phase === 'taxiOut')) shine(p, 30, 1.9);
   for (; n < slots.length; n++) slots[n]!.w = 0;
 }

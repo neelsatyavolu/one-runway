@@ -18,7 +18,7 @@ export class Card {
   private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly note = h('p.note', { role: 'status' });
   private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
   private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 292, h: 200 };
-  private route: readonly P2[] = [];
+  private route: readonly P2[] = []; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
   private readonly game: Game; private readonly view: View;
 
   constructor(game: Game, view: View) {
@@ -48,13 +48,13 @@ export class Card {
     const g = this.game, list = g.commands(), key = `${this.who}|${list.map((c) => `${c.id}${c.label}${c.main ?? ''}`).join()}|${g.menu?.kind}`;
     if (key === this.key) return; this.key = key;
     this.list.replaceChildren(...list.map((c) => h('button', { type: 'button', 'data-id': c.id, className: `cmd${c.main ? ' main' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)));
-    this.list.hidden = !list.length;
+    this.list.hidden = !!g.menu || !list.length;
   }
   private routes(p: Plane): void {
     const g = this.game, m = g.menu, key = m ? `${m.kind}|${m.items.map((i) => `${i.id}${i.blocked}${i.detail}`).join()}` : '';
     if (key !== this.menuKey) {
       this.menuKey = key; this.menu.hidden = !m; this.list.hidden = !!m || !this.list.children.length;
-      if (m) this.menu.replaceChildren(h('h3', {}, h('button', { type: 'button', onclick: () => { g.menu = null; } }, '‹ Back'), m.kind === 'exits' ? 'Leave the runway at' : 'Taxi by', h('button.whole', { type: 'button', onclick: () => this.view.frame(this.route) }, 'See whole route')),
+      if (m) this.menu.replaceChildren(h('h3', {}, h('button', { type: 'button', onclick: () => { g.menu = null; } }, '‹ Back'), m.kind === 'exits' ? 'Leave the runway at' : 'Taxi by', h('button.whole', { type: 'button', onclick: () => this.view.frame(this.route, this.free) }, 'See whole route')),
         ...(m.items.length ? [] : [h('p.no', {}, 'No way open right now')]),
         ...m.items.map((it, i) => h('button', { type: 'button', onclick: () => g.choose(i), onpointerenter: () => { m.on = i; }, onfocus: () => { m.on = i; } },
           h('kbd', {}, String(i + 1)), h('span', {}, h('b', {}, it.title), h('span', { className: it.blocked ? 'no' : '' }, it.blocked ? `${it.detail}. Meets ${it.blocked} head-on` : it.detail)), h('span.num.code', {}, it.figure))));
@@ -74,16 +74,16 @@ export class Card {
   }
   private place(p: Plane, free: Box, taken: readonly Box[], sheet: boolean): void {
     const s = this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);
-    this.show.hidden = seen; this.beside = seen && !sheet; cls(this.root, 'low', sheet);
+    this.show.hidden = seen; this.beside = seen && !sheet; cls(this.root, 'low', sheet); this.root.style.maxHeight = sheet ? '' : `${Math.max(160, free.h)}px`; this.free = sheet ? { ...free, h: Math.max(120, free.h - this.size.h) } : free;
     if (sheet) { this.root.style.transform = ''; this.box = { x: 0, y: free.y + free.h - this.size.h, w: innerWidth, h: this.size.h }; return; }
-    const kept = this.rest && s && seen && { ...this.rest, ...this.size };
+    const kept = this.rest && { ...this.rest, ...this.size };
     // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it
     const fits = kept && kept.x + kept.w <= free.x + free.w && kept.y + kept.h <= free.y + free.h && kept.x >= free.x;
     if (kept && this.over) this.rest = within(free, kept);
     else {
       const to = this.want(s, seen, free, taken), r = s ? Math.min(190, s.size * 0.55) : 0;
-      if (!kept || !fits || Math.hypot(to.x - kept.x, to.y - kept.y) > 150 || (s && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)) || this.shown !== this.menuKey) this.rest = { x: to.x, y: to.y };
-      this.shown = this.menuKey;
+      if (!kept || !fits || Math.hypot(to.x - kept.x, to.y - kept.y) > 150 || (s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)) || this.shown !== `${seen}${this.menuKey}`) this.rest = { x: to.x, y: to.y };
+      this.shown = `${seen}${this.menuKey}`;
     }
     const to = this.rest!, k = this.at ? 0.3 : 1; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
     if (Math.hypot(to.x - this.at.x, to.y - this.at.y) < 0.6) this.at = { x: to.x, y: to.y };

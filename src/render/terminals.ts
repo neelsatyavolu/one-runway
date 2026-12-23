@@ -12,6 +12,7 @@ export const TERMINALS = SHAPES.filter((s) => s.kind === 'terminal');
 const WHITE: RGB = [0.7, 0.7, 0.68], CONCRETE: RGB = [0.5, 0.485, 0.45], STONE: RGB = [0.5, 0.45, 0.37], ROOF: RGB = [0.6, 0.6, 0.58], GREY: RGB = [0.3, 0.31, 0.32], WOOD: RGB = [0.46, 0.33, 0.2], METAL: RGB = [0.34, 0.36, 0.37], DARK: RGB = [0.03, 0.035, 0.04];
 
 /** Terminal 1 is three blocks: the concourse, the clerestory along its spine and the ticketing hall in front. */
+const CAR_PARK: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]];
 const T1 = { roof: 15.2, spine: [[985, 296], [1500, 296], [1500, 317], [1306, 317], [1300, 336], [985, 336]] as P2[], spineTop: 20.4, hall: [[941, 322], [1194.6, 322], [1194.6, 368.9], [941, 368.9]] as P2[], hallTop: 21.5 };
 const heightOf = (s: Shape): number => (s.name === 'Terminal 1' ? T1.roof : s.name.startsWith('Terminal 2 W') ? 13.6 : s.name.startsWith('Terminal') ? 12.4 : Number(s.h) || 13);
 
@@ -19,7 +20,7 @@ const inside = (x: number, z: number, p: Outline): boolean => { let on = false; 
 
 /** Outlines and roof heights, for the camera to stay out of. */
 export const solids = (): Block[] => [
-  ...SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + 1.5)), block(T1.spine, T1.spineTop + 1.5), block(T1.hall, T1.hallTop + 2),
+  ...SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + 1.5)), block(T1.spine, T1.spineTop + 1.5), block(T1.hall, T1.hallTop + 2), block(CAR_PARK, 14.5),
 ];
 
 /** A roof that shades the wall: soffit out, a leaning edge, a parapet and the deck inside it. */
@@ -85,7 +86,7 @@ function hangar(b: Builder, s: Shape): void {
   eaves(b, s.p, h, 0.5, WHITE, WHITE, 0);
 }
 function carPark(b: Builder): void {
-  const o: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]];
+  const o = CAR_PARK;
   sweep(b, o, [0, 0], [{ out: 0, y: 14.5, skin: 'deck', colour: [0.52, 0.5, 0.46] }, { out: -0.3, y: 14.5, skin: 'plain', colour: CONCRETE }, { out: -0.3, y: 13.4, skin: 'plain', colour: CONCRETE }], 0);
   lid(b, outset(o, -0.3), 13.4, [0.25, 0.245, 0.23], 'park');
 }

@@ -7,8 +7,8 @@ export function touching(a: Plane, b: Plane): boolean {
     const c = Math.cos(p.h), s = Math.sin(p.h), out: [number, number, number][] = [];
     for (let t = 0; t <= 1; t += 0.125) { const l = p.type.nose - t * p.type.length; out.push([p.x + c * l, p.z + s * l, p.type.length * 0.055]); }
     for (const w of [-0.95, -0.65, -0.35, 0.35, 0.65, 0.95]) {
-      const l = p.type.nose - p.type.length * (0.42 + Math.abs(w) * 0.16), q = (w * p.type.span) / 2;
-      out.push([p.x + c * l - s * q, p.z + s * l + c * q, 2]);
+      const l = p.type.nose - p.type.length * (0.42 + Math.abs(w) * 0.16), q = (w * p.type.span) / 2, tip = Math.abs(w) > 0.9;
+      out.push([p.x + c * l - s * q, p.z + s * l + c * q, tip ? p.type.span * 0.025 : 2]);
     }
     return out;
   };

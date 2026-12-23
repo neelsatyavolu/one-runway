@@ -1,4 +1,5 @@
 // A plain map of the airport. It is the fallback when WebGL is missing, and was the first playable version.
+import type { Box } from '../ui/layout.ts';
 import airfield from '../../data/ksan/airfield.json';
 import { type P2, clamp } from '../sim/geom.ts';
 import { EDGES, RUNWAY, STANDS } from '../sim/network.ts';
@@ -34,8 +35,12 @@ export class MapView implements View {
     this.scale = Math.max(0.12, (innerWidth - (innerWidth > 860 ? 560 : 20)) / 3000);
   }
   setCamera(): void {}
-  goTo(x: number, y: number): void { this.cx += (x - innerWidth / 2) / this.scale; this.cz += (y - innerHeight / 2) / this.scale; this.scale = Math.max(this.scale, 1); }
-  frame(): void {}
+  goTo(x: number, y: number): void { this.cx += (x - innerWidth / 2) / this.scale; this.cz += (y - innerHeight / 2 + 40) / this.scale; this.scale = Math.max(this.scale, 1); }
+  frame(points: readonly P2[], free: Box): void {
+    if (!points.length) return; const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    this.scale = clamp(Math.min(free.w / (x1 - x0 + 80), free.h / (z1 - z0 + 80)) * 0.9, 0.03, 4);
+    this.cx = (x0 + x1) / 2 - (free.x + free.w / 2 - innerWidth / 2) / this.scale; this.cz = (z0 + z1) / 2 - (free.y + free.h / 2 - innerHeight / 2 + 40) / this.scale;
+  }
   show(id: string): void { const s = this.spots.get(id); if (s) this.goTo(s.x, s.y); }
   dispose(): void { this.canvas.remove(); }
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes = { on, others }; }
