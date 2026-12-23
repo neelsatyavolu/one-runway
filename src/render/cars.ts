@@ -33,10 +33,11 @@ const KINDS: Record<Kind, { build: (s: Shape) => void; share: number }> = {
 const NAMES = Object.keys(KINDS) as Kind[], NEAR = 420, MOST_NEAR = 140;
 function plain(): BufferGeometry {
   const s = createShape(); s.hull([[2.25, 0.62], [2.1, 0.8], [1.1, 0.95], [-1.9, 0.98], [-2.25, 0.8]], 0.3, 0.84, 0.92, null); s.cabin([-1.75, 1.15], [-1.1, 0.35], [0.95, 1.46], [0.84, 0.66], GLASS);
-  for (const z of [[-0.75, -0.4], [0.4, 0.75]] as [number, number][]) { s.box([2.18, 2.28], [0.55, 0.72], z, LAMP); s.box([-2.28, -2.18], [0.65, 0.82], z, TAIL); } return s.build();
+  for (const z of [[-0.75, -0.4], [0.4, 0.75]] as [number, number][]) { s.box([2.18, 2.28], [0.55, 0.72], z, LAMP); s.box([-2.28, -2.18], [0.65, 0.82], z, TAIL); }
+  for (const x of [-1.38, 1.38]) s.box([x - 0.32, x + 0.32], [0, 0.6], [-0.86, 0.86], GLASS); return s.build(); // dark wheels, so it stands on something
 }
 export class Cars {
-  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[]; private readonly lights: CarLights;
+  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[]; private readonly lights: CarLights; private reach = NEAR;
   constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
     this.parked = parked;
     const all = lanes(roads, height); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -49,8 +50,10 @@ export class Cars {
   get count(): number { return this.cars.length; }
   update(dt: number, eye: { x: number; y: number; z: number }, pixels: number, ratio: number): void {
     const lit = this.lights.begin(pixels, ratio);
-    this.far.clear(); for (const s of this.near.values()) s.clear();
-    const show = (kind: Kind, colour: readonly number[], x: number, y: number, z: number, dx: number, dy: number, dz: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; const set = this.near.get(kind)!; (d < NEAR * NEAR && !set.full ? set : this.far).aim(x, y, z, dx, dy, dz, colour); };
+    // when the full models run out, only the nearer cars get one: it is never the car in front of you that goes without
+    this.reach = [...this.near.values()].some((s) => s.full) ? this.reach * 0.93 : Math.min(NEAR, this.reach * 1.01);
+    const near = this.reach ** 2; this.far.clear(); for (const s of this.near.values()) s.clear();
+    const show = (kind: Kind, colour: readonly number[], x: number, y: number, z: number, dx: number, dy: number, dz: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; const set = this.near.get(kind)!; (d < near && !set.full ? set : this.far).aim(x, y, z, dx, dy, dz, colour); };
     for (const c of this.cars) {
       const l = c.lane; c.s += c.v * dt; if (c.s >= l.length) { c.s %= l.length; c.i = 0; }
       while (c.i < l.ss.length - 2 && l.ss[c.i + 1]! < c.s) c.i++;

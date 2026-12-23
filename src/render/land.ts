@@ -84,11 +84,21 @@ const COLOR = /* glsl */ `
   { float dry = texture2D(uNoise, p / 7.3).b, tuft = texture2D(uNoise, p / .9).r; float close = shown(.1);
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
+  { float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
   gGloss = 0.; gPave = 0.;
   if (p.x > -206. && p.x < 155. && p.y > 630. && p.y < 780.) { // Terminal 2's car park, too coarse in the picture
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
       c = mix(c, tar, lot); }
+  if (p.x > -215. && p.x < 740. && p.y > 470. && p.y < 850.) { // from Terminal 2's kerb to Harbor Drive: a paved forecourt, then dry planting round the plaza and the ramps
+    float in_ = mix(smoothstep(146., 158., p.x + n2 * 10.), smoothstep(-212., -200., p.x), 1. - smoothstep(661., 664., p.y + min(p.x, 155.) * .11)) * (1. - smoothstep(715., 738., p.x + n2 * 20.)) * smoothstep(586., 588., p.y + (p.x - 230.) * .3) * (1. - smoothstep(816., 819., p.y + (p.x - 230.) * .289));
+    if (in_ > 0.) {
+      float bed = texture2D(uNoise, p / 41.).g + n1 * .06, plant = step(.62, texture2D(uNoise, p / 2.6).r) * smoothstep(.4, .5, bed), stone = texture2D(uNoise, p / .7).r;
+      vec3 e = mix(vec3(.3, .235, .165), vec3(.36, .3, .23), smoothstep(.4, .62, bed)) * mix(1., gGrain.b, .8) * (1. + n2 * .2) * mix(1., .82 + .36 * stone, shown(.2));
+      e = mix(e, mix(vec3(.07, .1, .045), vec3(.13, .15, .08), n1 + .5), plant * .85);
+      vec3 slab = vec3(.33, .32, .3) * gGrain.g * (1. + n2 * .2 + n3 * .2); vec2 q = mat2(.967, .255, -.255, .967) * p; slab *= 1. - .35 * max(line(mod(q.x, 3.) - 1.5, .025), line(mod(q.y, 3.) - 1.5, .025));
+      c = mix(c, mix(slab, e, smoothstep(646., 646.4, p.y + (p.x - 200.) * .264)), in_); }
+  }
   if (p.x > 1430. && p.x < 1590. && p.y > -440. && p.y < -300.) { // the tower's own yard: walks, a car park to the east, dry planting round it
     vec2 q = abs(p - vec2(1508., -374.)) - vec2(66., 50.); float in_ = 1. - smoothstep(-4., 3., max(q.x, q.y) + n2 * 5.);
     vec3 e = mix(vec3(.30, .245, .175), vec3(.255, .21, .115), smoothstep(.4, .62, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);

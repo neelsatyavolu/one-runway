@@ -54,3 +54,8 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Codex and Grok read everything since the first review. Fixed: one incident could cost two close calls; warnings after the end; Open Shift had a hidden 10-hour limit; Sunset started two hours early; roads could sink into slopes; parked cars inside stair towers; tower parking lines ran through cars; undefined shader step on roofs; build copied files in a way Windows lacks; damaged saved picks.
 - Not changed: Grok's claim that several names in one `varying` line fail to compile (they are valid GLSL ES).
 - Taxi queues: tried two rules (longest wait first; pushback gives way to a head-on arrival). Over 100 one-hour shifts they gave 15 and 17 trouble lines against 16 without, so neither was kept. No lockups; some planes still wait over 7 minutes in long shifts.
+
+## Terminal 2's landside (01:50 to 02:05)
+- The ground from the kerb to Harbor Drive was a smeared photo: now a paved forecourt and dry planting. Plaza deck has joints, tyre tracks and oil; its stair towers have glass, doors and signs.
+- Cars got their full model in list order, so some beside the camera were wheelless boxes. Now the nearest always get it, and the far version has wheels.
+- Tower view cost: old and new code measured back to back, 6.5 to 8.5 ms and 7.5 to 8.6 ms with the Mac under load (4.7 ms earlier when it was quiet).
