@@ -154,7 +154,10 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     }
     case 'hold': p.holdPosition = true; return said('hold position', 'holding');
     case 'continue': p.holdPosition = false; return said('continue', 'continuing');
-    case 'cross': world.cross(p); return said(`cross runway ${end}`, `crossing ${end}`);
+    case 'cross': {
+      const roll = world.rollingAt(p.x, p); if (roll) return said(`cross runway ${end}`, `unable, ${roll.id} is taking off`, false);
+      world.cross(p); return said(`cross runway ${end}`, `crossing ${end}`);
+    }
     case 'lineup': world.startEntering(p); return said(`runway ${end}, line up and wait`, `line up and wait ${end}`);
     case 'takeoff':
       p.takeoff = true;

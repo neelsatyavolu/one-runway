@@ -664,13 +664,15 @@ export class World {
     this.enter(p, 'crossing');
   }
 
-  /** A plane on the runway close in front, standing or rolling: nobody starts a takeoff into it. */
-  private standing(p: Plane): boolean { return this.planes.some((q) => q !== p && (q.phase === 'lined' || q.phase === 'entering' || q.phase === 'roll') && inTheWay(p, q, 500)); }
+  /** A plane anywhere on the runway in front, or rolling close ahead: nobody starts a takeoff into it. */
+  private standing(p: Plane): boolean { return this.planes.some((q) => q !== p && (q.phase === 'roll' ? inTheWay(p, q, 500) : (q.phase === 'lined' || q.phase === 'entering' || q.phase === 'crossing') && (q.v > 0.5 || this.onRunway(q)) && (q.x - p.x) * direction(this.end) > 0)); }
+  /** A takeoff already under way towards `x`. */
+  rollingAt(x: number, except: Plane): Plane | undefined { return this.planes.find((q) => q !== except && q.phase === 'roll' && (x - q.x) * direction(this.end) > -40); }
   private takeoff(p: Plane, tick: number): void {
     const d = p.drive!;
     if (p.phase === 'entering') {
       // whoever was told first goes first, and no pilot taxies into a plane that is already standing there
-      const stop = (p.v * p.v) / 1.6, first = this.goingOn.find((q, i) => q.phase === 'entering' && i < this.goingOn.indexOf(p)) ?? this.planes.find((q) => q !== p && (q.phase === 'lined' || q.phase === 'roll' && q.v < 25) && inTheWay(p, q, stop + 14));
+      const stop = (p.v * p.v) / 1.6, first = this.goingOn.find((q, i) => q.phase === 'entering' && i < this.goingOn.indexOf(p)) ?? this.planes.find((q) => q !== p && (q.phase === 'lined' || q.phase === 'roll' && q.v < 25) && inTheWay(p, q, stop + 14)) ?? (this.onRunway(p) ? undefined : this.rollingAt(p.x, p));
       if (first) d.stopAt = Math.min(d.stopAt, d.s + stop); else if (p.takeoff) d.stopAt = d.path.length; else if (d.stopAt < p.lineupSpot) d.stopAt = p.lineupSpot;
       if (tick % 4 === 0) reserve(p, { blocks: this.blocks, claims: this.claims, kept: () => undefined });
       d.clearTo = Infinity; p.blockedBy = first?.id ?? null;

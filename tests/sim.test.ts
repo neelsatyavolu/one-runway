@@ -133,6 +133,16 @@ describe('leaving', () => {
       give(w, b, 'takeoff'); give(w, a, 'takeoff'); expect(run(w, () => [a, b].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), `${order} ${later}`).toBe(true); expect(w.crash).toBeNull();
     }
   });
+  it('nobody pulls out in front of a takeoff, and nobody takes off at a plane further on', () => {
+    for (const first of [0, 1]) {
+      const { w, p } = withDeparture(), q = w.newPlane('SWA300', 'SWA', 'b738', false, '113', 0); w.addAtGate(q);
+      for (const [a, end] of [[p, 'B1'], [q, 'B4']] as const) { run(w, () => a.phase === 'ready' && a.delay < 0); expect(give(w, a, 'taxi', w.taxiChoices(a).find((c) => c.target.endsWith(end))!.id).ok).toBe(true); }
+      expect(run(w, () => p.phase === 'holding' && q.phase === 'holding')).toBe(true);
+      if (first) { give(w, p, 'takeoff'); expect(run(w, () => p.phase === 'roll', 90)).toBe(true); give(w, q, 'takeoff'); } // rolling already when the other is told to go
+      else { give(w, q, 'lineup'); expect(run(w, () => q.phase === 'lined', 90)).toBe(true); give(w, p, 'takeoff'); const at = w.time; run(w, () => w.time > at + 90); expect(p.phase).not.toBe('roll'); give(w, q, 'takeoff'); }
+      expect(run(w, () => [p, q].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), String(first)).toBe(true); expect(w.crash).toBeNull();
+    }
+  });
   it('does not offer a short runway to a heavy plane', () => {
     const { w, p } = withDeparture('b789', '48');
     run(w, () => p.phase === 'ready');
