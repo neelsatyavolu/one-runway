@@ -36,6 +36,7 @@ vec3 grain(vec2 p) {
 }
 float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
 /** Rubber laid down by touchdowns at both ends, and streaks along the wheels' tracks. */
+float toSegment(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
 float rubber(vec2 p) {
   float at27 = ${RUNWAY.thresholds['27'].toFixed(1)} - p.x, at09 = p.x - ${RUNWAY.thresholds['09'].toFixed(1)};
   float w = smoothstep(80., 300., at27) * (1. - smoothstep(500., 1150., at27)) + .35 * smoothstep(80., 300., at09) * (1. - smoothstep(450., 900., at09));
@@ -194,6 +195,10 @@ const COLOR = /* glsl */ `
       { float worn = texture2D(uNoise, p / 5.3).r * .6 + texture2D(uNoise, p.yx / 1.9).b * .5; // tyres have rolled in along the same three lines for years
         concrete *= 1. - .3 * exp(-pow((gate - 2.85) / .5, 2.)) * smoothstep(.3, .75, worn) - .16 * exp(-pow(gate / .35, 2.)) * smoothstep(.35, .7, worn);
         float drip = smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4)); }
+      if (p.x > 1450. && p.y < -440.) { // the cargo ramp: old asphalt, crossed by concrete lanes with sealed edges
+        float lane = min(min(toSegment(p, vec2(1509., -578.), vec2(1631., -494.)), toSegment(p, vec2(1631., -494.), vec2(1700., -441.))), min(min(toSegment(p, vec2(1585., -604.), vec2(1612., -531.)), toSegment(p, vec2(1612., -531.), vec2(1637., -490.))), toSegment(p, vec2(1668., -540.), vec2(1703., -446.)))) + n1 * .5;
+        vec3 old = vec3(.165, .156, .146) * (1. + n2 * .24 + n3 * .3) * gGrain.r; old *= 1. - .16 * smoothstep(.4, .85, texture2D(uNoise, p / 23.).b + n1 * .12); float seam = min(abs(mod(p.x * .33 + p.y * .94, 6.1) - 3.05), abs(mod(p.x * .94 - p.y * .33, 31.) - 15.5)); old *= 1. - .35 * (1. - smoothstep(.03, .07 + fwidth(p.x), seam)) * shown(1.);
+        old = mix(old, vec3(.045, .046, .047), 1. - smoothstep(12.6, 13.2, lane)); concrete = mix(concrete, old, smoothstep(9.8, 10.1, lane)); }
       vec3 asphalt = vec3(.118, .117, .114) * (1. + n2 * .2 + n3 * .35) * gGrain.r;
       asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.); // paving seams
       // sealed cracks: across the lanes at uneven distances, wandering a little, and not everywhere

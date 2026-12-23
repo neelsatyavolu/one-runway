@@ -13,5 +13,5 @@ const NORTH = -Math.PI / 2;
 export const STORED: readonly Plane[] = [
   still(1, 'SWA', 'b738', 1696, -212, NORTH), still(2, 'SWA', 'b38m', 1417, -212, NORTH), still(3, 'ASA', 'b39m', 1604, -212, NORTH), still(4, 'UAL', 'b739', 1650, -212, NORTH), still(5, 'DAL', 'a321', 1742, -212, NORTH), still(6, 'EJA', 'c68a', 1800, -206, NORTH + 0.5), still(7, 'EJA', 'c68a', 1826, -206, NORTH + 0.5), still(8, 'EJA', 'e55p', 1850, -206, NORTH + 0.5),
   still(11, 'EJA', 'c68a', 1458, -204, NORTH + 0.6), still(12, 'EJA', 'e55p', 1482, -204, NORTH + 0.6), still(13, 'EJA', 'c68a', 1505, -204, NORTH + 0.6),
-  still(9, 'FDX', 'b763', 1690, -512, 2.81), still(10, 'FDX', 'b763', 1628, -548, 2.81),
+  still(9, 'FDX', 'b763', 1670, -528, -1.8), still(10, 'FDX', 'b763', 1588, -592, -1.85),
 ];
