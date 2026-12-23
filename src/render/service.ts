@@ -6,6 +6,7 @@ import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { SERVICE_ROADS } from './apron.ts';
 import { Contacts } from './contact.ts';
+import { STORED } from './stored.ts';
 import { airsideBus, beltLoader, cateringTruck, fuelTruck } from './vehicles/airfieldModels.ts';
 import { Set3, tint } from './vehicles/fleet.ts';
 import { bagTractor, cart, chock, cone, container, powerUnit, pushTug, towbar, worker } from './vehicles/ramp.ts';
@@ -33,7 +34,7 @@ export class Service {
     this.time += dt; this.under.clear(); for (const s of Object.values(this.sets)) s.clear();
     const live = new Set(world.planes.map((p) => p.id)); for (const id of this.here.keys()) if (!live.has(id)) this.here.delete(id);
     const taken = new Set<string>();
-    for (const p of world.planes) if (p.alt < 0.5) this.belly(p);
+    for (const p of [...world.planes, ...STORED]) if (p.alt < 0.5) this.belly(p);
     for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
     for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
     for (const [a, b] of SERVICE_ROADS) this.trains(a, b);
