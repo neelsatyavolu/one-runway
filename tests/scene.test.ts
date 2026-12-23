@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe as group, expect, it, vi } from 'vitest';
 import { Game } from '../src/game.ts';
 import { park } from '../src/render/cars.ts';
-import { openRoof, underRoofs } from '../src/render/landside.ts';
+import { PALMS, openRoof, underRoofs } from '../src/render/landside.ts';
+import { clearOfWings } from '../src/render/clear.ts';
+import { MASTS } from '../src/render/lights.ts';
+import { STANDS } from '../src/sim/network.ts';
+
 import { type Road, midline, offRoads } from '../src/render/roads.ts';
 import { streetLamps } from '../src/render/streets.ts';
 import { STORED } from '../src/render/stored.ts';
@@ -66,4 +70,13 @@ group('what is kept between visits', () => {
     box.set('one-runway:1', '{oops'); expect((await load()).settings().volume).toBe(0.6);
     vi.resetModules(); box.set('one-runway:1', '{"views":[{"x":"a"},4,null]}'); expect((await load()).views()).toEqual([null, null, null]);
   });
+});
+
+group('what stands on the ground', () => {
+  it('keeps light masts and palms out of reach of a wing', () => {
+    expect(MASTS.filter(([x, , z]) => !clearOfWings(x, z, 1)).map(([x, , z]) => [x, z])).toEqual([]);
+    for (let i = 0; i < PALMS.length; i += 3) expect(clearOfWings(PALMS[i]!, PALMS[i + 2]!, 1)).toBe(true);
+    expect(PALMS.length / 3).toBeGreaterThan(40);
+  });
+  it('knows a gate is not clear', () => { for (const s of Object.values(STANDS)) expect(clearOfWings(...s.stop)).toBe(false); });
 });

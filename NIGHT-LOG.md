@@ -59,3 +59,6 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - The ground from the kerb to Harbor Drive was a smeared photo: now a paved forecourt and dry planting. Plaza deck has joints, tyre tracks and oil; its stair towers have glass, doors and signs.
 - Cars got their full model in list order, so some beside the camera were wheelless boxes. Now the nearest always get it, and the far version has wheels.
 - Tower view cost: old and new code measured back to back, 6.5 to 8.5 ms and 7.5 to 8.6 ms with the Mac under load (4.7 ms earlier when it was quiet).
+
+## Things standing in the way of planes (02:05 to 02:20)
+- An audit of everything on the ground against every taxi line and gate: 8 palms, about 390 bushes and rocks and 9 light masts stood where a wing passes. All moved or removed (`src/render/clear.ts`), with a test.

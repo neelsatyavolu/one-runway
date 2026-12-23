@@ -2,6 +2,7 @@
 // and the pools of light under the apron masts.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import airfield from '../../data/ksan/airfield.json';
+import { paved } from './clear.ts';
 import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -69,9 +70,9 @@ class Lamps {
 const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [0.3, 4.2, 1.2], RED: RGB = [4.8, 0.25, 0.12], BLUE: RGB = [0.18, 0.5, 4.6];
 /** Mast places: x, z, height. */
 export const MASTS: readonly V3[] = [
-  ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1360, 1450, 1540].map((x): V3 => [x, 24, 376]),
-  [60, 26, 262], [150, 26, 252], [335, 26, 250], [430, 26, 285], [505, 26, 292], [30, 26, 405], [-20, 26, 520], [160, 26, 430], [625, 26, 250], [600, 26, 410],
-  [1650, 22, -470], [1780, 22, -390], [1180, 22, -190], [1420, 22, -190], [1690, 22, -190], [2430, 20, -262], [2290, 20, -255],
+  ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1368, 1450, 1540].map((x): V3 => [x, 24, 376]),
+  [71, 26, 250], [149, 26, 264], [341, 26, 247], [430, 26, 285], [498, 26, 296], [45, 26, 383], [6, 26, 514], [160, 26, 430], [625, 26, 250], [600, 26, 410],
+  [1663, 22, -484], [1781, 22, -392], [1180, 22, -190], [1420, 22, -190], [1690, 22, -190], [2430, 20, -262], [2290, 20, -255],
 ];
 
 export class AirfieldLights {
@@ -89,7 +90,6 @@ export class AirfieldLights {
     for (const z of [-40, 40]) s.put([t27 + 8, 1, z], [12, 12, 13], 1.3, 2, 0, [1, 0.1, 0], 0.5);
     for (let k = 1; k <= 11; k++) { const x = t09 - k * 61; for (let z = -6; z <= 6; z += 3) s.put([x, x < -90 ? 3 : 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); if (k > 7) s.put([x, 3.4, 0], [10, 10, 11], 1.1, 2, -k * 0.018, [-1, 0.06, 0], 0.3); if (k === 5) for (const z of [-26, -23, -20, -17, 17, 20, 23, 26]) s.put([x, 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); }
     // blue along every edge of the taxiways, not where two mapped pieces of pavement meet
-    const pieces = airfield.pavement as number[][][], paved = (x: number, z: number) => pieces.some((q) => { let odd = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const a = q[i]!, b = q[j]!; if (a[1]! > z !== b[1]! > z && x < ((b[0]! - a[0]!) * (z - a[1]!)) / (b[1]! - a[1]!) + a[0]!) odd = !odd; } return odd; });
     for (const poly of airfield.pavement as number[][][]) { let run = 0; for (let i = 0; i < poly.length; i++) {
       const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue; const nx = (-(b[1]! - a[1]!) / len) * 3, nz = ((b[0]! - a[0]!) / len) * 3;
       for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200 && !(paved(x + nx, z + nz) && paved(x - nx, z - nz))) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }

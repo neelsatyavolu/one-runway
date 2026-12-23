@@ -1,6 +1,7 @@
 // In front of Terminal 1: the departures kerb with its canopies, footbridges to the car park, lamps and
 // signs. Beside it: the site where the terminal's next wing is going up. In front of Terminal 2: the
 // long white sails over its kerb.
+import { clearOfWings, paved } from './clear.ts';
 import { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { type ParkedCar, park } from './cars.ts';
@@ -110,7 +111,8 @@ export function landside(plans: readonly Plan[]): Group {
   return new Group().add(front, rest);
 }
 /** Date palms in rows, kerb side and along the roads: x, y, z. */
-export const PALMS: readonly number[] = [
+const ROWS: readonly number[] = [
   ...Array.from({ length: 21 }, (_, i) => [948 + i * 12, 0, 384 + (i % 2) * 7]).filter(([x]) => ![975, 1030, 1105, 1160, 1000, 1135].some((q) => Math.abs(q - x!) < 7.5)).flat(),
   ...Array.from({ length: 40 }, (_, i) => [700 + i * 21, 0, 398 + 3 * Math.sin(i * 2.1)]).filter(([x]) => x! < 930 || x! > 1330).flat(), ...Array.from({ length: 26 }, (_, i) => [690 + i * 20, 0, 446 + 4 * Math.sin(i * 1.7)]).filter(([x]) => x! < 990 || x! > 1010).flat(),
 ];
+export const PALMS: readonly number[] = Array.from({ length: ROWS.length / 3 }, (_, i) => ROWS.slice(i * 3, i * 3 + 3)).filter(([x, , z]) => clearOfWings(x!, z!) && !paved(x!, z!)).flat();
