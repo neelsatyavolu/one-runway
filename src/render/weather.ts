@@ -80,6 +80,6 @@ export class Weather {
     f.uFogColour.value.copy(new Color().setRGB(...l.air.fogColour));
     const thick = this.scenario.fog;
     f.uFog.value.set(thick > 0.5 ? 0.0021 * thick : 0, 75);
-    f.uHaze.value = 2.6e-5 + this.scenario.cloud * 2e-5;
+    f.uHaze.value = 1.9e-5 + this.scenario.cloud * 1.8e-5;
   }
 }

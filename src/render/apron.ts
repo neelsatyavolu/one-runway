@@ -57,7 +57,11 @@ function taxiLines(b: Paint): void {
       line(corner(pointsFrom(e, node)[1]!, NODES[node]!, pointsFrom(f, node)[1]!));
     }));
   }
-  for (const c of Object.values(CONNECTORS)) for (const path of [...Object.values(c.entries), ...Object.values(c.exits).map((x) => x?.path)]) if (path) line(rounded(path[0]![1] === 0 ? [...path, c.hold] : [c.hold, ...path]));
+  for (const c of Object.values(CONNECTORS)) for (const path of [...Object.values(c.entries), ...Object.values(c.exits).map((x) => x?.path)]) if (path) {
+    // where it meets the runway the line runs on beside the white one, as real ones do
+    const out = path[0]![1] === 0 ? path : [...path].reverse(), [a, b] = [out[0]!, out[1]!], beside = 0.95 * c.side, on = Math.sign(a[0] - b[0]);
+    line(rounded([[a[0] + on * 24, beside], [a[0] - on * 4, beside], ...out.slice(1), c.hold]));
+  }
 }
 
 /** Around one stand: lead-in, stop marks, the red line vehicles stay behind, boxes for equipment, wear. */

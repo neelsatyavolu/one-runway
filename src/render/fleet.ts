@@ -1,6 +1,8 @@
 // Draws the planes: model, livery, wheels, lights, and where each one stands on screen.
 import { BufferGeometry, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, type Scene, SRGBColorSpace, Texture, Vector3, DataTexture } from 'three';
 import type { Plane } from '../sim/plane.ts';
+import { Reversers } from './reversers.ts';
+import { STORED } from './stored.ts';
 import type { World } from '../sim/world.ts';
 import { type SkinPlace, loadModel } from './modelFile.ts';
 import { Surfaces, measure } from './wings.ts';
@@ -10,7 +12,7 @@ export type V3 = [number, number, number];
 export interface LampPlaces { navL: V3; navR: V3; tail: V3; beacon: V3[]; landing: V3[]; taxi: V3[]; engines: V3[] }
 interface Livery { registration?: unknown; freighter?: SkinPlace }
 interface Model { low: Map<string, BufferGeometry>; high: Map<string, BufferGeometry> | null; asked: boolean }
-export interface Craft { group: Group; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null }
+export interface Craft { group: Group; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null; reversers: Reversers }
 
 const white = new DataTexture(new Uint8Array([225, 228, 230, 255]), 1, 1); white.colorSpace = SRGBColorSpace; white.needsUpdate = true;
 const DETAILED = new Set(['b737', 'b738', 'b38m', 'b739', 'b39m', 'e75l']);
@@ -75,12 +77,13 @@ export class Fleet {
     const mesh = new Mesh(g, paint.material); mesh.castShadow = true; mesh.receiveShadow = true; mesh.rotation.y = -Math.PI / 2; mesh.userData.plane = p.id;
     const group = new Group(); group.rotation.order = 'YZX'; group.add(mesh); this.scene.add(group);
     const wing = measure(m.low.values().next().value!, p.type.span), surfaces = wing && new Surfaces(wing); if (surfaces) group.add(surfaces.mesh);
-    return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false, surfaces };
+    const reversers = new Reversers(m.low.values().next().value!, this.lights[p.type.id]?.engines ?? [], p.type.span); mesh.add(reversers.group);
+    return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false, surfaces, reversers };
   }
   private skin(p: Plane, g: BufferGeometry): SkinPlace | null { return this.index[p.type.id]?.[p.airline]?.freighter ?? (g.userData.skin as SkinPlace | null); }
 
   update(world: World, rest: number, camera: Vector3, pixels: number, tick: number, quality: number): void {
-    for (const p of world.planes) {
+    for (const p of [...world.planes, ...STORED]) {
       const m = this.ready.get(p.type.id);
       if (!m) { void this.model(p.type.id); continue; }
       let c = this.crafts.get(p.id);
@@ -100,12 +103,13 @@ export class Fleet {
       const away = g.position.distanceTo(camera), size = (p.type.length / away) * pixels;
       this.dress(c, p, m, size * quality);
       c.surfaces?.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
+      c.reversers.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
     }
     this.time = world.time;
     for (const [id, c] of this.crafts) if (c.seen !== tick) this.drop(id, c);
   }
   private time = 0;
-  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.surfaces?.dispose(); c.paint.material.dispose(); this.crafts.delete(id); }
+  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.surfaces?.dispose(); c.reversers.dispose(); c.paint.material.dispose(); this.crafts.delete(id); }
 
   private dress(c: Craft, p: Plane, m: Model, size: number): void {
     if (size > 260 && !m.asked) { m.asked = true; void loadModel(`${this.base}models/${p.type.id}.hi.flam`).then((h) => { m.high = h; }, () => {}); }

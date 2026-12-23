@@ -19,7 +19,7 @@ function start(mode: CameraMode, end: '27' | '09'): Orbit {
     case 't2': return { x: 262, y: 4, z: 318, far: 250, yaw: SOUTH + 0.38, tilt: 0.24, fov: 45 };
     case 'runway': { const d = direction(end), t = RUNWAY.thresholds[end]; return { x: t - d * 40, y: 2, z: 6, far: 430, yaw: Math.atan2(-130, -d * 400), tilt: 0.075, fov: 36 }; }
     case 'overhead': return { x: 1330, y: 0, z: 70, far: 2480, yaw: -SOUTH, tilt: 1.02, fov: 40 };
-    default: { const tilt = 0.145, far = TOWER.y / Math.sin(tilt); return { x: TOWER.x, y: 0, z: TOWER.z + Math.cos(tilt) * far, far, yaw: SOUTH, tilt, fov: 40 }; }
+    default: { const tilt = 0.088, far = TOWER.y / Math.sin(tilt); return { x: TOWER.x, y: 0, z: TOWER.z + Math.cos(tilt) * far, far, yaw: SOUTH, tilt, fov: 32 }; }
   }
 }
 type Held = 'left' | 'right' | 'ahead' | 'back' | 'turnLeft' | 'turnRight' | 'in' | 'out';

@@ -11,13 +11,13 @@ while (!(await p.evaluate('!!one.game.world.over')) && Date.now() - began < 6200
     let c = null; if (q.phase === 'holding' || q.phase === 'lined') { const f = one.fit(q.id); if (f?.ok) c = ok('takeoff'); } else c = ok('land') ?? (q.routed ? null : ok('taxi')) ?? ok('cross') ?? ok('continue'); if (q.phase === 'pattern' && c?.id !== 'land') c = null; if (q.phase === 'final' && c?.id === 'taxi') c = null;
     if (c) { const s = one.view.spot(q.id); return { id: q.id, cmd: c.id, opens: !!c.opens, x: s?.x, y: s?.y, on: !!s?.on }; } } return null; })()`);
   if (plan) {
-    await p.mouse.move(5, 5); let how = null;
+    await p.mouse.move(5, 5); await p.waitForTimeout(120); let how = null; // the list redraws a few times a second
     const top = plan.on ? await p.evaluate(`document.elementFromPoint(${plan.x},${plan.y})?.tagName`) : '';
     if (top === 'CANVAS') { await p.mouse.click(plan.x, plan.y); how = 'plane'; }
     if (!how || (await p.evaluate('one.game.selected')) !== plan.id) { const q = p.locator(`.pointer[data-plane="${plan.id}"]`); if (await q.isVisible().catch(() => false)) { await q.click({ timeout: 1500 }).catch(() => {}); how = 'pointer'; } }
     if ((await p.evaluate('one.game.selected')) !== plan.id) { const q = p.locator(`.strip[data-plane="${plan.id}"]`); if (!(await q.count()) || !(await q.isVisible())) await p.locator('.fold').click().catch(() => {}); await q.click({ timeout: 1500 }).catch(() => {}); how = 'strip'; }
     if ((await p.evaluate('one.game.selected')) === plan.id) { n[how]++; await p.locator(`.card .cmd[data-id=${plan.cmd}]`).click({ timeout: 1500 }).catch((e) => { n.missed++; console.log('missed', plan.id, plan.cmd, e.message.split('\n').slice(0, 9).join(' ').slice(-160)); }); if (plan.opens) await p.locator('.card .menu > button').first().click({ timeout: 1500 }).catch(() => n.missed++); }
-    else n.missed++;
+    else { n.missed++; if (n.missed < 9) console.log('missed', plan.id, how, await p.evaluate(`(() => { const q = one.game.world.plane('${plan.id}'); return [q?.phase, one.game.selected, !!document.querySelector('.strip[data-plane="${plan.id}"]'), document.querySelector('.board')?.getBoundingClientRect().height].join(' '); })()`)); }
   }
   const o = await p.evaluate(`(() => { const r = [...document.querySelectorAll('.tag:not([hidden]),.pointer:not([hidden]),.board .group:not([hidden]),.fold,.top,.ribbon,.card:not([hidden])')].map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width); let n = 0; const seen = []; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const [e, a] = r[i], [f, b] = r[j]; if (!/tag|pointer/.test(e.className) && !/tag|pointer/.test(f.className)) continue; if (e.contains(f) || f.contains(e)) continue; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) { n++; seen.push(e.className + ':' + e.textContent.slice(0, 20) + ' / ' + f.className + ':' + f.textContent.slice(0, 20)); } } return [n, seen[0], one.game.world.planes.length]; })()`);
   n.checks++; if (o[0]) { n.overlaps += o[0]; if (n.overlaps < 6) console.log('overlap', o[1]); }

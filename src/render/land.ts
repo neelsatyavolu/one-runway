@@ -85,13 +85,25 @@ const COLOR = /* glsl */ `
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
   gGloss = 0.; gPave = 0.;
-  { // Terminal 2's car park, too coarse in the picture
+  if (p.x > -206. && p.x < 155. && p.y > 630. && p.y < 780.) { // Terminal 2's car park, too coarse in the picture
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
       c = mix(c, tar, lot); }
+  if (p.x > 1260. && p.x < 2100. && p.y > -400. && p.y < -198.) { // round the tower: dry grass over pale earth, a paved yard, worn tracks
+    float yard = smoothstep(1290., 1330., p.x + n2 * 12.) * (1. - smoothstep(2040., 2085., p.x + n2 * 20.)) * smoothstep(-352., -330., p.y + n2 * 8. + smoothstep(1560., 1640., p.x) * 34.) * (1. - smoothstep(-205., -200., p.y));
+    if (yard > 0.) {
+      float straw = smoothstep(.38, .62, texture2D(uNoise, p / 37.).g + n1 * .1), tuft = texture2D(uNoise, p / 3.1).r;
+      vec3 e = mix(vec3(.30, .245, .175), vec3(.265, .215, .115) * (.75 + .5 * tuft), straw) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
+      e = mix(e, vec3(.12, .13, .055), smoothstep(.66, .8, tuft) * straw * .7 * shown(1.)); e *= 1. - .16 * max(line(p.y + 251. + n2 * 9. + sin(p.x * .02) * 2., .35), line(p.y + 253.1 + n2 * 9. + sin(p.x * .02) * 2., .35));
+      vec2 lot = abs(p - vec2(1523., -292.)) - vec2(66., 17.), lot2 = abs(p - vec2(1702., -262.)) - vec2(36., 9.); float paved = 1. - smoothstep(-.1, .3, min(max(lot.x, lot.y), max(lot2.x, lot2.y)));
+      vec3 tar = vec3(.10, .10, .1) * (1. + n2 * .3 + n3 * .3) * gGrain.r;
+      float bay = p.x < 1600. ? stripe(p.x - 1464. + 1.4, 2.8, 0., .11) * step(1464., p.x) * step(p.x, 1518.) * step(abs(p.y + 281.), 2.6) : stripe(p.x - 1672. + 1.4, 2.8, 0., .11) * step(abs(p.y + 262.), 2.6); e = mix(e, mix(tar, vec3(.55), bay * .8), paved);
+      c = mix(c, e, yard); }
+  }
   if (inField > 0.) {
     vec4 f = textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw);
     float edge = (f.r * 255. - 128.) / 8., taxi = f.g * 6., gate = f.b * 6.;
+    edge = max(edge, min(33. - abs(p.x - 1933.), 9. - abs(p.y - 36.))); // B4 stops short of the runway in the map
     float rw = min(30.5 - abs(p.y), min(p.x, ${RUNWAY.length.toFixed(1)} - p.x));
     float pave = clamp(edge / max(fwidth(edge), .08) + .5, 0., 1.);
     // beside the pavement: dark asphalt islands with green painted margins, as San Diego has them
@@ -106,7 +118,7 @@ const COLOR = /* glsl */ `
     }
     // the new Terminal 1 opened after the picture was taken: cover the building site
     float site = smoothstep(516., 530., p.x + (p.y - 150.) * -.16) * (1. - smoothstep(2080., 2120., p.x)) * smoothstep(126., 132., p.y) * (1. - smoothstep(500., 520., p.y));
-    { vec3 cover = vec3(.10, .10, .102) * (1. + n2 * .35) * gGrain.r;
+    if (site > 0.) { vec3 cover = vec3(.10, .10, .102) * (1. + n2 * .35) * gGrain.r;
       cover = mix(cover, vec3(.285, .277, .255) * gGrain.g * (1. + n3 * .2), smoothstep(262., 263., p.y) * (1. - smoothstep(371., 372., p.y)) * (1. - step(p.x, 926.)));
       float bed = texture2D(uNoise, p / 41.).g + n1 * .06, plant = step(.62, texture2D(uNoise, p / 2.6).r) * smoothstep(.4, .5, bed);
       vec3 planted = mix(vec3(.3, .235, .165), vec3(.36, .3, .23), smoothstep(.4, .62, bed)) * mix(1., gGrain.b, .8) * (1. + n2 * .2);

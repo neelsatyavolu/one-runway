@@ -11,8 +11,8 @@ const want = process.argv.slice(2); let n = 0;
 for (const type of want.length ? want : ['b738', 'a359', 'e75l', 'c68a']) {
   await p.evaluate(`(async () => { const { TYPES } = await import('/src/sim/aircraft.ts'); window.swap = TYPES['${type}']; })()`);
   for (let i = 0; i < 1500 && !(await p.evaluate("one.game.world.planes.some((q) => q.phase === 'rollout' && q.v > 40)")); i++) await p.evaluate('one.skip(.5)');
-  await p.evaluate(`(() => { const q = one.game.world.planes.find((k) => k.phase === 'rollout' && k.v > 40); q.type = swap; q.alt = 0; one.game.select(q.id); one.view.setCamera('follow', q.id); Object.assign(one.view.cameras.chase, { yaw: 0.6, tilt: 0.42, far: swap.span * 1.35 }); one.game.world.step = () => {}; document.getElementById('hud').style.display = 'none'; document.getElementById('labels').style.display = 'none'; })()`);
-  await p.waitForTimeout(3500); await p.screenshot({ path: `shots/wing${n++}.png` });
+  await p.evaluate(`(() => { one.game.world.step = () => {}; one.game.world.time += 0; const q = one.game.world.planes.find((k) => k.phase === 'rollout' && k.v > 40); q.type = swap; q.alt = 0; one.game.select(q.id); one.view.cameras.recall({ x: q.x - Math.cos(q.h) * swap.length * .4, y: 2, z: q.z, far: swap.span * 1.25, yaw: Math.PI + 0.62, tilt: 0.3, fov: 45 }); document.getElementById('hud').style.display = 'none'; document.getElementById('labels').style.display = 'none'; })()`);
+  await p.waitForTimeout(1300); await p.screenshot({ path: `shots/wing${n++}.png` });
   await p.goto('http://localhost:5199/?test&shift=bay-breeze'); await p.waitForFunction('window.one?.game', null, { timeout: 40000 });
 }
 await b.close();

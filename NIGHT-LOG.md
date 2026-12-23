@@ -17,3 +17,8 @@ never drew at all. 50 tests pass, a mouse-only shift scores 1720 against 1300, f
 raised kerb, canopy, footbridges, palms and dry planting; its next wing is going up beside it. Terminal 2 has sails over the kerb and
 solar car parks. Roads are smooth curves, bridges are slabs with barriers. City fronts come in five kinds, houses have hipped roofs.
 Night has street lamps. 50 tests, mouse-only shift 1720, camera check all good, frames 3.6 to 3.9 ms with 6 M triangles.
+
+**Tower surroundings, fuller gates, reversers** (00:56). The tower looked out over a smear: it now has dry grass, a perimeter road, fuel
+tanks, sheds, fence, trucks and a windsock, and the default view is tighter. Gates start 23 to 28 full (were 14 to 20), eight planes are
+stored on the north ramp. Reversers open on all 19 airliner types. Runway exit lines run on beside the centreline. B4 joined to the
+runway, where the map left a painted gap. Score targets still fit. Speed measured against the last commit side by side: the same.

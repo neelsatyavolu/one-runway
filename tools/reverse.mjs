@@ -1,0 +1,10 @@
+// Close pictures of the engines just after touchdown. node tools/reverse.mjs
+import { chromium } from 'playwright';
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+p.on('pageerror', (e) => console.log('pageerror', e.message));
+await p.goto('http://localhost:5199/?test&shift=bay-breeze&quality=high'); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.addStyleTag({ content: '#hud,#labels{display:none}' });
+for (let i = 0; i < 1500 && !(await p.evaluate("one.game.world.planes.some((q) => q.phase === 'rollout' && q.v > 50 && q.v < 60)")); i++) await p.evaluate('one.skip(.5)');
+const id = await p.evaluate("(() => { const q = one.game.world.planes.find((k) => k.phase === 'rollout'); one.game.select(q.id); return q.id + ' ' + q.type.id; })()"); await p.waitForTimeout(1700);
+for (const [n, yaw, far] of [[0, 0.75, 34], [1, -2.5, 34]]) { await p.evaluate(`(() => { const q = one.game.world.planes.find((k) => k.id === '${id.split(' ')[0]}'); one.game.paused = true; one.view.cameras.recall({ x: q.x - Math.cos(q.h) * 13, y: 2.5, z: q.z, far: ${far}, yaw: q.h + Math.PI + ${yaw}, tilt: 0.12, fov: 45 }); })()`); await p.waitForTimeout(1300); await p.screenshot({ path: `shots/rev${n}.png` }); }
+console.log(id, await p.evaluate("JSON.stringify([...one.view.fleet.crafts.values()].filter((c) => c.reversers.group.visible).map((c) => [c.type, c.reversers.out, c.reversers.parts.length]))")); 
+console.log(await p.evaluate(`(async () => { const { Reversers } = await import('/src/render/reversers.ts'); const { TYPES } = await import('/src/sim/aircraft.ts'); const f = one.view.fleet, out = []; for (const t of Object.values(TYPES)) { try { const m = await f.model(t.id), r = new Reversers(m.low.values().next().value, f.lights[t.id].engines, t.span); out.push(t.id + ':' + r.parts.length); } catch {} } return out.join(' '); })()`)); await b.close();
