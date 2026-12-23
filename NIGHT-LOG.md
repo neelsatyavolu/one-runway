@@ -27,3 +27,8 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Sunset title view, routes that share a name now say which taxiway they use, rounded ramp islands. First load 11.4 MB, title ready in 1.3 s from this Mac.
 - 100 one-hour shifts: 12 slow taxi queues, all behind a real departure queue and all cleared by themselves; no deadlock. World split into smaller files with identical scores; 59 tests; simulation 98% of lines covered (drawing and interface are checked in the browser).
 - Fixed: doubled hangars, blotchy car park walls, teal paint left over from the aerial picture.
+
+## Night lighting and a dragging bug (01:15)
+- About 5,000 street lamps along the real streets, headlights and tail lights on the traffic, planes' own lights on the ground ahead of them. 4 to 5 ms a frame at 1440 by 900.
+- Fixed: dragging or scrolling with the cursor over a plane's name tag did nothing. The camera script now checks it.
+- Fixed: the list said "Wants to taxi" a few seconds before the crew asked.

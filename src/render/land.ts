@@ -21,7 +21,7 @@ export async function picture(url: string, colour: boolean, anisotropy = 8): Pro
 }
 
 const PARS = /* glsl */ `
-uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uStreets;
+uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uStreets; uniform vec4 uBeams[6], uBeamAt[6];
 uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
 vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
 float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
@@ -212,6 +212,11 @@ const NORMAL = /* glsl */ `
   }
 `;
 const EMISSIVE = /* glsl */ `
+  // what the planes' own lights show of the ground ahead of them
+  if (uDark > .01 && abs(vWorld.z) < 700.) for (int i = 0; i < 6; i++) {
+    vec4 b = uBeams[i]; if (b.w <= 0.) continue; vec2 d = vWorld.xz - b.xy, w = uBeamAt[i].xy; float ahead = dot(d, w), off = dot(d, vec2(-w.y, w.x)), wide = 2.5 + ahead * .2;
+    if (ahead > 0. && ahead < b.z * 3.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .84) * b.w * uDark * smoothstep(2., 14., ahead) * exp(-ahead / b.z) * exp(-off * off / (wide * wide));
+  }
   // the city at night: streets and yards glow where the picture is pale
   if (uDark > .01 && gWater < .5 && gPave < .5) {
     float lum = dot(diffuseColor.rgb, vec3(.33)); vec2 cell = floor(vWorld.xz / 34.);

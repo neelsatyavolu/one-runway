@@ -3,6 +3,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import airfield from '../../data/ksan/airfield.json';
 import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
+import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import type { Craft, V3 } from './fleet.ts';
 import { LANDSIDE_LAMPS } from './landside.ts';
@@ -121,9 +122,18 @@ export class AirfieldLights {
       else if (['taxiIn', 'taxiOut'].includes(p.phase)) l.taxi.forEach((q) => m.put(at(q), [6, 5.4, 4.2], 0.6, 0, 0, ahead, 0.4));
     }
     m.end();
+    beams(world.planes);
   }
 }
 
+/** Tells the ground which planes shine on it: those on the runway first, then those taxiing. */
+function beams(planes: readonly Plane[]): void {
+  const slots = shared.uBeams.value, at = shared.uBeamAt.value; let n = 0;
+  const shine = (p: Plane, reach: number, power: number) => { if (n >= slots.length) return; const c = Math.cos(p.h), s = Math.sin(p.h), l = p.type.nose; slots[n]!.set(p.x + c * l, p.z + s * l, reach, power); at[n++]!.set(c, s, 0, 0); };
+  for (const p of planes) if (p.alt < 60 && ['final', 'rollout', 'entering', 'lined', 'roll', 'crossing'].includes(p.phase)) shine(p, 80, 3.8 * (1 - p.alt / 60));
+  for (const p of planes) if (p.v > 0.3 && (p.phase === 'taxiIn' || p.phase === 'taxiOut')) shine(p, 30, 1.9);
+  for (; n < slots.length; n++) slots[n]!.w = 0;
+}
 /** Light on the ground: one small picture of the airfield that every material reads at night. */
 function pools(): void {
   const x0 = -300, z0 = -640, w = 3360, h = 1400, m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);

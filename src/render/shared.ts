@@ -34,6 +34,7 @@ export const shared = {
   uWindows: { value: 0 }, // share of rooms lit
   uLampGain: { value: 0 },
   uLamps: { value: blank as DataTexture },
+  uBeams: { value: Array.from({ length: 6 }, () => new Vector4()) }, uBeamAt: { value: Array.from({ length: 6 }, () => new Vector4()) }, // planes' lights on the ground: x, z, reach, power; then direction
   uStreets: { value: blank as DataTexture }, uStreetsR: { value: new Vector4(0, 0, 1, 1) },
   uLampRect: { value: new Vector4(0, 0, 1, 1) },
   uSkyMap: { value: null as Texture | null },
