@@ -1,7 +1,7 @@
 // The whole shift: every plane, the runway, the rules and the score. No drawing happens here, so a
 // shift can run in a test. One step is 1/20 s; the same seed and commands give the same shift.
-import { KT, NM, typeOf, wakeMiles, wakeSeconds } from './aircraft.ts';
-import { BASE, flyIn, milesOut, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
+import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
+import { BASE, flyIn, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
 import { along, claimOf, follow, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
@@ -9,8 +9,9 @@ import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction, edgesAt, pointsFrom } from './network.ts';
 import { type Exit, openExits } from './exits.ts';
 import { bumps, inTheWay, touching } from './contact.ts';
+import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
-import { AIRBORNE, type Phase, type Plane, tailLength } from './plane.ts';
+import { type Phase, type Plane, tailLength } from './plane.ts';
 import { Random } from './random.ts';
 import { type Choice, type Route, choices, findRoute, holdNode, routeBlocks } from './routes.ts';
 import type { Scenario } from './scenario.ts';
@@ -113,7 +114,7 @@ export class World {
     this.score = Math.max(0, this.score + points);
   }
   /** A penalty for one pair of planes, at most once in a while. */
-  private warn(kind: EventKind, planes: string[], text: string, points: number, every = 45): void {
+  warn(kind: EventKind, planes: string[], text: string, points: number, every = 45): void {
     if (this.over) return;
     const key = `${kind}:${[...planes].sort().join()}`;
     if (this.time - (this.warned.get(key) ?? -1e9) < every) return;
@@ -449,7 +450,7 @@ export class World {
     this.traffic.step(tick);
     for (const p of this.planes) this.move(p, tick);
     this.leaveScene();
-    if (tick % 5 === 0) this.watch();
+    if (tick % 5 === 0) this.alerts = watch(this);
     this.collisions();
     if (this.time - this.opened >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
   }
@@ -776,37 +777,6 @@ export class World {
     if (q && this.planes.includes(q) && q.phase !== 'roll' && this.time - this.lastDeparture!.at < 70) {
       const ahead = Math.abs(q.x - p.x);
       if (ahead < RUNWAY_GAP) this.warn('conflict', [p.id, q.id], `${p.id} landed ${Math.round(ahead / 0.3048 / 100) * 100} ft behind ${q.id}`, -80);
-    }
-  }
-
-  private watch(): void {
-    this.alerts = [];
-    const final = this.planes.filter((p) => (p.phase === 'final' || p.phase === 'pattern') && p.air && p.air.threshold - p.air.s < 15000 && Math.abs(p.z) < 900)
-      .sort((a, b) => (a.air!.threshold - a.air!.s) - (b.air!.threshold - b.air!.s));
-    for (let i = 1; i < final.length; i++) {
-      const a = final[i - 1]!, b = final[i]!;
-      const miles = (b.air!.threshold - b.air!.s - a.air!.threshold + a.air!.s) / NM, need = wakeMiles(a.type.wake, b.type.wake);
-      if (miles < need * 0.8) {
-        this.alerts.push({ planes: [b.id, a.id], text: `${b.id} is ${miles.toFixed(1)} nm behind ${a.id}, needs ${need}`, severe: miles < 2 });
-        if (miles < 2) this.warn('conflict', [a.id, b.id], `${b.id} and ${a.id}: too close on final`, -80, 90);
-        else if (a.type.wake === 'heavy' || a.type.wake === 'b757') if (miles < need * 0.65) this.warn('wake', [a.id, b.id], `${b.id} in the wake of ${a.id}`, -60, 120);
-      }
-    }
-    const first = final.find((p) => p.phase === 'final');
-    if (first) {
-      const out = milesOut(first), on = this.occupants(first).filter((q) => q.phase !== 'roll');
-      const block = on.find((q) => !(q.phase === 'rollout' && q.v > 20 && out > 1.2));
-      if (block && out < 1.9) this.alerts.push({ planes: [first.id, block.id], text: `${block.id} on the runway, ${first.id} ${out.toFixed(1)} nm out`, severe: out < 1 });
-    }
-    // loose traffic in the air: go-arounds and departures
-    const up = this.planes.filter((p) => AIRBORNE.has(p.phase) && p.alt > 5);
-    for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) {
-      const a = up[i]!, b = up[j]!;
-      const flat = Math.hypot(a.x - b.x, a.z - b.z);
-      if (flat < 900 && Math.abs(a.alt - b.alt) < 150) {
-        this.alerts.push({ planes: [a.id, b.id], text: `${a.id} and ${b.id}: too close`, severe: true });
-        this.warn('conflict', [a.id, b.id], `${a.id} and ${b.id}: near miss`, -150, 90);
-      }
     }
   }
 
