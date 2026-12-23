@@ -63,6 +63,6 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 ## Things standing in the way of planes (01:52 to 01:55)
 - An audit of everything on the ground against every taxi line and gate: 8 palms, about 390 bushes and rocks and 9 light masts stood where a wing passes. All moved or removed (`src/render/clear.ts`), with a test.
 
-## Cargo apron and night (01:55 to 02:05)
+## Cargo apron and night (01:55 to 01:58)
 - Two parked FedEx 767s, container rows and road trailers on the bare cargo apron; the last photo strips round Terminal 2's walls paved over.
 - Night sky is blue, not brown-grey; the plaza's lamps shine.

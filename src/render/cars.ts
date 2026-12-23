@@ -4,7 +4,7 @@ import { CarLights } from './carLights.ts';
 import { type Road, midline } from './roads.ts';
 import type { Kind } from './vehicles/builds.ts';
 import { car } from './vehicles/carModel.ts';
-import { Set3, tint } from './vehicles/fleet.ts';
+import { Set3, tint, unlit } from './vehicles/fleet.ts';
 import { HEAVY, van } from './vehicles/heavyModels.ts';
 import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts';
 
@@ -39,7 +39,7 @@ function plain(): BufferGeometry {
 export class Cars {
   readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[]; private readonly lights: CarLights; private reach = NEAR;
   constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
-    this.parked = parked;
+    this.parked = parked.map((p) => ({ ...p, colour: unlit(p.colour) }));
     const all = lanes(roads, height); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const total = NAMES.reduce((n, k) => n + KINDS[k].share, 0), pick = (): Kind => { let r = next() * total; return NAMES.find((k) => (r -= KINDS[k].share) < 0) ?? 'sedan'; };
     for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v * (0.88 + next() * 0.24), i: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
