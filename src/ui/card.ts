@@ -1,6 +1,6 @@
 // The card beside the chosen plane: what it is doing, what you can tell it, and its routes.
 import type { Game } from '../game.ts';
-import type { Fit } from '../sim/forecast.ts';
+import { advised, type Fit } from '../sim/forecast.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { P2 } from '../sim/geom.ts';
 import type { Spot, View } from '../view.ts';
@@ -36,7 +36,7 @@ export class Card {
     if (this.root.hidden !== !p) this.root.hidden = !p;
     if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; return; }
     if (p.id !== this.who) { this.who = p.id; this.at = this.rest = null; this.side = null; }
-    this.write(p); this.commands(!fit || fit.ok ? null : fit.lineUp ? 'lineup' : fit.quick ? 'immediate' : ''); this.routes(p); this.say(now, fit); this.place(p, free, taken, sheet);
+    this.write(p); this.commands(!fit || fit.ok ? null : advised(fit) ?? ''); this.routes(p); this.say(now, fit); this.place(p, free, taken, sheet);
   }
   private write(p: Plane): void {
     const d = describe(p);
@@ -74,7 +74,7 @@ export class Card {
   private say(now: number, fit: Fit | null): void {
     const last = this.game.lastReply, reply = last && now - last.at < 4000 && !last.reply.ok ? last.reply.text : null;
     text(this.note, reply ?? ''); cls(this.note, 'poor', !!reply);
-    text(this.advice, fit ? `${fit.ok ? '✓ ' : ''}${fit.reason}` : ''); cls(this.advice, 'good', !!fit && (fit.ok || !!fit.lineUp || !!fit.quick)); cls(this.advice, 'poor', !!fit && !fit.ok && !fit.lineUp && !fit.quick);
+    text(this.advice, fit ? `${fit.ok ? '✓ ' : ''}${fit.reason}` : ''); cls(this.advice, 'good', !!advised(fit)); cls(this.advice, 'poor', !!fit && !advised(fit));
   }
   private place(p: Plane, free: Box, taken: readonly Box[], sheet: boolean): void {
     const s = this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);

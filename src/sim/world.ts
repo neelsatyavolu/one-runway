@@ -16,7 +16,7 @@ import { type Drive, type Phase, type Plane, tailLength } from './plane.ts';
 import { Random } from './random.ts';
 import { type Choice, type Route, choices, findRoute, holdNode, routeBlocks } from './routes.ts';
 import type { Scenario } from './scenario.ts';
-import { Traffic } from './traffic.ts';
+import { Traffic, tooLate } from './traffic.ts';
 
 export const STEP = 1 / 20;
 /** A plane has left the runway once its tail is this far from the centreline. */
@@ -335,6 +335,7 @@ export class World {
 
   // ---- pushing back
   private tryPush(p: Plane): void {
+    if (tooLate(this)) p.due = 1e9;
     if (this.time < p.due || this.turning !== null) return;
     if (this.planes.filter((q) => !q.arrival && ['push', 'ready', 'taxiOut', 'holding'].includes(q.phase)).length >= this.scenario.queue) return;
     const plan = pushPlan(this, p);
@@ -345,8 +346,8 @@ export class World {
       const by = this.blocks.blocker(b, p.id) ?? this.kept(b, p.id);
       if (by) { p.blockedBy = by; return; }
     }
-    // an arrival already stopped on its way through here goes first
-    const first = this.planes.find((q) => q.phase === 'taxiIn' && q.v < 0.5 && q.drive && this.time - q.since > 60 && claimOf(q).ahead.some((b) => plan.blocks.includes(b)));
+    // an arrival already stopped on its way through here goes first, and so does a neighbour already backing out
+    const first = this.planes.find((q) => q.phase === 'push' && Math.hypot(q.x - p.x, q.z - p.z) < 60 || q.phase === 'taxiIn' && q.v < 0.5 && q.drive && this.time - q.since > 60 && claimOf(q).ahead.some((b) => plan.blocks.includes(b)));
     if (first) { p.blockedBy = first.id; return; }
     const after: Claim = { id: p.id, held: new Set(plan.blocks), ahead: routeBlocks(plan.route).map((b) => b.id).filter((b) => !plan.blocks.includes(b)) };
     if (!this.blocks.safe([...this.claims(), after], p.id, plan.blocks)) { p.blockedBy = 'traffic'; return; }
@@ -547,7 +548,7 @@ export class World {
       p.asked = this.time;
       this.say(p, call);
       this.stats.delays++;
-      this.note('late', [p.id], `${p.id} kept waiting`, -10);
+      if (p.waiting < patience * 3.5) this.note('late', [p.id], `${p.id} kept waiting`, -10); // three times, then the point is made
     }
   }
 

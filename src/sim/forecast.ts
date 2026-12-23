@@ -34,6 +34,8 @@ export function slots(world: World): Slot[] {
   return out.sort((a, b) => a.from - b.from);
 }
 
+/** The order that fits right now, if any does. */
+export const advised = (f: Fit | null): 'takeoff' | 'lineup' | 'immediate' | null => (!f ? null : f.ok ? 'takeoff' : f.lineUp ? 'lineup' : f.quick ? 'immediate' : null);
 /** Would this departure fit if it were cleared this moment? */
 export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   if (p.phase !== 'holding' && p.phase !== 'lined' && p.phase !== 'entering') return null;
@@ -50,11 +52,11 @@ export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   // behind a landing plane it can already line up, unless another departure is on its way to the same spot
   const landed = !all.some((s) => s.from <= 0 && s.kind === 'depart') && all.find((s) => s.from <= 0 && s.kind === 'land' && world.plane(s.plane)?.phase === 'rollout');
   const after = (next?.from ?? 999) - free - roll - CLEAR - 3; // the time left when the one that landed is off and this one has gone
-  if (free > getOn + 2 && landed && p.phase === 'holding' && after < 0) return { from, to, ok: false, spare: after, reason: `Wait: ${next!.plane} is too close behind ${landed.plane}` };
+  if (free > getOn + 2 && landed && p.phase === 'holding' && after < 10) return { from, to, ok: false, spare: after, reason: `Wait: ${next!.plane} is too close behind ${landed.plane}` };
   if (free > getOn + 2 && landed && p.phase === 'holding') return { from, to, ok: false, spare: -(free - getOn), reason: `Line up now, go when ${landed.plane} is off`, lineUp: true };
   if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
   if (wake > 1) return { from, to, ok: false, spare: -wake, reason: `Wake: wait ${Math.round(wake)} s` };
-  if (spare < 0 && !hurry && p.type.wake !== 'heavy' && fitNow(world, p, true)?.ok) return { from, to, ok: false, spare, reason: 'Only an immediate takeoff fits', quick: true };
+  if (spare < 0 && !hurry && !(p.type.wake === 'heavy' && p.phase === 'holding') && fitNow(world, p, true)?.ok) return { from, to, ok: false, spare, reason: 'Only an immediate takeoff fits', quick: true };
   if (spare < 0) return { from, to, ok: false, spare, reason: `Gap too small: ${Math.round(next!.from)} s, needs ${Math.round(to)} s` };
   return { from, to, ok: true, spare, reason: next && spare < 200 ? `Fits with ${Math.round(spare)} s to spare` : 'Runway is yours' };
 }

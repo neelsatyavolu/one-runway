@@ -59,14 +59,14 @@ function pause(): void {
   game.paused = !game.paused; reach(!game.paused);
   if (!game.paused) { screens.clearScreen(); return; }
   sound.hush();
-  screens.paused(store.settings(), change, pause, () => begin(playing), Number.isFinite(game.world.scenario.minutes) ? title : () => { game.paused = false; finish(); });
+  screens.paused(store.settings(), change, pause, () => begin(playing), Number.isFinite(game.world.scenario.minutes) ? title : () => { game.paused = false; game.world.over = 'done'; finish(); });
 }
 function finish(): void {
   ended = true; reach(false); document.body.classList.add('ended');
   best = store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
   results(best);
 }
-const results = (record: boolean) => screens.results(game, record, () => begin(playing), title, watch);
+const results = (record: boolean) => screens.results(game, record, () => begin(playing), title, game.tape.to > game.tape.from + 5 ? watch : null);
 function watch(at: number): void {
   const r = replay = new Replay(game, game.tape, at);
   document.body.classList.add('replaying'); view.setRoutes(null, []);
