@@ -33,5 +33,22 @@ for e in load('homes'):
         q = list(poly.simplify(.8).exterior.coords)[:-1]; blocks.append({'p': [round(v, 1) for p in q for v in p], 'h': round(h, 1), 'c': [int(v) for v in col]}); continue
     k = math.sqrt(full); flat = int(poly.area > 330 or t['building'] in ('commercial', 'retail', 'industrial', 'office', 'apartments') or rng.random() < .18)
     homes += [round(mid[0]), round(mid[1]), round(w * k * 10), round(d * k * 10), round(math.atan2(a[1], a[0]) * 100), round(h * 10), int(col[0]) << 16 | int(col[1]) << 8 | int(col[2]), flat]
-json.dump({'homes': homes, 'blocks': blocks}, open(f'{OUT}/homes.json', 'w'), separators=(',', ':'))
+# trees: where the picture is green, and here and there in the yards; never on a roof or a road
+from scipy.spatial import cKDTree
+walls = [Point(homes[i], homes[i + 1]).buffer(max(homes[i + 2], homes[i + 3]) / 20 + 1) for i in range(0, len(homes), 8)] + [Polygon(list(zip(b['p'][::2], b['p'][1::2]))) for b in blocks] + old; wall = STRtree(walls)
+ways = [(r['p'][i] + (r['p'][i + k] - r['p'][i]) * q / 12, r['p'][i + 1] + (r['p'][i + k + 1] - r['p'][i + 1]) * q / 12) for r in json.load(open(f'{OUT}/roads.json')) for k in [3] for i in range(0, len(r['p']) - 3, 3) for q in range(12)]; way = cKDTree(ways)
+green = pic[..., 1] - np.maximum(pic[..., 0], pic[..., 2]); had = json.load(open(f'{OUT}/things.json'))['trees']; have = [(had[i], had[i + 2]) for i in range(0, len(had), 3)]; taken = cKDTree(have); trees = []; own = set()
+def plant(x, z, room):
+    if (int(x // room), int(z // room)) in own or taken.query((x, z))[0] < 9 or way.query((x, z))[0] < 15 or len(wall.query(Point(x, z), 'within')): return
+    if -500 < x < 3100 and -750 < z < 900 or abs(z) < 130 and x > 2900 and x < 3300: return
+    own.add((int(x // room), int(z // room))); trees.extend([round(x), round(z)])
+for x0, x1 in ((2900, 7000), (-3900, -450)):
+    X, Z = rng.uniform(x0, x1, 60000), rng.uniform(-1500, 1350, 60000)
+    for x, z in zip(X, Z):
+        if len(trees) > (9000 if x0 > 0 else 15000): break
+        if green[int((z - A['z0']) / M), int((x - A['x0']) / M)] > 5: plant(x, z, 9)
+for i in range(0, len(homes), 8):
+    if rng.random() < .45: t = rng.uniform(0, 6.28); r = homes[i + 2] / 20 + rng.uniform(3, 7); plant(homes[i] + r * math.cos(t), homes[i + 1] + r * math.sin(t), 9)
+print('trees', len(trees) // 2)
+json.dump({'homes': homes, 'blocks': blocks, 'trees': trees}, open(f'{OUT}/homes.json', 'w'), separators=(',', ':'))
 print('homes', len(homes) // 8, 'blocks', len(blocks), 'KB', os.path.getsize(f'{OUT}/homes.json') // 1000)

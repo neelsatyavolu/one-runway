@@ -1,5 +1,5 @@
 // The 3D airport. Draws a Game; never changes it.
-import { homes, type Homes } from './homes.ts';
+import { homes, type Homes, yardTrees } from './homes.ts';
 import { type Mesh, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
@@ -84,12 +84,12 @@ export class Airport implements View {
     const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
     const [land, near, mid, far, mask, maskFar, field, detail, , things, roads, estate] = await Promise.all([
       step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => r.json() as Promise<Road[]>).catch((): Road[] => [])),
-      step(fetch(`${base}world/homes.json`).then((r) => r.json() as Promise<Homes>).catch((): Homes => ({ homes: [], blocks: [] }))),
+      step(fetch(`${base}world/homes.json`).then((r) => r.json() as Promise<Homes>).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
     ]);
     const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, detail });
     const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
-    a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), apron(), ...marks(max), ...trees(things.trees, PALMS, quality === 'low' ? 0.35 : 1));
+    a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), apron(), ...marks(max), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, quality === 'low' ? 0.35 : 1));
     a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420));
     const lamps = streetLamps(roads, height, apronOrKerb, quality === 'low' ? 80 : 46); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps()], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));

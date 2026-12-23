@@ -14,8 +14,9 @@ const TOWERS: readonly RGB[] = [[0.16, 0.22, 0.27], [0.5, 0.48, 0.44], [0.3, 0.3
 const COLOR = /* glsl */ `
   if (vSurf.x < -.5) {
     vec2 a = (vWorld.xz - vec2(-1130., -1280.)) / vec2(5120., 2560.), b = (vWorld.xz - vec2(-6760., -6144.)) / vec2(16384., 12288.);
-    vec3 roof = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.))) ? texture2D(uNear, a).rgb : texture2D(uMid, b).rgb;
-    vec2 at = vWorld.xz; float n = texture2D(uNoise, at / 7.).r, bluish = smoothstep(.02, .3, (roof.b - roof.r) / max(roof.b, .02)) * (1. - smoothstep(.07, .13, dot(roof, vec3(.33))));
+    bool sharp = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.)));
+    vec3 roof = sharp ? texture2D(uNear, a).rgb : mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.33))), .4), texture2D(uMid, b).rgb, .16) * (.8 + .4 * texture2D(uNoise, vWorld.xz / 33.).b);
+    vec2 at = vWorld.xz; float n = texture2D(uNoise, at / 7.).r, bluish = smoothstep(.02, .3, (roof.b - roof.r) / max(roof.b, .02)) * (1. - smoothstep(.07, .13, dot(roof, vec3(.33)))) * (sharp ? 1. : 0.);
     roof *= .82 + .36 * n; roof *= 1. - .16 * stripe(at.x, 3.05, 0., .07) * shown(.3); // sheets of roofing
     // dark blue in the picture is solar panels
     vec2 cell = vec2(1.05, 1.95); float frame = max(stripe(at.x, cell.x, 0., .06), stripe(at.y, cell.y, 0., .06)), walk = stripe(at.y, cell.y * 4., 0., .9);

@@ -4,7 +4,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, Group, InstancedBufferAt
 import { patch } from './shared.ts';
 
 /** `homes`: x, z, length and depth in decimetres, heading in hundredths, height in decimetres, roof colour, 1 for a flat roof. */
-export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number] }[] }
+export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number] }[]; trees: readonly number[] }
 const STEP = 8, EAVE = 0.68, SINK = 0.5;
 
 /** One metre long, deep and high above the ground, going half as far again below it for slopes. */
@@ -36,6 +36,9 @@ const material = () => patch(new MeshStandardMaterial({ roughness: 0.9, envMapIn
   surface: 'roughnessFactor = mix(roughnessFactor, .15, gPane);',
   emissive: `if (uDark > .01 && gPane > 0.) totalEmissiveRadiance += mix(vec3(1., .66, .34), vec3(1., .86, .62), fract(gLit * 57.)) * gPane * step(1. - .34 * uWindows, fract(gLit * 13. + vSeed)) * uDark * (.5 + .6 * fract(gLit * 31.));`,
 });
+
+/** Trees of the same streets, as x, height, z. */
+export const yardTrees = (file: Homes, height: (x: number, z: number) => number): number[] => Array.from({ length: file.trees.length / 2 }, (_, i) => [file.trees[i * 2]!, height(file.trees[i * 2]!, file.trees[i * 2 + 1]!), file.trees[i * 2 + 1]!]).flat();
 
 export function homes(file: Homes, height: (x: number, z: number) => number, share: number): Group {
   const list = Array.from({ length: file.homes.length / STEP }, (_, i) => file.homes.slice(i * STEP, i * STEP + STEP) as [number, number, number, number, number, number, number, number]).filter((_, i) => (i * 0.618) % 1 < share);

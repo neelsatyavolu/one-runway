@@ -85,6 +85,15 @@ const COLOR = /* glsl */ `
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
   { float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
+  { // the town seen from a plane: read the blurred picture as street, yard, slab or garden, and draw that instead
+    float town = smoothstep(0., 50., max(max(-300. - p.x, p.x - 2990.), max(-640. - p.y, p.y - 880.))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
+    if (town > 0.) {
+      float ragged = n2 * .7 + n1 * .5, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
+      float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = smoothstep(.27, .3, light + ragged * .06);
+      vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, vec3(.27, .215, .145) * gGrain.b, earth); t = mix(t, vec3(.36, .345, .32) * gGrain.g * (1. - .3 * max(stripe(p.x + p.y * .2, 3.1, 0., .05), stripe(p.y - p.x * .2, 3.1, 0., .05)) * shown(.3)), slab);
+      t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3;
+      c = mix(c, mix(t, vec3(light), .22), town * .88); }
+  }
   gGloss = 0.; gPave = 0.;
   if (p.x > -206. && p.x < 155. && p.y > 630. && p.y < 780.) { // Terminal 2's car park, too coarse in the picture
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
