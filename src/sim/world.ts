@@ -8,7 +8,8 @@ import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } 
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction, edgesAt, pointsFrom } from './network.ts';
 import { type Exit, openExits } from './exits.ts';
-import { bumps, inTheWay, touching } from './contact.ts';
+import { bumps, touching } from './contact.ts';
+import { committed, holdFor, inFront } from './entry.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
 import { type Phase, type Plane, tailLength } from './plane.ts';
@@ -327,7 +328,9 @@ export class World {
     const rear = tailLength(p);
     const behind = d.spans.filter((b) => b.to > d.s - rear && b.from < at.s)
       .map((b) => ({ id: b.id, from: b.from - d.s, to: Math.min(L, b.to - d.s) }));
-    const way = join({ ...before, spans: behind }, along(route), ...(p.arrival ? [this.standLead(p)] : []));
+    // and its hold lines: a plane waiting to cross still waits, whatever its new route
+    const nodes = d.nodes.filter((n) => n.s > d.s + 1 && n.s < at.s - 1).map((n) => ({ id: n.id, u: n.s - d.s }));
+    const way = join({ ...before, spans: behind, nodes }, along(route), ...(p.arrival ? [this.standLead(p)] : []));
     const speed = p.v;
     setDrive(p, makeDrive(way, { radius: 26 }), this.blocks);
     p.v = speed;
@@ -670,36 +673,35 @@ export class World {
   }
   cross(p: Plane): void {
     const d = p.drive!, i = d.nodes.findIndex((n, k) => n.id.startsWith('H:') && n.s > d.s - 1 && d.nodes[k + 1]?.id.startsWith('H:'));
-    p.crossTo = d.nodes[i + 1]!.id.slice(2);
+    p.crossTo = d.nodes[i + 1]!.id.slice(2); p.holdPosition = false;
     this.stopWhereDue(p);
     d.stopAt = d.path.length;
     this.enter(p, 'crossing');
   }
 
-  /** A plane anywhere on the runway in front, or rolling close ahead: nobody starts a takeoff into it. */
-  private standing(p: Plane): boolean { return this.planes.some((q) => q !== p && (q.phase === 'roll' ? inTheWay(p, q, 500) : (((q.phase === 'lined' || q.phase === 'entering' || q.phase === 'crossing') && q.v > 0.5) || (q.phase !== 'rollout' && q.phase !== 'flare' && q.alt < 5 && this.onRunway(q))) && (q.x - p.x) * direction(this.end) > 0)); }
+  private standing(p: Plane): string | null { return inFront(p, this.planes, direction(this.end), (q) => this.onRunway(q)); }
   /** A takeoff already under way towards `x`. */
   rollingAt(x: number, except: Plane): Plane | undefined { return this.planes.find((q) => q !== except && q.phase === 'roll' && (x - q.x) * direction(this.end) > -40); }
   private takeoff(p: Plane, tick: number): void {
     const d = p.drive!;
     if (p.phase === 'entering') {
       // whoever was told first goes first, and no pilot taxies into a plane that is already standing there
-      const stop = (p.v * p.v) / 1.6, first = this.goingOn.find((q, i) => q.phase === 'entering' && i < this.goingOn.indexOf(p)) ?? this.planes.find((q) => q !== p && (q.phase === 'lined' || q.phase === 'roll' && q.v < 25) && inTheWay(p, q, stop + 14)) ?? (this.onRunway(p) ? undefined : this.rollingAt(p.x, p));
-      if (first) d.stopAt = Math.min(d.stopAt, d.s + stop); else if (p.takeoff) d.stopAt = d.path.length; else if (d.stopAt < p.lineupSpot) d.stopAt = p.lineupSpot;
+      const stop = (p.v * p.v) / 1.6, first = committed(p) ? bumps(p, this.planes, stop + 6) : holdFor(p, this.planes, this.goingOn.slice(0, this.goingOn.indexOf(p))) ?? this.rollingAt(p.x, p)?.id ?? null, ahead = p.takeoff ? this.standing(p) : null;
+      if (first) d.stopAt = Math.min(d.stopAt, d.s + stop); else if (p.takeoff && !ahead) d.stopAt = d.path.length; else if (d.stopAt < p.lineupSpot || ahead) d.stopAt = Math.max(p.lineupSpot, Math.min(d.stopAt, d.s + stop));
       if (tick % 4 === 0) reserve(p, { blocks: this.blocks, claims: this.claims, kept: () => undefined });
-      d.clearTo = Infinity; p.blockedBy = first?.id ?? null;
+      d.clearTo = Infinity; p.blockedBy = first ?? ahead;
       roll(p, STEP, { quick: p.hustle, accel: p.hustle ? 0.9 : 0.65 });
       p.flaps = Math.min(0.4, p.flaps + STEP * 0.1);
       const straight = Math.abs(wrap(p.h - (direction(this.end) === 1 ? 0 : Math.PI))) < 0.05 && Math.abs(p.z) < 2;
-      if (p.takeoff && straight && !this.standing(p)) { this.beginRoll(p); return; }
-      if (!first && !p.takeoff && p.lineupSpot - d.s < 0.5 && p.v < 0.3) { p.v = 0; this.enter(p, 'lined'); p.delay = p.hustle ? 0.5 : 3; }
+      if (p.takeoff && straight && !ahead) { this.beginRoll(p); return; }
+      if (!first && (!p.takeoff || ahead) && p.lineupSpot - d.s < 0.5 && p.v < 0.3) { p.v = 0; this.enter(p, 'lined'); p.delay = p.hustle ? 0.5 : 3; }
       return;
     }
     if (p.phase === 'lined') {
       this.waitFor(p, true, `${p.id}, lined up and waiting`, 50);
       if (!p.takeoff) return;
-      p.delay -= STEP;
-      if (p.delay <= 0 && !this.standing(p)) this.beginRoll(p);
+      p.delay -= STEP; p.blockedBy = this.standing(p);
+      if (p.delay <= 0 && !p.blockedBy) this.beginRoll(p);
       return;
     }
     for (const b of [...p.held]) { this.blocks.release(b, p.id); p.held.delete(b); }

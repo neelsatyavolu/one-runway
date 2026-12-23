@@ -39,7 +39,7 @@ export class Coach {
       const { lesson, plane, since } = this.now;
       if (lesson.done(g, plane) || lesson.id === 'squeeze' && t - since > 14 || t - since > 75) { this.left.delete(lesson.id); this.now = null; this.root.hidden = true; this.quietUntil = t + 1.2; if (!this.left.size) this.stop(); return; }
       text(this.body, said(lesson, plane));
-    } else if (t >= this.quietUntil) for (const l of lessons) {
+    } else if (t >= this.quietUntil && !(small() && g.menu)) for (const l of lessons) {
       if (!this.left.has(l.id)) continue; const plane = l.when(g); if (plane === null) { if (l.id === 'hello') return; continue; }
       this.now = { lesson: l, plane, since: t }; text(this.name, l.title); text(this.body, said(l, plane)); this.root.hidden = false;
       if (small() && g.selected && g.selected !== plane) g.select(null); // an old card would hide the new lesson

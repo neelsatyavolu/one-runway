@@ -23,7 +23,7 @@ export function slots(world: World): Slot[] {
     const t = world.time - p.since;
     if (p.phase === 'final' || p.phase === 'pattern') { const s = secondsOut(p); out.push({ plane: p.id, kind: 'land', from: s, to: s + LANDING, heavy }); }
     else if (p.phase === 'flare') out.push({ plane: p.id, kind: 'land', from: 0, to: LANDING - 4, heavy });
-    else if (p.phase === 'rollout') out.push({ plane: p.id, kind: 'land', from: 0, to: Math.max(4, LANDING - 8 - t), heavy });
+    else if (p.phase === 'rollout') out.push({ plane: p.id, kind: 'land', from: 0, to: p.v < 1 ? 60 : Math.max(6, LANDING - 8 - t), heavy });
     else if (p.phase === 'crossing') out.push({ plane: p.id, kind: 'cross', from: 0, to: Math.max(4, 26 - t), heavy: false });
     else if (p.phase === 'entering') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(10, 20 - t) + ROLL, heavy, waiting: !p.takeoff });
     else if (p.phase === 'lined') out.push({ plane: p.id, kind: 'depart', from: 0, to: ROLL + 3, heavy, waiting: !p.takeoff });

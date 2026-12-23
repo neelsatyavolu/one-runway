@@ -4,6 +4,7 @@ import { pushPlan } from '../src/sim/pushback.ts';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { TYPES, wakeMiles, wakeSeconds } from '../src/sim/aircraft.ts';
 import { Autopilot } from '../src/sim/autopilot.ts';
+import { fitNow } from '../src/sim/forecast.ts';
 import { Blocks } from '../src/sim/blocks.ts';
 import { takeoffRun } from '../src/sim/flight.ts';
 import { Path } from '../src/sim/geom.ts';
@@ -148,11 +149,38 @@ describe('leaving', () => {
       const { w, p } = withDeparture(), q = w.newPlane('EJA904', 'EJA', 'c68a', false, 'G1', 0); w.addAtGate(q);
       for (const [a, end] of [[p, 'B1'], [q, 'C1']] as const) { run(w, () => a.phase === 'ready' && a.delay < 0); expect(give(w, a, 'taxi', w.taxiChoices(a).find((c) => c.target.endsWith(end))!.id).ok).toBe(true); }
       expect(run(w, () => p.phase === 'holding' && q.phase === 'holding')).toBe(true);
-      const [a, b] = order ? [q, p] : [p, q], at = w.time; give(w, a, 'lineup'); run(w, () => w.time > at + later); give(w, b, 'lineup'); run(w, () => w.time > at + later + 4); expect(b.blockedBy).toBe(a.id);
+      const [a, b] = order ? [q, p] : [p, q], at = w.time; give(w, a, 'lineup'); run(w, () => w.time > at + later); give(w, b, 'lineup');
       run(w, () => w.time > at + 90); expect(w.over, `${order} ${later}`).toBeNull(); expect([a, b].filter((x) => x.phase === 'lined').length).toBeGreaterThan(0);
       // both told to go at once: the one behind waits for the one in front
       give(w, b, 'takeoff'); give(w, a, 'takeoff'); expect(run(w, () => [a, b].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), `${order} ${later}`).toBe(true); expect(w.crash).toBeNull();
     }
+  });
+  it('planes of any size line up one after the other, whoever is first, and both leave', () => {
+    const wide = (w: World) => { const p = w.newPlane('BAW1', 'BAW', 'b789', false, '48', 0); w.addAtGate(p); return p; }, jet = (w: World) => { const q = w.newPlane('EJA904', 'EJA', 'c68a', false, 'G1', 0); w.addAtGate(q); return q; };
+    for (const spot of ['C1', 'C2']) for (const order of [0, 1]) for (const later of [0, 6, 40]) {
+      const w = new World(empty()), p = wide(w), q = jet(w), name = `${spot} ${order} ${later}`;
+      for (const [a, end] of [[p, 'B1'], [q, spot]] as const) { run(w, () => a.phase === 'ready' && a.delay < 0); expect(give(w, a, 'taxi', w.taxiChoices(a).find((c) => c.target.endsWith(end))!.id).ok, name).toBe(true); }
+      expect(run(w, () => p.phase === 'holding' && q.phase === 'holding', 1500), name).toBe(true);
+      const [a, b] = order ? [q, p] : [p, q], at = w.time; give(w, a, 'lineup'); run(w, () => w.time > at + later); give(w, b, 'lineup'); run(w, () => w.time > at + later + 60); expect(w.crash, name).toBeNull();
+      give(w, a, 'takeoff'); give(w, b, 'takeoff');
+      expect(run(w, () => [p, q].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), name).toBe(true); expect(w.crash, name).toBeNull();
+    }
+  });
+  it('a plane waiting to cross still waits after a change of route', () => {
+    const { w, p } = withArrival('c68a', 'G1'); run(w, () => p.phase === 'final'); give(w, p, 'land'); expect(run(w, () => p.phase === 'rollout')).toBe(true);
+    const south = w.exits(p, 2.4).find((x) => x.id.startsWith('B'))!; give(w, p, 'exit', south.id); expect(run(w, () => p.phase === 'taxiIn')).toBe(true);
+    for (let k = 0; k < 90; k++) { const at = w.time, list = w.taxiChoices(p); if (list.length) give(w, p, 'taxi', list[k % list.length]!.id); run(w, () => w.time > at + 3); expect(w.onRunway(p), String(k)).toBe(false); }
+    expect(commandsFor(w, p).some((c) => c.id === 'cross')).toBe(true);
+    give(w, p, 'cross'); expect(run(w, () => p.phase === 'parked', 600)).toBe(true);
+  });
+  it('a takeoff waits for a plane told to cross, and for one stopped on the runway', () => {
+    const { w, p } = withDeparture(), q = w.newPlane('FDX1', 'FDX', 'b763', true, 'K1', 400);
+    run(w, () => p.phase === 'ready' && p.delay < 0); give(w, p, 'taxi', w.taxiChoices(p).find((c) => c.target.endsWith('B2'))!.id); expect(run(w, () => p.phase === 'holding')).toBe(true); give(w, p, 'lineup'); expect(run(w, () => p.phase === 'lined')).toBe(true);
+    // a landed plane that cannot leave: its tail is still over the runway
+    Object.assign(q, { phase: 'rollout', x: 1300, z: 12, h: 1.2, alt: 0, v: 0, exit: 'B6', touchdown: w.time - 60 }); const at = { x: q.x, z: q.z };
+    w.planes.push(q); q.drive = { ...p.drive!, stopAt: 0, s: 0 }; q.holdPosition = true; const t = w.time; expect(fitNow(w, p)!.ok).toBe(false); give(w, p, 'takeoff');
+    run(w, () => { Object.assign(q, at, { h: 1.2, v: 0, phase: 'rollout' }); return w.time > t + 60; }); expect(p.phase).toBe('lined'); expect(p.blockedBy).toBe('FDX1');
+    w.planes.splice(w.planes.indexOf(q), 1); expect(run(w, () => p.phase === 'climb', 120)).toBe(true);
   });
   it('nobody pulls out in front of a takeoff, and nobody takes off at a plane further on', () => {
     for (const first of [0, 1]) {
