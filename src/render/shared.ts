@@ -94,7 +94,7 @@ if (uLampGain > .001) {
   if (lampAt.x > 0. && lampAt.y > 0. && lampAt.x < 1. && lampAt.y < 1.) {
     vec3 pool = texture2D(uLamps, lampAt).rgb;
     float up = clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.);
-    float reach = 1. - smoothstep(9., 26., vLampAt.y);
+    float reach = 1. - smoothstep(9., 26., vLampAt.y); reach *= 1. - .8 * smoothstep(.6, .95, up) * smoothstep(8.5, 11., vLampAt.y); // roofs stand above most lamps
     totalEmissiveRadiance += (diffuseColor.rgb + .015 * up) * pool * pool * uLampGain * reach * (.6 + .4 * up);
   }
   totalEmissiveRadiance += (diffuseColor.rgb + .01) * vec3(.045, .04, .042) * uLampGain * .25; // the city's own glow

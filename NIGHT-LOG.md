@@ -78,3 +78,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 ## The city under the flight path (02:06 to 02:09)
 - Following a plane down final showed bare blurred photo between big buildings. 9,351 homes and 458 larger buildings added from OpenStreetMap (170 KB compressed), windows lit at night. Tower view still 7.3 ms.
 - The blurred ground photo between buildings is now read as street, yard, slab or garden and drawn sharp; 10,072 yard trees, 1,277 side streets with lamplight, and the freeway surface reaches as far as its cars. (to 02:13)
+- Night: ramps floodlit from the terminal roof edges, lamps by Terminal 1's roads shed light, road surfaces lit by their own lamps, roofs no longer lit from above. (to 02:16)

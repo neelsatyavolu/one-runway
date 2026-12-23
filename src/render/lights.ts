@@ -7,6 +7,8 @@ import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import type { Craft, V3 } from './fleet.ts';
+import { along } from './facade.ts';
+import { TERMINALS } from './terminals.ts';
 import { LANDSIDE_LAMPS } from './landside.ts';
 import { LAMP_HEIGHT, type StreetLamp } from './streets.ts';
 import { patch, shared } from './shared.ts';
@@ -97,6 +99,7 @@ export class AirfieldLights {
     } }
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) s.put([c.hold[0] + side * (15 + k), 0.7, c.hold[1]], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5);
     for (const m of MASTS) for (const d of [-1.2, 0, 1.2]) s.put([m[0] + d, m[1], m[2]], [7, 6, 4.3], 1.5, 0, 0, undefined, 0);
+    for (const [x, z, nx, nz] of FLOODS) s.put([x + nx * 0.9, 12.6, z + nz * 0.9], [5.5, 5, 4], 0.7, 0, 0, [nx, -0.35, nz], 0);
     for (const [x, z] of LANDSIDE_LAMPS) for (const d of [-1.1, 1.1]) s.put([x, 9.35, z + d], [6, 4.7, 2.9], 0.9, 0, 0, undefined, 0);
     for (let x = 960; x < 1190; x += 11.5) s.put([x, 10.2, 409], [4, 3.3, 2.3], 0.5, 0, 0, undefined, 0);
     for (const m of masts) s.put([m.x, m.y, m.z], RED, 1.4, 1, (m.x * 0.013) % 1, undefined, 0.25);
@@ -144,7 +147,8 @@ function pools(): void {
     }
   };
   for (const p of MASTS) pool(p[0], p[2], 62, 0.85, [1, 0.8, 0.52]);
-  for (const [x, z] of LANDSIDE_LAMPS) pool(x, z, 24, 0.5, [1, 0.74, 0.44]);
+  for (const [x, z, nx, nz] of FLOODS) pool(x + nx * 20, z + nz * 20, 36, 0.42, [1, 0.9, 0.72]);
+  for (const [x, z] of LANDSIDE_LAMPS) pool(x, z, 26, 1.7, [1, 0.74, 0.44]);
   for (let x = 960; x < 1190; x += 20) pool(x, 406, 13, 0.55, [1, 0.84, 0.6]);
   for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) pool(-80 + i * 27, 676 + j * 24 - i * 3, 15, 0.35, [0.95, 0.9, 0.78]);
   for (const s of Object.values(STANDS)) pool(s.stop[0] - Math.cos(s.heading) * 8, s.stop[1] - Math.sin(s.heading) * 8, 30, 0.4, [1, 0.88, 0.68]);
@@ -153,6 +157,8 @@ function pools(): void {
   const t = new DataTexture(data, nx, nz, RGBAFormat, UnsignedByteType); t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true;
   shared.uLamps.value = t; shared.uLampRect.value = new Vector4(x0, z0, nx * m, nz * m);
 }
+/** Floodlights along the roof edge wherever a terminal faces the ramp: x, z, and the way they point. */
+export const FLOODS: readonly (readonly [number, number, number, number])[] = TERMINALS.flatMap((t) => { const out: [number, number, number, number][] = []; along(t.p, 24, (x, z, _h, nx, nz) => { if (paved(x + nx * 22, z + nz * 22)) out.push([x, z, nx, nz]); }); return out; });
 export function mastMesh(): Mesh {
   const b = new Builder();
   for (const [x, y, z] of MASTS) { b.tube(x, 0, z, 0.32, y, [0.4, 0.41, 0.42], 0.16, 6); b.box(x, y - 0.4, z, 3.6, 0.7, 0.8, [0.3, 0.31, 0.32]); }
