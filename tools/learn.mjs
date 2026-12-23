@@ -13,7 +13,7 @@ for (let i = 0; i < 420 && !(await p.evaluate('!!one.game.world.over')); i++) {
     else if (id) {
       if ((await p.evaluate('one.game.selected')) !== id) { if (!(await pick.isVisible().catch(() => false))) await p.locator('.fold').click().catch(() => {}); await pick.click({ timeout: 1500 }).catch(() => { bad++; console.log('cannot pick', id); }); await p.waitForTimeout(250); }
       const hint = p.locator('.card .cmd.hint-me'); if (!(await hint.count())) console.log('nothing outlined', c.title, id, c.t);
-      else { const f = c.title === 'Find the gap' ? await p.evaluate(`one.fit('${id}')`) : { ok: true }; if (f?.ok) { await hint.first().click({ timeout: 1500 }).catch((e) => { bad++; console.log('cannot press', c.title); }); await p.waitForTimeout(150); const m = p.locator('.card .menu > button').first(); if (await m.count()) await m.click({ timeout: 1500 }).catch(() => {}); } }
+      else { const f = c.title === 'Find the gap' ? await p.evaluate(`one.fit('${id}')`) : { ok: true }; if (f?.ok) { await hint.first().click({ timeout: 1500 }).catch(async (e) => { if (!(await hint.count())) return; /* the plane began its turn just then */ bad++; console.log('cannot press', c.title, e.message.slice(0, 1200)); }); await p.waitForTimeout(150); const m = p.locator('.card .menu > button').first(); if (await m.count()) await m.click({ timeout: 1500 }).catch(() => {}); } }
     } else if (c.title === 'A quiet minute') await p.locator('.tools button').first().click({ timeout: 1500 }).catch(() => { bad++; console.log('no speed button'); });
     else if (c.title !== 'Make your own gaps') { bad++; console.log('no plane named', c.title); }
   }
