@@ -10,7 +10,7 @@ import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts'
 
 interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number }
 interface Car { lane: Lane; s: number; v: number; i: number; kind: Kind; colour: readonly number[] }
-const PAINT = [0xd8dadb, 0x9ea2a6, 0x2a2c2f, 0x16181a, 0x7d1414, 0x1c3557, 0xb9bcc0, 0xf0f0ee];
+export const PAINT = [0xd8dadb, 0x9ea2a6, 0x2a2c2f, 0x16181a, 0x7d1414, 0x1c3557, 0xb9bcc0, 0xf0f0ee];
 
 function lanes(roads: readonly Road[], height: (x: number, z: number) => number): Lane[] {
   const out: Lane[] = [];
@@ -31,7 +31,7 @@ const KINDS: Record<Kind, { build: (s: Shape) => void; share: number }> = {
   van: { build: (s) => van(s), share: 6 }, bus: { build: HEAVY.bus, share: 2 }, truck: { build: HEAVY.truck, share: 2 }, semi: { build: HEAVY.semi, share: 0 },
 };
 const NAMES = Object.keys(KINDS) as Kind[], NEAR = 420, MOST_NEAR = 140;
-function plain(): BufferGeometry {
+export function plain(): BufferGeometry {
   const s = createShape(); s.hull([[2.25, 0.62], [2.1, 0.8], [1.1, 0.95], [-1.9, 0.98], [-2.25, 0.8]], 0.3, 0.84, 0.92, null); s.cabin([-1.75, 1.15], [-1.1, 0.35], [0.95, 1.46], [0.84, 0.66], GLASS);
   for (const z of [[-0.75, -0.4], [0.4, 0.75]] as [number, number][]) { s.box([2.18, 2.28], [0.55, 0.72], z, LAMP); s.box([-2.28, -2.18], [0.65, 0.82], z, TAIL); }
   for (const x of [-1.38, 1.38]) s.box([x - 0.32, x + 0.32], [0, 0.6], [-0.86, 0.86], GLASS); return s.build(); // dark wheels, so it stands on something

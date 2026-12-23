@@ -86,7 +86,7 @@ const COLOR = /* glsl */ `
   c *= mix(1., gGrain.b, .8);
   { float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
   { // the town seen from a plane: read the blurred picture as street, yard, slab or garden, and draw that instead
-    float town = smoothstep(0., 50., max(max(-300. - p.x, p.x - 2990.), max(-640. - p.y, p.y - 880.))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
+    float town = smoothstep(0., 50., max(max(-300. - p.x, p.x - 2990.), max(-mix(300., 400., smoothstep(1180., 1240., p.x)) - p.y, p.y - mix(880., 520., smoothstep(700., 760., p.x))))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
     if (town > 0.) {
       float ragged = n2 * .7 + n1 * .5, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
       float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = smoothstep(.27, .3, light + ragged * .06);
