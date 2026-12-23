@@ -49,3 +49,8 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - The tower has a paved forecourt, entrance and car park; leaves are projected from three sides; night field readable; tower view framed closer.
 - 32 to 34 planes at the gates in the busy shifts (was 23 to 28), 24 in First Light. Seeds re-picked; mouse-only scores 1420/1300, 1780/1400, 1540/1450 against targets, 0 missed clicks. Last Call's target is now 1900.
 - The build ships the aircraft licence texts and sources, as the GPL asks.
+
+## Second outside review (01:40 to 02:00)
+- Codex and Grok read everything since the first review. Fixed: one incident could cost two close calls; warnings after the end; Open Shift had a hidden 10-hour limit; Sunset started two hours early; roads could sink into slopes; parked cars inside stair towers; tower parking lines ran through cars; undefined shader step on roofs; build copied files in a way Windows lacks; damaged saved picks.
+- Not changed: Grok's claim that several names in one `varying` line fail to compile (they are valid GLSL ES).
+- Taxi queues: tried two rules (longest wait first; pushback gives way to a head-on arrival). Over 100 one-hour shifts they gave 15 and 17 trouble lines against 16 without, so neither was kept. No lockups; some planes still wait over 7 minutes in long shifts.

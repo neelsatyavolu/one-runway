@@ -6,7 +6,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && cp -R licences LICENSE dist/",
+    "build": "tsc --noEmit && vite build && node tools/licences.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "soak": "node --experimental-strip-types tools/soak.ts"

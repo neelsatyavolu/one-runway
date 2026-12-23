@@ -94,7 +94,7 @@ const COLOR = /* glsl */ `
     vec3 e = mix(vec3(.30, .245, .175), vec3(.255, .21, .115), smoothstep(.4, .62, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
     vec3 tar = vec3(.10, .10, .1) * (1. + n2 * .3 + n3 * .3) * gGrain.r, slab = vec3(.36, .35, .325) * gGrain.g * (1. + n2 * .2) * (1. - .3 * max(stripe(p.x, 1.6, 0., .04), stripe(p.y, 1.6, 0., .04)));
     vec2 f = abs(p - vec2(1496., -376.)) - vec2(38., 21.), k = abs(p - vec2(1552., -372.)) - vec2(16., 36.);
-    e = mix(e, slab, 1. - smoothstep(-.1, .1, max(f.x, f.y))); float lot = 1. - smoothstep(-.1, .1, max(k.x, k.y)); tar = mix(tar, vec3(.52), stripe(p.y + 402.4, 2.8, 0., .11) * step(4.6, abs(p.x - 1552.)) * step(abs(p.x - 1552.), 10.2) * .85);
+    e = mix(e, slab, 1. - smoothstep(-.1, .1, max(f.x, f.y))); float lot = 1. - smoothstep(-.1, .1, max(k.x, k.y)); tar = mix(tar, vec3(.52), stripe(p.y + 401., 2.8, 0., .11) * step(4.6, abs(p.x - 1552.)) * step(abs(p.x - 1552.), 10.2) * .85);
     e = mix(e, tar, lot); e = mix(e, vec3(.42, .41, .385), line(max(k.x, k.y) - .1, .16)); c = mix(c, e, in_); }
   if (p.x > 1260. && p.x < 2100. && p.y > -400. && p.y < -198.) { // round the tower: dry grass over pale earth, a paved yard, worn tracks
     float yard = smoothstep(1290., 1330., p.x + n2 * 12.) * (1. - smoothstep(2040., 2085., p.x + n2 * 20.)) * smoothstep(-352., -330., p.y + n2 * 8. + smoothstep(1560., 1640., p.x) * 34.) * (1. - smoothstep(-205., -200., p.y));
@@ -263,8 +263,10 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
   const mesh = new Mesh(g, material); mesh.receiveShadow = true;
   const find = (v: Float32Array, a: number) => { let lo = 0, hi = v.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (v[m]! <= a) lo = m; else hi = m - 1; } return lo; };
   const height = (x: number, z: number) => {
-    const i = find(xs, x), j = find(zs, z), u = (x - xs[i]!) / (xs[i + 1]! - xs[i]!), v = (z - zs[j]!) / (zs[j + 1]! - zs[j]!), at = (a: number, b: number) => hs[b * nx + a]! / 10;
-    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+    const i = find(xs, x), j = find(zs, z), u = (x - xs[i]!) / (xs[i + 1]! - xs[i]!), v = (z - zs[j]!) / (zs[j + 1]! - zs[j]!), at = (a: number, b: number) => hs[b * nx + a]! / 10, B = at(i + 1, j), C = at(i, j + 1);
+    // on the very triangle that is drawn, so nothing laid on the ground sinks into it
+    if (u + v <= 1) { const A = at(i, j); return A + u * (B - A) + v * (C - A); }
+    const D = at(i + 1, j + 1); return D + (1 - u) * (C - D) + (1 - v) * (B - D);
   };
   return { mesh, height };
 }

@@ -198,5 +198,11 @@ describe('an open shift', () => {
     const rush = openShift({ traffic: 'rush', sky: 'fog', hour: 'night' }), light = openShift({ traffic: 'light', sky: 'clear', hour: 'morning' });
     expect(rush.arrivals[0]).toBeLessThan(light.arrivals[0]); expect(rush.fog).toBeGreaterThan(light.fog); expect(rush.slot).not.toBe(light.slot); expect(openShift(OPEN).slot).toBe('open-shift');
   });
-  it('refuses a damaged saved pick', () => { for (const bad of [null, 3, {}, { ...OPEN, sky: 'toString' }]) expect(isOpenShift(bad)).toBe(false); expect(isOpenShift(OPEN)).toBe(true); });
+  it('counts one incident that breaks two rules as one close call, and nothing after the end', () => {
+    const w = new World(empty({ lives: 1 })), warn = (w as unknown as { warn(k: string, p: string[], t: string, n: number): void }).warn.bind(w), two = new World(empty({ lives: 3 })), both = (two as unknown as { warn: typeof warn }).warn.bind(two);
+    both('conflict', ['A', 'B'], 'x', -80); both('wake', ['B', 'A'], 'x', -40); expect(two.stats.conflicts).toBe(1);
+    warn('conflict', ['A', 'B'], 'x', -80); const score = w.score; warn('conflict', ['C', 'D'], 'x', -80); expect(w.stats.conflicts).toBe(1); expect(w.score).toBe(score);
+  });
+  it('has no clock in an open shift', () => { expect(openShift(OPEN).minutes).toBe(Infinity); });
+  it('refuses a damaged saved pick', () => { for (const bad of [null, 3, {}, { ...OPEN, sky: 'toString' }, { ...OPEN, traffic: ['steady'] }]) expect(isOpenShift(bad)).toBe(false); expect(isOpenShift(OPEN)).toBe(true); });
 });

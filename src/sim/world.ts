@@ -112,10 +112,13 @@ export class World {
   }
   /** A penalty for one pair of planes, at most once in a while. */
   private warn(kind: EventKind, planes: string[], text: string, points: number, every = 45): void {
+    if (this.over) return;
     const key = `${kind}:${[...planes].sort().join()}`;
     if (this.time - (this.warned.get(key) ?? -1e9) < every) return;
     this.warned.set(key, this.time);
-    if (kind === 'conflict' || kind === 'wake') this.stats.conflicts++;
+    // a roll behind a heavy can break two rules at once: that is one close call
+    const pair = `close:${[...planes].sort().join()}`;
+    if ((kind === 'conflict' || kind === 'wake') && this.time - (this.warned.get(pair) ?? -1e9) > 5) { this.stats.conflicts++; this.warned.set(pair, this.time); }
     this.note(kind, planes, text, points);
     if (!this.over && this.stats.conflicts >= (this.scenario.lives ?? Infinity)) this.over = 'relieved';
   }

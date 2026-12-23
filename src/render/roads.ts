@@ -39,8 +39,8 @@ export function newRoads(roads: readonly Road[], inside: (x: number, z: number) 
     for (let i = 0; i + 1 < line.length; i++) {
       const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]), raised = a[2] > 0.15 || c[2] > 0.15, near = Math.hypot(a[0] - 1000, a[1] - 300) < 5200; s += L;
       if (L < 0.05 || !(raised ? near : inside((a[0] + c[0]) / 2, (a[1] + c[1]) / 2))) continue;
-      const ground = (q: P3) => Math.max(height(q[0], q[1]), -3.4), ya = ground(a) + a[2] + 0.04, yc = ground(c) + c[2] + 0.04, at = p.length / 3, na = across[i]!, nc = across[i + 1]!;
-      for (const [q, n, y, u] of [[a, na, ya, s - L], [c, nc, yc, s]] as const) for (const side of [-1, 1]) { p.push(q[0] + n[0] * half * side, y, q[1] + n[1] * half * side); uv.push(u, side * half); size.push(half); up.push(q[2]); nor.push(0, 1, 0); }
+      const ground = (q: P3) => Math.max(height(q[0], q[1]), -3.4), ya = ground(a) + a[2] + 0.04, yc = ground(c) + c[2] + 0.04, lie = (q: P3, n: readonly [number, number], y: number, side: number) => (q[2] > 0.15 ? y : Math.max(y, ground([q[0] + n[0] * half * side, q[1] + n[1] * half * side, 0]) + 0.06)), at = p.length / 3, na = across[i]!, nc = across[i + 1]!;
+      for (const [q, n, y, u] of [[a, na, ya, s - L], [c, nc, yc, s]] as const) for (const side of [-1, 1]) { p.push(q[0] + n[0] * half * side, lie(q, n, y, side), q[1] + n[1] * half * side); uv.push(u, side * half); size.push(half); up.push(q[2]); nor.push(0, 1, 0); }
       ix.push(at, at + 1, at + 2, at + 1, at + 3, at + 2);
       if (Math.min(a[2], c[2]) < 0.7) continue;
       for (const side of [-1, 1]) {

@@ -16,7 +16,7 @@ const credits = `Not affiliated with, or endorsed by, any airline, San Diego Int
 export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
-  const row = (s: Scenario) => h('button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes} min` : s.line), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''));
+  const row = (s: Scenario) => h('button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes} min` : s.line), h('span.best.code', {}, s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
       h('p.lead', {}, 'San Diego has a single runway and a plane every ninety seconds. You have the tower.'),

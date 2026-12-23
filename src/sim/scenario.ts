@@ -33,17 +33,17 @@ export const SCENARIOS: readonly Scenario[] = [
   { id: 'marine-layer', name: 'Marine Layer', line: 'Fog off the ocean hides the final approach', seed: 23, start: at(8, 20), minutes: 15, runway: '27', wind: 4, gust: 0.05, arrivals: [150, 122], departures: [140, 112], parked: 32, queue: 5, heavies: 0.12, fog: 0.85, cloud: 0.9, curfew: null, assist: false, switchAt: null, target: 1400 },
   { id: 'turnaround', name: 'Turnaround', line: 'The wind swings and the runway reverses', seed: 31, start: at(11, 5), minutes: 18, runway: '27', wind: 7, gust: 0.5, arrivals: [140, 112], departures: [132, 105], parked: 32, queue: 5, heavies: 0.1, fog: 0, cloud: 0.6, curfew: null, assist: false, switchAt: 6 * 60, target: 1450 },
   { id: 'last-call', name: 'Last Call', line: 'Get everyone out before the 23:30 curfew', seed: 12, start: at(23, 8), minutes: 24, runway: '27', wind: 6, gust: 0.15, arrivals: [190, 240], departures: [70, 60], parked: 34, queue: 8, heavies: 0.2, fog: 0.05, cloud: 0.2, curfew: at(23, 30), assist: false, switchAt: null, target: 1900 },
-  { id: 'open-shift', name: 'Open Shift', line: 'No clock. It ends at your third close call', seed: 0, start: at(17, 0), minutes: 600, runway: '27', wind: 9, gust: 0.3, arrivals: [140, 95], departures: [135, 92], parked: 34, queue: 7, heavies: 0.15, fog: 0, cloud: 0.4, curfew: null, assist: false, switchAt: null, target: 3000, lives: 3 },
+  { id: 'open-shift', name: 'Open Shift', line: 'No clock. It ends at your third close call', seed: 0, start: at(17, 0), minutes: Infinity, runway: '27', wind: 9, gust: 0.3, arrivals: [140, 95], departures: [135, 92], parked: 34, queue: 7, heavies: 0.15, fog: 0, cloud: 0.4, curfew: null, assist: false, switchAt: null, target: 3000, lives: 3 },
 ];
 export const scenarioOf = (id: string): Scenario => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[1]!;
 
 /** What the player picks for an open shift, and what each pick means. */
 export const TRAFFIC = { light: { name: 'Light', gap: 1.4, target: 4500 }, steady: { name: 'Steady', gap: 1, target: 3000 }, rush: { name: 'Rush', gap: 0.82, target: 1600 } } as const;
 export const SKY = { clear: { name: 'Clear', cloud: 0.1, fog: 0 }, cloudy: { name: 'Cloudy', cloud: 0.75, fog: 0.1 }, fog: { name: 'Fog', cloud: 0.9, fog: 0.8 } } as const;
-export const HOUR = { morning: { name: 'Morning', start: at(8) }, afternoon: { name: 'Afternoon', start: at(14) }, sunset: { name: 'Sunset', start: at(16, 30) }, night: { name: 'Night', start: at(20) } } as const;
+export const HOUR = { morning: { name: 'Morning', start: at(8) }, afternoon: { name: 'Afternoon', start: at(14) }, sunset: { name: 'Sunset', start: at(17, 45) }, night: { name: 'Night', start: at(20) } } as const;
 export interface OpenShift { traffic: keyof typeof TRAFFIC; sky: keyof typeof SKY; hour: keyof typeof HOUR }
 export const OPEN: OpenShift = { traffic: 'steady', sky: 'clear', hour: 'sunset' };
-export const isOpenShift = (o: unknown): o is OpenShift => { const q = o as OpenShift | null; return !!q && typeof q === 'object' && Object.hasOwn(TRAFFIC, q.traffic) && Object.hasOwn(SKY, q.sky) && Object.hasOwn(HOUR, q.hour); };
+export const isOpenShift = (o: unknown): o is OpenShift => { const q = o as OpenShift | null; return !!q && typeof q === 'object' && ([[TRAFFIC, q.traffic], [SKY, q.sky], [HOUR, q.hour]] as const).every(([all, k]) => typeof k === 'string' && Object.hasOwn(all, k)); };
 export function openShift(o: OpenShift): Scenario {
   const s = scenarioOf('open-shift'), t = TRAFFIC[o.traffic], sky = SKY[o.sky], by = (r: readonly [number, number]) => [r[0] * t.gap, r[1] * t.gap] as const;
   return { ...s, start: HOUR[o.hour].start, cloud: sky.cloud, fog: sky.fog, arrivals: by(s.arrivals), departures: by(s.departures), target: t.target, slot: o.traffic === 'steady' ? s.id : `${s.id}:${o.traffic}` };

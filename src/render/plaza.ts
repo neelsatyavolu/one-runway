@@ -18,12 +18,15 @@ const world = (o: P2, u: number, v: number): P2 => [o[0] + u * C - v * S, o[1] +
 export function within(o: readonly P2[], x: number, z: number): boolean {
   let hit = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const [ax, az] = o[i]!, [bx, bz] = o[j]!; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit; } return hit;
 }
-const nearWell = (x: number, z: number): boolean => WELLS.some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 5.4; });
+/** Stair and lift towers at the terminal side, where people walk over to the kerb. */
+const STAIRS: readonly P2[] = [[232, 652], [345, 622], [462, 591]];
+export const PLAZA_STAIRS: readonly P2[][] = STAIRS.map((o) => ([[-5.2, -3.7], [5.2, -3.7], [5.2, 3.7], [-5.2, 3.7]] as const).map(([u, v]) => world(o, u, v)));
+const taken = (x: number, z: number): boolean => STAIRS.some(([a, b]) => Math.hypot(x - a, z - b) < 8.5) || WELLS.some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 5.4; });
 
 /** Every parking space of one level: its middle, in rows two deep with a lane between. */
 function spaces(outline: readonly P2[], from: P2, wide: number, deep: number): P2[] {
   const edge = outset(outline, -4), out: P2[] = [];
-  for (let m = 0; m * MODULE < wide; m++) for (const k of [2.6, MODULE - 2.6]) for (let v = PITCH / 2; v < deep; v += PITCH) { const p = world(from, m * MODULE + k, v); if (within(edge, ...p) && !nearWell(...p)) out.push(p); }
+  for (let m = 0; m * MODULE < wide; m++) for (const k of [2.6, MODULE - 2.6]) for (let v = PITCH / 2; v < deep; v += PITCH) { const p = world(from, m * MODULE + k, v); if (within(edge, ...p) && !taken(...p)) out.push(p); }
   return out;
 }
 const DECK_SPACES = spaces(PLAZA, [200, 657], 330, 160), OPEN_SPACES = spaces(OPEN, [509, 584], 100, 90);
@@ -37,8 +40,7 @@ export function plaza(): Group {
   sweep(b, PLAZA, [0, -2], [{ out: 0, y: PLAZA_TOP, skin: 'deck', colour: [0.55, 0.54, 0.5] }, { out: -0.3, y: PLAZA_TOP, skin: 'plain', colour: CONCRETE }, { out: -0.3, y: DECK, skin: 'plain', colour: CONCRETE }], 0);
   lid(b, outset(PLAZA, -0.3), DECK, [0.34, 0.335, 0.32], 'plain');
   sweep(b, OPEN, [0, -2], [{ out: 0, y: GROUND, skin: 'plain', colour: CONCRETE }], 0); lid(b, OPEN, GROUND, TAR, 'plain');
-  // stair and lift towers at the terminal side, where people walk over to the kerb
-  for (const [x, z] of [[232, 652], [345, 622], [462, 591]] as const) { b.tag = skin('office'); b.box(x, DECK, z, 9, 5.2, 6, CONCRETE, TURN); b.tag = skin('plain'); b.box(x, DECK + 5.2, z, 10.4, 0.35, 7.4, PAINT, TURN); }
+  for (const [x, z] of STAIRS) { b.tag = skin('office'); b.box(x, DECK, z, 9, 5.2, 6, CONCRETE, TURN); b.tag = skin('plain'); b.box(x, DECK + 5.2, z, 10.4, 0.35, 7.4, PAINT, TURN); }
   const line = ([x, z]: P2, y: number) => { for (const s of [-1, 1]) c.box(x - S * s * (PITCH / 2), y, z + C * s * (PITCH / 2), 5, 0.03, 0.11, PAINT, TURN); };
   for (const p of DECK_SPACES) line(p, DECK); for (const p of OPEN_SPACES) line(p, GROUND);
   for (const [a, d] of WELLS) { const L = Math.hypot(d[0] - a[0], d[1] - a[1]), h = Math.atan2(d[1] - a[1], d[0] - a[0]), x = (a[0] + d[0]) / 2, z = (a[1] + d[1]) / 2; c.box(x, DECK, z, L, 1.1, 4.6, CONCRETE, h); c.box(x, DECK + 1.1, z, L - 0.5, 0.03, 4.1, DARK, h); }
