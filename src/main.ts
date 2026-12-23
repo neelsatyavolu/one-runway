@@ -75,17 +75,25 @@ addEventListener('keydown', (e) => {
   if (e.key === ' ' && game.paused && (e.target as Element).closest?.('.paused')) return;
   if (e.key === ' ') { e.preventDefault(); pause(); return; }
   if (game.paused) { if (e.key === 'Escape') pause(); return; }
-  const mode = ({ t: 'tower', m: 'overhead', f: 'approach', c: 'follow' } as const)[e.key.toLowerCase() as 't'];
+  if (game.menu && e.key.startsWith('Arrow') && hud.key(e)) { e.preventDefault(); return; }
+  if (view instanceof Airport && view.cameras.key(e.code, true, e.shiftKey)) { e.preventDefault(); return; }
+  const mode = ({ t: 'tower', m: 'overhead', c: 'follow' } as const)[e.key.toLowerCase() as 't'];
   if (e.key === 'v' || e.key === 'V') { document.querySelector<HTMLButtonElement>('.sound')?.click(); return; }
   if (mode) { view.setCamera(mode, game.selected); return; }
   if (hud.key(e)) e.preventDefault();
 });
+addEventListener('keyup', (e) => { if (view instanceof Airport) view.cameras.key(e.code, false, e.shiftKey); });
 let down: [number, number] = [0, 0];
 stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
 stage.addEventListener('pointerup', (e) => {
   if (!game || game.demo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const id = view.pick(e.clientX, e.clientY);
   if (id) game.select(id); else if (game.menu) game.menu = null; else game.select(null);
+});
+stage.addEventListener('dblclick', (e) => {
+  if (!game || game.demo || (ended && !replay)) return;
+  const id = view.pick(e.clientX, e.clientY);
+  if (id) view.setCamera('follow', id); else view.goTo(e.clientX, e.clientY);
 });
 addEventListener('resize', () => view?.resize());
 document.addEventListener('visibilitychange', () => { if (game && document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });

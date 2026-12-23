@@ -6,6 +6,7 @@ import { type P2, lerp, clamp, pointToSegment } from '../sim/geom.ts';
 import { STANDS } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
+import { type Block, block } from './rig.ts';
 import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
@@ -50,6 +51,9 @@ function look(): MeshStandardMaterial {
 }
 const terminals = SHAPES.filter((s) => s.kind === 'terminal');
 const inside = (x: number, z: number, p: readonly P2[]): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i]!, b = p[j]!; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
+
+/** Outlines and roof heights, for the camera to stay out of. */
+export const solids = (): Block[] => SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + (s.name === 'Terminal 1' ? 7 : 1)));
 
 export function terminalMesh(): { mesh: Mesh; tower: Mesh } {
   const b = new Builder();

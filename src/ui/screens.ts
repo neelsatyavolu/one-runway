@@ -2,6 +2,7 @@
 import type { Game } from '../game.ts';
 import { SCENARIOS, type Scenario } from '../sim/scenario.ts';
 import type { World } from '../sim/world.ts';
+import type { CameraMode } from '../view.ts';
 import { type Settings, best } from '../store.ts';
 import { h } from './dom.ts';
 import { INK, code } from './ribbon.ts';
@@ -84,7 +85,7 @@ export function loading(done: number, what: string): void {
 interface Playing { at: number; speed: number; paused: boolean; readonly done: boolean }
 let line: { clock: HTMLElement; start: number; play: HTMLButtonElement } | null = null;
 /** Controls under a replayed moment. */
-export function replayBar(r: Playing, w: World, plane: string | null, camera: (m: 'tower' | 'overhead' | 'follow' | 'approach', id: string | null) => void, back: () => void): void {
+export function replayBar(r: Playing, w: World, plane: string | null, camera: (m: CameraMode, id: string | null) => void, back: () => void): void {
   const time = h('span.clock.code'), play = h('button.cmd', { type: 'button', onclick: () => { r.paused = !r.paused; } }, 'Pause');
   const b = (name: string, act: () => void) => h('button.cmd', { type: 'button', onclick: act }, name);
   const quick = b('Half speed', () => { r.speed = r.speed === 1 ? 0.5 : 1; quick.setAttribute('aria-pressed', String(r.speed !== 1)); });

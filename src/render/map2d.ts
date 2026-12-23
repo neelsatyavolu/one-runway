@@ -34,6 +34,8 @@ export class MapView implements View {
     this.scale = Math.max(0.12, (innerWidth - (innerWidth > 860 ? 560 : 20)) / 3000);
   }
   setCamera(): void {}
+  goTo(x: number, y: number): void { this.cx += (x - innerWidth / 2) / this.scale; this.cz += (y - innerHeight / 2) / this.scale; this.scale = Math.max(this.scale, 1); }
+  show(id: string): void { const s = this.spots.get(id); if (s) this.goTo(s.x, s.y); }
   dispose(): void { this.canvas.remove(); }
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes = { on, others }; }
   spot(id: string): Spot | null { return this.spots.get(id) ?? null; }

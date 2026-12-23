@@ -13,8 +13,12 @@ export interface View {
   pick(x: number, y: number): string | null;
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void;
   resize(): void;
+  /** Flies to the ground under a point of the screen, or turns to a plane. */
+  goTo(x: number, y: number): void;
+  show(id: string): void;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;
   dispose(): void;
 }
-export type CameraMode = 'tower' | 'overhead' | 'follow' | 'approach';
+/** Places to look from. 'free' is wherever the player has moved to since. */
+export type CameraMode = 'tower' | 't1' | 't2' | 'runway' | 'overhead' | 'follow' | 'free';

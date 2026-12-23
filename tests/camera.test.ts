@@ -1,0 +1,34 @@
+import { describe as group, expect, it } from 'vitest';
+import { LIMITS, type Orbit, between, block, eyeOf, floorAt, isOrbit, lookOf, slide, turn, zoomAt } from '../src/render/rig.ts';
+
+const o: Orbit = { x: 1200, y: 0, z: 250, far: 300, yaw: Math.PI / 2, tilt: 0.3, fov: 45 };
+group('the camera', () => {
+  it('stands behind its point, looking the way it faces', () => {
+    const e = eyeOf(o);
+    expect(e.x).toBeCloseTo(1200, 5); expect(e.z).toBeLessThan(250); expect(Math.hypot(e.x - o.x, e.y, e.z - o.z)).toBeCloseTo(300, 5);
+  });
+  it('slides right and forward as seen on screen', () => {
+    // facing south (+z), the right hand is west (-x)
+    expect(slide(o, 10, 0).x).toBeCloseTo(1190, 5); expect(slide(o, 0, 10).z).toBeCloseTo(260, 5);
+  });
+  it('keeps the ground under the pointer still while zooming', () => {
+    const at = { x: 1300, y: 0, z: 300 }, n = zoomAt(o, 0.5, at);
+    expect(n.far).toBe(150); expect(n.x - at.x).toBeCloseTo((o.x - at.x) / 2, 5); expect(n.z - at.z).toBeCloseTo((o.z - at.z) / 2, 5);
+  });
+  it('does not slide when it cannot zoom any closer', () => {
+    const n = zoomAt({ ...o, far: LIMITS.near }, 0.5, { x: 1300, y: 0, z: 300 }); expect(n.x).toBeCloseTo(o.x, 5); expect(n.far).toBe(LIMITS.near);
+  });
+  it('stays over the airport and between its limits', () => {
+    let n = o; for (let i = 0; i < 300; i++) n = turn(zoomAt(slide(n, 900, 900), 1.2, null), 0.4, 0.2);
+    expect(n.x).toBeGreaterThanOrEqual(LIMITS.x[0]); expect(n.z).toBeLessThanOrEqual(LIMITS.z[1]); expect(n.far).toBe(LIMITS.far); expect(n.tilt).toBe(LIMITS.high); expect(Math.abs(n.yaw)).toBeLessThanOrEqual(Math.PI);
+  });
+  it('looks up instead of digging into the ground', () => { const up = { ...o, tilt: -0.3 }; expect(eyeOf(up).y).toBeGreaterThan(0); expect(lookOf(up).y).toBeGreaterThan(50); });
+  it('turns the short way round between two views', () => {
+    const m = between({ ...o, yaw: 3 }, { ...o, yaw: -3, far: 1200 }, 0.5); expect(Math.abs(Math.sin(m.yaw))).toBeLessThan(0.15); expect(m.far).toBeCloseTo(600, 5);
+  });
+  it('is lifted over a building and left alone beside one', () => {
+    const b = [block([[0, 0], [40, 0], [40, 40], [0, 40]], 19)];
+    expect(floorAt(b, 20, 20, 0)).toBe(21); expect(floorAt(b, 42, 20, 0)).toBe(21); expect(floorAt(b, 60, 20, 0)).toBeCloseTo(1.7, 5);
+  });
+  it('knows a saved view from rubbish', () => { expect(isOrbit(o)).toBe(true); expect(isOrbit({ ...o, far: null })).toBe(false); expect(isOrbit(null)).toBe(false); });
+});

@@ -16,7 +16,8 @@ import { Smoke } from './smoke.ts';
 import { shared } from './shared.ts';
 import { Cars, type Road, newRoads } from './cars.ts';
 import { type Things, cityMesh } from './buildings.ts';
-import { JetBridges, terminalMesh } from './terminals.ts';
+import { block } from './rig.ts';
+import { JetBridges, solids, terminalMesh } from './terminals.ts';
 import { trees } from './trees.ts';
 import { Weather } from './weather.ts';
 
@@ -68,6 +69,7 @@ export class Airport implements View {
     ]);
     const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field });
     const built = terminalMesh(); a.tower = built.tower;
+    a.cameras.setBlocks([...solids(), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), ...marks(max), ...trees(things.trees, quality === 'low' ? 0.35 : 1));
     a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1); a.scene.add(a.cars.mesh, newRoads(roads, onSite));
     a.lights = new AirfieldLights(a.scene, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
@@ -109,7 +111,7 @@ export class Airport implements View {
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
     const moved = game.paused ? 0 : dt * game.speed;
     this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels); this.cars?.update(moved);
-    if (this.tower) this.tower.visible = this.cameras.mode !== 'tower';
+    if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     c.updateMatrixWorld();
     this.placeSpots(w);
@@ -133,11 +135,13 @@ export class Airport implements View {
     for (const [id, s] of this.spots) { if (!s.on) continue; const d = Math.hypot(s.x - x, s.y - y); const grab = Math.max(34, 1400000 / (s.near * s.near) + 24000 / s.near); if (d < Math.min(near === 34 ? grab : near, grab)) { near = d; best = id; } }
     return best;
   }
-  setCamera(mode: CameraMode, plane: string | null): void { this.cameras.set(mode, plane); }
+  setCamera(mode: CameraMode, plane: string | null = null): void { this.cameras.set(mode, plane); }
+  goTo(x: number, y: number): void { this.cameras.goTo(x, y); }
+  show(id: string): void { const p = this.world?.plane(id); if (p) this.cameras.show(p); }
   /** Where the player's ears are, for the sound. */
   get ear(): { x: number; y: number; z: number; rx: number; rz: number; inside: boolean } {
     const e = this.camera.matrixWorld.elements, p = this.camera.position;
-    return { x: p.x, y: p.y, z: p.z, rx: e[0]!, rz: e[2]!, inside: this.cameras.mode === 'tower' };
+    return { x: p.x, y: p.y, z: p.z, rx: e[0]!, rz: e[2]!, inside: this.cameras.inCab };
   }
   dispose(): void { this.fleet.dispose(); this.renderer.dispose(); }
 }

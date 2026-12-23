@@ -11,7 +11,7 @@ interface Strip { root: HTMLButtonElement; name: HTMLElement; type: HTMLElement;
 interface Tag { root: HTMLDivElement; name: Text; more: HTMLSpanElement }
 export interface HudActions { pause(): void; sound(): boolean; camera(mode: CameraMode): void }
 
-const CAMERAS: readonly [CameraMode, string, string][] = [['tower', 'Tower', 'T'], ['overhead', 'Map', 'M'], ['approach', 'Final', 'F'], ['follow', 'Follow', 'C']];
+const CAMERAS: readonly [CameraMode, string, string][] = [['tower', 'Tower', 'T'], ['t1', 'Terminal 1', ''], ['t2', 'Terminal 2', ''], ['runway', 'Runway', ''], ['overhead', 'Map', 'M'], ['follow', 'Follow', 'C']];
 
 export class Hud {
   private readonly root = document.getElementById('hud')!;
@@ -71,9 +71,9 @@ export class Hud {
     const c = g.commands().find((k) => k.key === e.key);
     if (c) { g.run(c.id); return true; }
     if (e.key === 'Tab') { this.step(e.shiftKey ? -1 : 1); return true; }
-    if (e.key === 'q' || e.key === 'Q') { this.nextWaiting(); return true; }
+    if (e.key === 'n' || e.key === 'N') { this.nextWaiting(); return true; }
     if (e.key === 'Escape' && g.selected) { g.select(null); return true; }
-    if (e.key === 's' || e.key === 'S') { g.nextSpeed(); return true; }
+    if (e.key === '.' || e.key === ',') { g.nextSpeed(); return true; }
     return false;
   }
   private order(): Plane[] {

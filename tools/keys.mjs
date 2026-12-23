@@ -6,7 +6,7 @@ let bad = 0; p.on('pageerror', (e) => { bad++; console.log('pageerror', e.messag
 await p.goto(`http://localhost:5199/?shift=${id}&test&quality=low`); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.waitForTimeout(800);
 const used = {};
 for (let i = 0; i < 600 && !(await p.evaluate('!!one.game.world.over')); i++) {
-  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('q');
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('n');
   const c = await p.evaluate(`(() => { const g = one.game, w = g.world, q = g.plane; if (!q) return null; const list = g.commands(); const ok = (k) => list.find((c) => c.id === k);
     if (q.phase === 'holding' || q.phase === 'lined') { const f = one.fit(q.id); if (f.ok) return ok('takeoff') ?? null; const close = w.planes.some((o) => o.arrival && o.air && o.phase === 'final' && o.air.threshold - o.air.s < 6000); return /^Line up now/.test(f.reason) && !close ? ok('lineup') ?? null : null; }
     return ok('land') ?? ok('taxi') ?? list.find((c) => c.main) ?? null; })()`);
