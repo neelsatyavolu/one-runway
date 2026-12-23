@@ -89,6 +89,13 @@ const COLOR = /* glsl */ `
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
       c = mix(c, tar, lot); }
+  if (p.x > 1430. && p.x < 1590. && p.y > -440. && p.y < -300.) { // the tower's own yard: walks, a car park to the east, dry planting round it
+    vec2 q = abs(p - vec2(1508., -374.)) - vec2(66., 50.); float in_ = 1. - smoothstep(-4., 3., max(q.x, q.y) + n2 * 5.);
+    vec3 e = mix(vec3(.30, .245, .175), vec3(.255, .21, .115), smoothstep(.4, .62, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
+    vec3 tar = vec3(.10, .10, .1) * (1. + n2 * .3 + n3 * .3) * gGrain.r, slab = vec3(.36, .35, .325) * gGrain.g * (1. + n2 * .2) * (1. - .3 * max(stripe(p.x, 1.6, 0., .04), stripe(p.y, 1.6, 0., .04)));
+    vec2 f = abs(p - vec2(1496., -376.)) - vec2(38., 21.), k = abs(p - vec2(1552., -372.)) - vec2(16., 36.);
+    e = mix(e, slab, 1. - smoothstep(-.1, .1, max(f.x, f.y))); float lot = 1. - smoothstep(-.1, .1, max(k.x, k.y)); tar = mix(tar, vec3(.52), stripe(p.y + 402.4, 2.8, 0., .11) * step(4.6, abs(p.x - 1552.)) * step(abs(p.x - 1552.), 10.2) * .85);
+    e = mix(e, tar, lot); e = mix(e, vec3(.42, .41, .385), line(max(k.x, k.y) - .1, .16)); c = mix(c, e, in_); }
   if (p.x > 1260. && p.x < 2100. && p.y > -400. && p.y < -198.) { // round the tower: dry grass over pale earth, a paved yard, worn tracks
     float yard = smoothstep(1290., 1330., p.x + n2 * 12.) * (1. - smoothstep(2040., 2085., p.x + n2 * 20.)) * smoothstep(-352., -330., p.y + n2 * 8. + smoothstep(1560., 1640., p.x) * 34.) * (1. - smoothstep(-205., -200., p.y));
     if (yard > 0.) {
@@ -113,7 +120,7 @@ const COLOR = /* glsl */ `
     float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. || abs(p.y) < 104. ? 1. : step(-14.5, edge));
     if (p.x > 2380. && pave < 1. && p.y > 90. && p.y < 250. || p.x > 2300. && pave < 1. && p.y < -100. && p.y > -330.) { // plain earth where the picture has painted edges of its own
       vec3 earth = mix(vec3(.31, .25, .18), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
-      c = mix(c, earth, smoothstep(-15.8, -13.5, edge) * step(p.x, 2900.)); }
+      c = mix(c, earth, max(smoothstep(-15.8, -13.5, edge), p.y < 0. ? .8 * smoothstep(2300., 2360., p.x) * (1. - smoothstep(-150., -110., p.y)) * smoothstep(-270., -245., p.y) : 0.) * step(p.x, 2900.)); }
     if (pave < 1. && (p.y < -100. && p.y > -330. && p.x > -60. || p.y > 120. && p.y < 420. && p.x > 2150.) && p.x < 2930.) { // painted ground in the picture, beyond the taxiways
       float paint = smoothstep(-.02, .06, (min(c.g, c.b) - c.r) / max(c.r, .02));
       c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), paint); }

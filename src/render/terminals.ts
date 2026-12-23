@@ -95,6 +95,9 @@ function towerMesh(look: Mesh['material']): Mesh {
   const c = new Builder(), [x, z] = [1497, -358], ring = (r: number, n = 8): P2[] => Array.from({ length: n }, (_, i) => [x + r * Math.cos(((i + 0.5) / n) * 2 * Math.PI), z + r * Math.sin(((i + 0.5) / n) * 2 * Math.PI)]);
   const foot: P2[] = [[1462, -392], [1530, -392], [1530, -372], [1462, -372]];
   sweep(c, foot, [0, 0], [{ out: 0, y: 1, skin: 'panel', colour: STONE }, { out: 0, y: 6.4, skin: 'office', colour: STONE }, { out: 0, y: 7.4, skin: 'panel', colour: STONE }], 1); eaves(c, foot, 7.4, 0.6, WHITE, WHITE, 0);
+  // the way in: a canopy on posts, a planter each side, steps of light along the door
+  c.tag = skin('plain'); c.box(1531.8, 3.4, -382, 3.6, 0.3, 9, WHITE); for (const s of [-1, 1]) { c.tube(1533, 0, -382 + s * 4, 0.12, 3.4, GREY, 0.12, 8); c.box(1532, 0, -382 + s * 7.5, 1.8, 0.7, 4, STONE); }
+  c.box(1530.15, 0, -382, 0.2, 2.6, 4.4, DARK);
   sweep(c, ring(5), [0, 0], [{ out: -0.7, y: 32, skin: 'panel', colour: [0.62, 0.59, 0.53] }, { out: 2.4, y: 35.5, skin: 'panel', colour: [0.52, 0.5, 0.46] }, { out: 2.4, y: 38, skin: 'office', colour: WHITE }, { out: 3.4, y: 38, skin: 'soffit', colour: WHITE }, { out: 3.4, y: 39, skin: 'plain', colour: WHITE }, { out: 1.1, y: 39, skin: 'plain', colour: GREY }, { out: 2.4, y: 43.2, skin: 'cab', colour: DARK }], 34);
   bars(c, ring(6.7), 5.1, 0.1, 39, 43.2, 0.12, 0.2, WHITE);
   eaves(c, ring(7.4), 43.2, 1, WHITE, WHITE, 0);

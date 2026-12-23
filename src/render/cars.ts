@@ -62,10 +62,10 @@ export class Cars {
   }
 }
 /** Rows of parked cars: a corner, how many along x and z, the bays' pitch, and the share that is taken. */
-export interface Lot { x: number; z: number; y: number; bays: number; rows: number; pitch: number; row: number; full: number }
+export interface Lot { x: number; z: number; y: number; bays: number; rows: number; pitch: number; row: number; full: number; turned?: boolean }
 export interface ParkedCar { kind: Kind; colour: readonly number[]; x: number; y: number; z: number; h: number }
 export function park(lots: readonly Lot[], from = 77): ParkedCar[] {
   let seed = from; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), out: ParkedCar[] = [], kinds: Kind[] = ['sedan', 'suv', 'hatch', 'suv', 'sedan', 'pickup'];
-  for (const l of lots) for (let r = 0; r < l.rows; r++) for (let b = 0; b < l.bays; b++) { if (next() > l.full) continue; out.push({ kind: kinds[Math.floor(next() * 6)]!, colour: tint(PAINT[Math.floor(next() * PAINT.length)]!), x: l.x + (b + 0.5) * l.pitch, y: l.y, z: l.z + r * l.row, h: next() < 0.6 ? Math.PI / 2 : -Math.PI / 2 }); }
+  for (const l of lots) for (let r = 0; r < l.rows; r++) for (let b = 0; b < l.bays; b++) { if (next() > l.full) continue; out.push({ kind: kinds[Math.floor(next() * 6)]!, colour: tint(PAINT[Math.floor(next() * PAINT.length)]!), ...(l.turned ? { x: l.x + r * l.row, z: l.z + (b + 0.5) * l.pitch } : { x: l.x + (b + 0.5) * l.pitch, z: l.z + r * l.row }), y: l.y, h: (next() < 0.6 ? Math.PI / 2 : -Math.PI / 2) - (l.turned ? Math.PI / 2 : 0) }); }
   return out;
 }

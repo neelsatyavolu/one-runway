@@ -12,9 +12,10 @@ const WHITE: RGB = [0.66, 0.66, 0.64], STEEL: RGB = [0.33, 0.34, 0.35], CONCRETE
 const road = (n: number, one: boolean, ...pts: [number, number][]): Road => ({ p: pts.flatMap(([x, z]) => [x, z, 0]), n, one, v: 9 });
 export const YARD_ROADS: readonly Road[] = [
   road(1, false, [1300, -262], [1322, -240], [1360, -234], [1500, -234], [1700, -234], [1900, -234], [2060, -234]),
-  road(1, false, [1424, -234], [1424, -262], [1430, -284], [1448, -300], [1470, -304]), road(1, false, [1640, -234], [1640, -262], [1632, -284], [1612, -300], [1576, -304]),
+  road(1, false, [1424, -234], [1424, -262], [1430, -284], [1448, -300], [1470, -304]), road(1, false, [1640, -234], [1640, -262], [1632, -284], [1612, -300], [1576, -304]), road(1, false, [1552, -308], [1552, -322], [1552, -338]),
 ];
-export const YARD_LOTS: readonly Lot[] = [{ x: 1464, z: -281, y: 0, bays: 19, rows: 1, pitch: 2.8, row: 17, full: 0.85 }, { x: 1672, z: -262, y: 0, bays: 22, rows: 1, pitch: 2.8, row: 17, full: 0.6 }];
+export const YARD_LOTS: readonly Lot[] = [{ x: 1464, z: -281, y: 0, bays: 19, rows: 1, pitch: 2.8, row: 17, full: 0.85 }, { x: 1672, z: -262, y: 0, bays: 22, rows: 1, pitch: 2.8, row: 17, full: 0.6 },
+  { x: 1544.6, z: -401, y: 0, bays: 22, rows: 1, pitch: 2.8, row: 17, full: 0.7, turned: true }, { x: 1559.4, z: -401, y: 0, bays: 22, rows: 1, pitch: 2.8, row: 17, full: 0.55, turned: true }];
 const TANKS: readonly [number, number, number][] = [[1355, -395, 13], [1346, -362, 13], [1332, -334, 11], [1338, -314, 11], [1313, -300, 11]];
 
 /** One tank: ribbed shell, domed roof, rail and a stair round it. */
