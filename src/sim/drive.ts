@@ -99,6 +99,18 @@ export function claimOf(p: Plane): Claim {
   return { id: p.id, held: p.held, ahead: d.spans.filter((b) => b.to > back && !p.held.has(b.id)).map((b) => b.id) };
 }
 
+/** Everyone who has to move before this way is free for `id`: those standing on it, whoever they wait for, and so on. */
+export function inTheWayOf(world: { blocks: Blocks; plane(id: string): Plane | undefined }, id: string, way: readonly string[]): Set<string> {
+  const found = new Set<string>();
+  const look = (who: string, ahead: readonly string[]): void => {
+    for (const b of ahead) {
+      const by = world.blocks.blocker(b, who), q = by && by !== id && !found.has(by) ? world.plane(by) : undefined;
+      if (q) { found.add(q.id); look(q.id, claimOf(q).ahead); }
+    }
+  };
+  look(id, way); return found;
+}
+
 export interface Rules {
   blocks: Blocks;
   claims(): readonly Claim[];

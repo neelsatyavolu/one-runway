@@ -166,6 +166,12 @@ describe('leaving', () => {
       expect(run(w, () => [p, q].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), name).toBe(true); expect(w.crash, name).toBeNull();
     }
   });
+  it('a landing plane keeps no ground from someone who has to pass before it can leave', () => {
+    // three planes round B9 once waited for each other for the rest of the shift
+    const w = new World({ ...SCENARIOS.find((s) => s.id === 'bay-breeze')!, minutes: 40, curfew: null, seed: 13, lives: Infinity }, 13), a = new Autopilot(w);
+    while (!w.over) { w.step(); a.step(); }
+    expect(w.stats.landed).toBeGreaterThan(11);
+  });
   it('a plane waiting to cross still waits after a change of route', () => {
     const { w, p } = withArrival('c68a', 'G1'); run(w, () => p.phase === 'final'); give(w, p, 'land'); expect(run(w, () => p.phase === 'rollout')).toBe(true);
     const south = w.exits(p, 2.4).find((x) => x.id.startsWith('B'))!; give(w, p, 'exit', south.id); expect(run(w, () => p.phase === 'taxiIn')).toBe(true);

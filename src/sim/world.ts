@@ -3,7 +3,7 @@
 import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
 import { BASE, flyIn, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
-import { along, claimOf, follow, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
+import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction, edgesAt, pointsFrom } from './network.ts';
@@ -151,7 +151,7 @@ export class World {
       // one that has had to stop there keeps the whole of its way: nobody new sets out across it
       const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null, { near, way } = stuck ? { near: claimOf(p).ahead, way: claimOf(p).ahead } : this.exitBlocks(p);
       // whoever already stands on its way to the gate has to be let out first
-      if (near.includes(block) && !way.some((b) => this.blocks.blocker(b, p.id) === id)) return p.id;
+      if (near.includes(block) && !inTheWayOf(this, p.id, way).has(id)) return p.id;
     }
     return undefined;
   };
