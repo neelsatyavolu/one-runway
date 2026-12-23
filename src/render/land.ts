@@ -242,6 +242,7 @@ const SURFACE = /* glsl */ `
 `;
 const NORMAL = /* glsl */ `
   float away = length(vWorld - cameraPosition);
+  float grainAt = dot(gGrain, vec3(.33)); vec3 bump = vec3(dFdx(grainAt), dFdy(grainAt), 0.); // outside the branch, where derivatives are defined
   if (gWater > .01) {
     vec2 q = vWorld.xz; float t = uTime;
     vec2 e = vec2(.012, 0.);
@@ -252,7 +253,7 @@ const NORMAL = /* glsl */ `
     normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz), gWater));
   } else {
     float near = 1. - smoothstep(12., 90., away);
-    if (near > 0.) { float h = dot(gGrain, vec3(.33)); normal = normalize(normal + vec3(dFdx(h), dFdy(h), 0.) * .7 * near); }
+    normal = normalize(normal + bump * .7 * near);
   }
 `;
 const EMISSIVE = /* glsl */ `

@@ -48,8 +48,10 @@ export class Card {
   private commands(instead: string | null): void {
     const g = this.game, list = g.commands().map((c) => (instead === null ? c : { ...c, main: c.id === 'takeoff' ? false : c.main || c.id === instead })), key = `${this.who}|${list.map((c) => `${c.id}${c.label}${c.main ?? ''}`).join()}|${g.menu?.kind}`;
     if (key === this.key) return; this.key = key;
+    const held = this.list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
     this.list.replaceChildren(...list.map((c) => h('button', { type: 'button', 'data-id': c.id, className: `cmd${c.main ? ' main' : c.id === 'takeoff' ? ' wide' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)));
     this.list.hidden = !!g.menu || !list.length;
+    if (held) this.list.querySelector<HTMLElement>(`[data-id="${held}"]`)?.focus({ preventScroll: true }); // redrawn under the keyboard
   }
   private routes(p: Plane): void {
     const g = this.game, m = g.menu, key = m ? `${m.kind}|${m.items.map((i) => `${i.id}${i.blocked}${i.detail}`).join()}` : '';

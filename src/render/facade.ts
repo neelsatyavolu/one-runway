@@ -67,14 +67,15 @@ vec3 hallBehind(vec2 at, vec3 r, float H, float deep, float bay, vec3 day, float
   float tz = deep / max(r.z, .001), ty = (r.y > 0. ? H - p.y : -p.y) / (abs(r.y) < 1e-4 ? 1e-4 : r.y), t = min(tz, ty);
   vec3 q = p + r * t; vec3 c;
   vec3 warm = vec3(1., .86, .66);
+  float wide = fwidth(q.x), w = wide + fwidth(q.z), rows = stripe(q.z, 4.2, 0., .32); // outside the branches below, where derivatives are undefined
   float fall = exp(-q.z / 9.); // daylight from the window dies away inside
   if (ty < tz) {
-    if (r.y > 0.) { float w = fwidth(q.x) + fwidth(q.z); float lamp = stripe(q.z, 4.2, 0., .32) * step(.22, fract(q.x / 6.)) * (1. - smoothstep(1.5, 5., w)); c = vec3(.62, .6, .56) * (day * (.18 + .5 * fall) + warm * lit * .34) + warm * lamp * (1.1 * lit + .5); }
+    if (r.y > 0.) { float lamp = rows * step(.22, fract(q.x / 6.)) * (1. - smoothstep(1.5, 5., w)); c = vec3(.62, .6, .56) * (day * (.18 + .5 * fall) + warm * lit * .34) + warm * lamp * (1.1 * lit + .5); }
     else { vec3 floorC = mix(vec3(.46, .43, .38), vec3(.3, .32, .34), step(3.4, q.z) * step(q.z, 9.)); c = floorC * (day * (.2 + .7 * fall) + warm * lit * .42); }
   } else {
     float shop = hash12(vec2(floor(q.x / 7.3), 4.)); float at7 = fract(q.x / 7.3); float sign = step(3.1, q.y) * step(q.y, 3.7) * step(.45, shop) * step(.25, at7) * step(at7, .25 + .4 * shop);
     vec3 b2 = mix(back, vec3(.2, .2, .21), step(.7, shop)); b2 *= 1. - .45 * step(q.y, 2.9) * step(.12, at7) * step(at7, .88); // shopfronts are darker than the wall over them
-    b2 *= 1. + .35 * smoothstep(H - 3., H, q.y); b2 *= .96 + .08 * step(.5, fract(q.x / 1.2)) * (1. - smoothstep(.2, .8, fwidth(q.x)));
+    b2 *= 1. + .35 * smoothstep(H - 3., H, q.y); b2 *= .96 + .08 * step(.5, fract(q.x / 1.2)) * (1. - smoothstep(.2, .8, wide));
     // each waiting room has its own light: some bright, some dimmed after the last flight, some cooler; and at night the shops glow from inside
     float hall = floor(q.x / 29.2), dim = .45 + .75 * hash12(vec2(hall, 21.)); vec3 tone = mix(vec3(1., .82, .58), vec3(.86, .95, 1.), step(.66, hash12(vec2(hall, 8.))));
     float open = step(q.y, 2.9) * step(.12, at7) * step(at7, .88) * step(.4, shop); vec3 goods = mix(vec3(.75, .5, .3), vec3(.5, .62, .7), hash12(vec2(floor(q.x * 1.7), floor(q.y * 2.2)))) * (.35 + .8 * hash12(vec2(floor(q.x * 3.1), floor(q.y * 2.2) + 3.)));

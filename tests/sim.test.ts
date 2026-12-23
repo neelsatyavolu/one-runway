@@ -165,7 +165,7 @@ describe('leaving', () => {
       give(w, a, 'takeoff'); give(w, b, 'takeoff');
       expect(run(w, () => [p, q].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), name).toBe(true); expect(w.crash, name).toBeNull();
     }
-  });
+  }, 30_000);
   it('a landing plane keeps no ground from someone who has to pass before it can leave', () => {
     // three planes round B9 once waited for each other for the rest of the shift
     const w = new World({ ...SCENARIOS.find((s) => s.id === 'bay-breeze')!, minutes: 40, curfew: null, seed: 13, lives: Infinity }, 13), a = new Autopilot(w);

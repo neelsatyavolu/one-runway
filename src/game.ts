@@ -16,6 +16,8 @@ export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: nu
 const HANDOVER = 200; // seconds
 const SPEEDS = [1, 2, 4] as const;
 
+/** The first way that is open, or the first of all when none is. */
+const firstOpen = (items: readonly MenuItem[]): number => Math.max(0, items.findIndex((i) => !i.blocked));
 export class Game {
   readonly world: World;
   readonly demo: Autopilot | null;
@@ -82,7 +84,7 @@ export class Game {
 
   private open(kind: MenuKind, p: Plane): Menu {
     const items = this.items(kind, p);
-    return { kind, plane: p.id, items, on: Math.max(0, items.findIndex((i) => !i.blocked)) };
+    return { kind, plane: p.id, items, on: firstOpen(items) };
   }
   private refreshed = 0;
   private refreshMenu(): void {
@@ -92,7 +94,8 @@ export class Game {
     this.refreshed = this.world.time;
     const on = m.items[m.on]?.id;
     m.items = this.items(m.kind, p);
-    m.on = Math.max(0, m.items.findIndex((i) => i.id === on));
+    const kept = m.items.findIndex((i) => i.id === on);
+    m.on = kept < 0 ? firstOpen(m.items) : kept;
   }
   private items(kind: MenuKind, p: Plane): MenuItem[] {
     const w = this.world;
