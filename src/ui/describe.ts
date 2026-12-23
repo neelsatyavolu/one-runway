@@ -30,7 +30,7 @@ export function describe(p: Plane): Line {
     case 'ready': return line(p.delay < 0 ? 'Wants to taxi' : 'Starting engines', waited, `Gate ${p.stand}`, p.delay < 0 && !p.routed);
     case 'taxiOut': return line(p.holdPosition ? 'Holding' : p.blockedBy && p.v < 0.3 ? 'In line' : 'Taxiing', p.drive?.nodes.at(-1)?.id.slice(2) ?? '');
     case 'holding': return line('Ready to go', waited, p.drive?.nodes.at(-1)?.id.slice(2) ?? '', true);
-    case 'entering': return line(p.takeoff ? 'Rolling on' : 'Lining up', '', p.takeoff ? 'Cleared' : '', false, p.takeoff);
+    case 'entering': return line(p.blockedBy && p.v < 0.3 ? `Behind ${p.blockedBy}` : p.takeoff ? 'Rolling on' : 'Lining up', '', p.takeoff ? 'Cleared' : '', false, p.takeoff);
     case 'lined': return line(p.takeoff ? 'Spooling up' : 'Lined up', waited, p.takeoff ? 'Cleared' : 'Not cleared', !p.takeoff, p.takeoff);
     case 'roll': return line('Taking off', `${Math.round(p.v / KT)} kt`, 'Cleared', false, true);
     case 'climb': return line('Climbing', `${Math.round(p.alt / 0.3048 / 100) * 100} ft`);

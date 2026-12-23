@@ -127,7 +127,7 @@ describe('leaving', () => {
       const { w, p } = withDeparture(), q = w.newPlane('EJA904', 'EJA', 'c68a', false, 'G1', 0); w.addAtGate(q);
       for (const [a, end] of [[p, 'B1'], [q, 'C1']] as const) { run(w, () => a.phase === 'ready' && a.delay < 0); expect(give(w, a, 'taxi', w.taxiChoices(a).find((c) => c.target.endsWith(end))!.id).ok).toBe(true); }
       expect(run(w, () => p.phase === 'holding' && q.phase === 'holding')).toBe(true);
-      const [a, b] = order ? [q, p] : [p, q], at = w.time; give(w, a, 'lineup'); run(w, () => w.time > at + later); give(w, b, 'lineup');
+      const [a, b] = order ? [q, p] : [p, q], at = w.time; give(w, a, 'lineup'); run(w, () => w.time > at + later); give(w, b, 'lineup'); run(w, () => w.time > at + later + 4); expect(b.blockedBy).toBe(a.id);
       run(w, () => w.time > at + 90); expect(w.over, `${order} ${later}`).toBeNull(); expect([a, b].filter((x) => x.phase === 'lined').length).toBeGreaterThan(0);
       // both told to go at once: the one behind waits for the one in front
       give(w, b, 'takeoff'); give(w, a, 'takeoff'); expect(run(w, () => [a, b].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), `${order} ${later}`).toBe(true); expect(w.crash).toBeNull();

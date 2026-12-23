@@ -670,10 +670,10 @@ export class World {
     const d = p.drive!;
     if (p.phase === 'entering') {
       // whoever was told first goes first, and no pilot taxies into a plane that is already standing there
-      const stop = (p.v * p.v) / 1.6, first = this.goingOn.some((q, i) => q.phase === 'entering' && i < this.goingOn.indexOf(p)) || this.planes.some((q) => q !== p && (q.phase === 'lined' || q.phase === 'roll' && q.v < 25) && inTheWay(p, q, stop + 14));
+      const stop = (p.v * p.v) / 1.6, first = this.goingOn.find((q, i) => q.phase === 'entering' && i < this.goingOn.indexOf(p)) ?? this.planes.find((q) => q !== p && (q.phase === 'lined' || q.phase === 'roll' && q.v < 25) && inTheWay(p, q, stop + 14));
       if (first) d.stopAt = Math.min(d.stopAt, d.s + stop); else if (p.takeoff) d.stopAt = d.path.length; else if (d.stopAt < p.lineupSpot) d.stopAt = p.lineupSpot;
       if (tick % 4 === 0) reserve(p, { blocks: this.blocks, claims: this.claims, kept: () => undefined });
-      d.clearTo = Infinity;
+      d.clearTo = Infinity; p.blockedBy = first?.id ?? null;
       roll(p, STEP, { quick: p.hustle, accel: p.hustle ? 0.9 : 0.65 });
       p.flaps = Math.min(0.4, p.flaps + STEP * 0.1);
       const straight = Math.abs(wrap(p.h - (direction(this.end) === 1 ? 0 : Math.PI))) < 0.05 && Math.abs(p.z) < 2;
