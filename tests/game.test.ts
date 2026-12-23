@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe as group, expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { BANKS, bank, CALLSIGNS, callsign, grouped, pieces } from '../src/audio/phrases.ts';
-import { mix } from '../src/audio/samples.ts';
+import { mix, period } from '../src/audio/samples.ts';
 import { places } from '../src/audio/sound.ts';
 import voices from '../public/voices/index.json';
 import { Game } from '../src/game.ts';
@@ -179,4 +179,8 @@ group('playing on', () => {
     for (let i = 1; i <= 12 * 3600 / STEP; i++) { w.step(); if (!w.quiet) pilot.step(); else quiet += STEP; if (w.over) w.keepOn(); if (i % (3600 / STEP) === 0) { const n = w.stats.landed + w.stats.departed; by.push(n - last); last = n; } }
     expect(by[0]).toBeGreaterThan(30); expect(by[7]).toBe(0); expect(by[11]).toBeGreaterThan(20); expect(quiet).toBeGreaterThan(4 * 3600);
   }, 90000);
+});
+
+group('loops', () => {
+  it('are as long in Safari, which leaves padding on, as anywhere else', () => { for (const [plain, padded] of [[9.5, 9.535], [5.1, 5.146], [4.7, 4.728], [5, 5.042], [12.5, 12.539]] as const) { expect(period(plain)).toBeCloseTo(plain - 0.5, 9); expect(period(padded)).toBeCloseTo(plain - 0.5, 9); } });
 });

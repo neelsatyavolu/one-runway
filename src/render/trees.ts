@@ -1,5 +1,5 @@
 // Trees where the aerial picture shows them: round crowns, and the palms that say San Diego.
-import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, MeshStandardMaterial, Object3D, PlaneGeometry, Color } from 'three';
+import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, MeshStandardMaterial, Object3D, PlaneGeometry, Color, Vector3 } from 'three';
 import { FROND, leafyCrown, LEAVES } from './leaves.ts';
 import { type Level, Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
@@ -87,8 +87,8 @@ export function beds(inside: (x: number, z: number) => boolean, clear: (x: numbe
     const g = new IcosahedronGeometry(1, k ? 1 : 2), p = g.getAttribute('position'), n = g.getAttribute('normal');
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = r! * (0.86 + 0.26 * Math.sin(x * 9 + k * 2) * Math.sin(z * 8 + y * 7)); p.setXYZ(i, cx! + x * q, (y * q + r! * 0.55) * 0.8, cz! + z * q); n.setXYZ(i, x, y, z); }
     (g as BufferGeometry).deleteAttribute('uv'); b.add(g, [0.085, 0.115, 0.05]); }); return b.build(); })();
-  // a boulder keeps its flat faces
-  const boulder = (() => { const b = new Builder(), g = new IcosahedronGeometry(1, 3), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.28 * Math.sin(x * 4.1 + 1) * Math.sin(z * 3.7 + y * 2.9) - 0.12 * Math.max(0, y) - 0.1 * Math.abs(Math.sin(x * 6.3 + y * 4.1 + 2) * Math.sin(z * 5.7 - y * 3.3)) + 0.03 * Math.sin(x * 17 + z * 13) * Math.sin(y * 19); p.setXYZ(i, x * k * 1.15, (y * k + 0.45) * 0.62, z * k * 0.9); } (g as BufferGeometry).deleteAttribute('uv'); g.computeVertexNormals(); return b.add(g, [0.27, 0.235, 0.19]).build(); })();
+  // a boulder keeps its faces, their edges worn
+  const boulder = (() => { const b = new Builder(), g = new IcosahedronGeometry(1, 3), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.28 * Math.sin(x * 4.1 + 1) * Math.sin(z * 3.7 + y * 2.9) - 0.12 * Math.max(0, y) - 0.1 * Math.abs(Math.sin(x * 6.3 + y * 4.1 + 2) * Math.sin(z * 5.7 - y * 3.3)) + 0.03 * Math.sin(x * 17 + z * 13) * Math.sin(y * 19); p.setXYZ(i, x * k * 1.15, (y * k + 0.45) * 0.62, z * k * 0.9); } (g as BufferGeometry).deleteAttribute('uv'); g.computeVertexNormals(); const n = g.getAttribute('normal'), v = new Vector3(), round = new Vector3(); for (let i = 0; i < n.count; i++) { round.fromBufferAttribute(p, i).setY(p.getY(i) - 0.2).normalize(); v.fromBufferAttribute(n, i).lerp(round, 0.5).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return b.add(g, [0.27, 0.235, 0.19]).build(); })();
   const lump = (tone: readonly [number, number, number], high: number, tag: number) => { const b = new Builder(), g = new IcosahedronGeometry(1, 0), p = g.getAttribute('position'); b.tag = tag; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * 1.05, (p.getY(i) + 0.6) * high, p.getZ(i) * 1.05); (g as BufferGeometry).deleteAttribute('uv'); return b.add(g, [...tone]).build(); };
   const far = [lump([0.085, 0.115, 0.05], 0.62, 2), lump([0.13, 0.18, 0.12], 0.6, 0), lump([0.27, 0.235, 0.19], 0.5, 0)];
   const m = bedMaterial(), o = new Object3D(), c = new Color();

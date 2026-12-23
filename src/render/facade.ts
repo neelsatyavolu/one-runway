@@ -119,7 +119,7 @@ const COLOR = /* glsl */ `
   else if (kind == 8) glaze(uv, 4.1, 9., vec3(.3, .3, .3), vec3(.12, .62, .62), vec2(1.6, 2.05), .24);
   else if (kind == 10) { float level = floor(uv.y / 4.); vec2 q = vec2(uv.x + level * 41.3, mod(uv.y, 4.)); glaze(q, 3.4, 8., vec3(.42, .4, .37), vec3(.62, .74, .78), vec2(1.5, 1.7), .22);
     float suite = floor(q.x / 6.), pane = floor(q.x / 1.5), r = hash12(vec2(suite, level + 5.)), down = r < .35 ? 0. : (.25 + .75 * r) * (.8 + .3 * hash12(vec2(pane, level))); // blinds, let down to where each office likes them
-    float blind = step(3.4 * (1. - down), q.y) * step(q.y, 3.4) * gGlass; gSeen = mix(gSeen, gSeen * .35 + vec3(.3, .29, .27) * (1. - .2 * stripe(q.y, .12, 0., .03) * shown(.1)) * mix(.55, .75 * step(.4, fract(r * 7.)), uDark), blind); }
+    float blind = step(3.4 * (1. - down), q.y) * step(q.y, 3.4) * gGlass; gSeen = mix(gSeen, gSeen * .5 + mix(vec3(.1, .125, .15), vec3(.3, .29, .27), uDark) * (1. - .2 * stripe(q.y, .12, 0., .03) * shown(.1)) * mix(.55, .75 * step(.4, fract(r * 7.)), uDark), blind); }
   if (kind == 1 || kind >= 8 && kind <= 10) diffuseColor.rgb = gFrame;
   else if (kind == 12) { diffuseColor.rgb = vec3(.02, .035, .035); gRough = .06; }
   else if (kind == 2) {

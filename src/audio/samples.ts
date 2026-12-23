@@ -3,6 +3,8 @@ const NAMES = ['idle', 'front', 'rear', 'busfront', 'busrear', 'bigfront', 'bigr
 export type Sample = (typeof NAMES)[number];
 /** Every loop is repeated for this many seconds at both ends of its file. */
 const PAD = 0.25;
+/** How long a loop is, from its file's length. Files are cut to a tenth of a second; Safari leaves an MP3's silent padding, a few hundredths, on. */
+export const period = (file: number): number => Math.floor(file * 10 + 0.01) / 10 - 2 * PAD;
 /** The loops are cut at an even, low level. */
 const LEVEL = 5;
 
@@ -15,7 +17,7 @@ export class Samples {
   /** Plays a loop from a random place; null until it has loaded. */
   loop(c: AudioContext, n: Sample, to: AudioNode): AudioBufferSourceNode | null {
     const b = this.all.get(n); if (!b) return null;
-    const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = PAD; s.loopEnd = b.duration - PAD; s.connect(to); s.start(0, PAD + Math.random() * (b.duration - 2 * PAD)); return s;
+    const s = c.createBufferSource(); s.buffer = b; s.loop = true; const long = period(b.duration); s.loopStart = PAD; s.loopEnd = PAD + long; s.connect(to); s.start(0, PAD + Math.random() * long); return s;
   }
 }
 
