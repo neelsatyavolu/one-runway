@@ -8,6 +8,13 @@ export const code = (px: number, weight = 600) => `${weight} ${px}px "Martian Mo
 export const words = (px: number, weight = 600) => `${weight} ${px}px "Barlow Semi Condensed", sans-serif`;
 const AHEAD = 330; // seconds shown
 
+/** The widest stretch of a block that the ones drawn after it leave free, so its label is never half covered. */
+export function open(x0: number, x1: number, over: readonly (readonly [number, number])[]): [number, number] {
+  let free: [number, number][] = [[x0, x1]];
+  for (const [a, b] of over) free = free.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]] : [[p, a], [b, q]]) as [number, number][]).filter(([p, q]) => q > p);
+  return free.sort((m, n) => n[1] - n[0] - (m[1] - m[0]))[0] ?? [x0, x0];
+}
+
 export class Ribbon {
   readonly canvas = document.createElement('canvas');
   private hits: { id: string; x0: number; x1: number }[] = [];
@@ -53,18 +60,20 @@ export class Ribbon {
     const list = slots(world).filter((s) => s.from < AHEAD);
     this.hits = [];
     let free = 0;
-    for (const s of list) {
-      const x0 = at(s.from), x1 = Math.min(w, at(Math.min(s.to, AHEAD)));
+    const spans = list.map((s) => { const x0 = at(s.from); return [x0, Math.max(x0 + 18, Math.min(w, at(Math.min(s.to, AHEAD))))] as const; });
+    for (const [i, s] of list.entries()) if (s.heavy) { // wake: a tail that fades, under every block
+      const x1 = spans[i]![1];
+      const g = c.createLinearGradient(x1, 0, x1 + (at(75) - at(0)), 0);
+      g.addColorStop(0, '#eef2ea3d'); g.addColorStop(1, '#eef2ea00');
+      c.fillStyle = g; c.fillRect(x1, top + 14, at(75) - at(0), bed - 28);
+    }
+    for (const [i, s] of list.entries()) {
+      const [x0, x1] = spans[i]!;
       if (s.from - free > 14 && at(s.from) - at(free) > 40) {
         c.font = code(12, 500); c.fillStyle = INK.soft; c.textAlign = 'center';
         c.fillText(`${Math.round(s.from - free)}s`, (at(free) + x0) / 2, top + 10);
       }
-      if (s.heavy) { // wake: a tail that fades
-        const g = c.createLinearGradient(x1, 0, x1 + (at(75) - at(0)), 0);
-        g.addColorStop(0, '#eef2ea3d'); g.addColorStop(1, '#eef2ea00');
-        c.fillStyle = g; c.fillRect(x1, top + 14, at(75) - at(0), bed - 28);
-      }
-      this.block(s.plane, s.kind, x0, x1, top + 6, bed - 12, s.plane === selected?.id, hot.has(s.plane), s.waiting);
+      this.block(s.plane, s.kind, x0, x1, top + 6, bed - 12, s.plane === selected?.id, hot.has(s.plane), open(x0, x1, spans.slice(i + 1)), s.waiting);
       free = Math.max(free, s.to);
     }
     const fit = selected && !selected.takeoff ? fitNow(world, selected) : null;
@@ -77,7 +86,7 @@ export class Ribbon {
     return fit;
   }
 
-  private block(id: string, kind: 'land' | 'depart' | 'cross', x0: number, x1: number, y: number, h: number, on: boolean, bad: boolean, waiting = false): void {
+  private block(id: string, kind: 'land' | 'depart' | 'cross', x0: number, x1: number, y: number, h: number, on: boolean, bad: boolean, [from, to]: readonly [number, number], waiting = false): void {
     const { c } = this, land = kind === 'land', n = 6;
     const width = Math.max(18, x1 - x0);
     c.beginPath();
@@ -88,10 +97,10 @@ export class Ribbon {
     if (on || bad) { c.lineWidth = 2.5; c.strokeStyle = bad ? INK.conflict : INK.paint; c.stroke(); }
     c.save(); c.clip();
     c.fillStyle = INK.desk; c.textAlign = 'left'; c.font = code(12);
-    const x = Math.max(x0 + (land ? 10 : 6), 78);
+    const x = Math.max(from + (land && from === x0 ? 10 : 6), 78);
     const label = `${land ? '▼' : kind === 'cross' ? '↕' : '▲'}${id}`;
     // whole on one line, else airline over number, a little smaller if it must be; never cut off
-    const room = x0 + width - x - 2, one = width > 78, need = c.measureText(one ? label : id.slice(3)).width, size = Math.min(12, (12 * room) / need);
+    const room = to - x - 2, one = to - from > 78, need = c.measureText(one ? label : id.slice(3)).width, size = Math.min(12, (12 * room) / need);
     if (size < 9) { c.restore(); this.hits.push({ id, x0, x1: x0 + width }); return; }
     c.font = code(size); if (one) c.fillText(label, x, y + h / 2 + 1); else { c.fillText(id.slice(0, 3), x, y + h / 2 - 6); c.fillText(id.slice(3), x, y + h / 2 + 8); }
     c.restore();

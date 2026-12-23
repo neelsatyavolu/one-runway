@@ -10,6 +10,7 @@ import { EDGES, RUNWAY, STANDS, isCrossing } from '../src/sim/network.ts';
 
 import { type Road, midline, offRoads } from '../src/render/roads.ts';
 import { streetLamps } from '../src/render/streets.ts';
+import { open } from '../src/ui/ribbon.ts';
 import { STORED } from '../src/render/stored.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
 import { SCENARIOS } from '../src/sim/scenario.ts';
@@ -17,6 +18,12 @@ import { SCENARIOS } from '../src/sim/scenario.ts';
 const roads = JSON.parse(readFileSync('public/world/roads.json', 'utf8')) as Road[];
 const things = JSON.parse(readFileSync('public/world/things.json', 'utf8')) as { buildings: { p: number[]; h: number }[] };
 
+group('the runway timeline', () => {
+  it('puts a label where no other block covers it', () => {
+    expect(open(0, 100, [])).toEqual([0, 100]); expect(open(0, 100, [[-5, 30]])).toEqual([30, 100]); expect(open(0, 100, [[60, 140]])).toEqual([0, 60]);
+    expect(open(0, 100, [[40, 50]])).toEqual([50, 100]); expect(open(10, 100, [[0, 200]])).toEqual([10, 10]);
+  });
+});
 group('taxiways', () => {
   it('have pavement under both wheels wherever a plane can taxi', () => {
     const bare: string[] = [];
