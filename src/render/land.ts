@@ -136,7 +136,6 @@ const COLOR = /* glsl */ `
     if (p.y > 118. && p.y < 186. && p.x > 700.) { // the islands on the ramp: averaging the distance rounds their corners
       float sum = 0.; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; sum += textureLod(uField, uf + vec2(cos(a), sin(a)) * 11. / uFieldR.zw, 0.).r; }
       edge = mix(edge, (sum / 6. * 255. - 128.) / 8., smoothstep(118., 124., p.y) * (1. - smoothstep(180., 186., p.y))); }
-    edge = max(edge, min(33. - abs(p.x - 1933.), 9. - abs(p.y - 36.))); // B4 stops short of the runway in the map
     float rw = min(30.5 - abs(p.y), min(p.x, ${RUNWAY.length.toFixed(1)} - p.x));
     float pave = clamp(edge / max(fwidth(edge), .08) + .5, 0., 1.);
     // beside the pavement: dark asphalt islands with green painted margins, as San Diego has them
