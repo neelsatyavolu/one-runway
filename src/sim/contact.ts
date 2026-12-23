@@ -1,6 +1,17 @@
 // Whether two planes touch.
 import type { Plane } from './plane.ts';
 
+/** Would `p`, rolling on along its way, come up against `other` within `reach` metres? */
+export function inTheWay(p: Plane, other: Plane, reach: number): boolean {
+  const d = p.drive; if (!d) return false;
+  const c = Math.cos(other.h), s = Math.sin(other.h), { nose, length, span } = other.type;
+  for (let u = 0; u <= reach + p.type.nose; u += 5) {
+    const q = d.path.at(Math.min(d.path.length, d.s + u)), t = Math.min(nose, Math.max(nose - length, (q.x - other.x) * c + (q.z - other.z) * s));
+    if (Math.hypot(q.x - other.x - c * t, q.z - other.z - s * t) < span / 2 + 4) return true;
+  }
+  return false;
+}
+
 /** Bodies and wings, as a few points along each. */
 export function touching(a: Plane, b: Plane): boolean {
   const body = (p: Plane): [number, number, number][] => {

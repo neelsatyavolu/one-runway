@@ -15,6 +15,7 @@ for (let i = 0; i < 600 && !(await p.evaluate('!!one.game.world.over')); i++) {
 }
 await p.waitForTimeout(500);
 console.log(id, JSON.stringify(await p.evaluate('({ over: one.game.world.over, score: one.game.world.score, ...one.game.world.stats })')), JSON.stringify(used));
+console.log('end', await p.evaluate('JSON.stringify([one.game.world.crash, one.game.world.time|0, one.game.world.events.slice(-6).map((e) => [e.at|0, e.text]), one.game.world.radio.slice(-10).map((r) => r.text ?? r)])'));
 await p.screenshot({ path: `shots/keys-${id}.png` });
 const strip = p.locator('.long canvas'); await strip.click({ position: { x: 300, y: 40 } }); await p.waitForTimeout(1500); console.log('replay', await p.locator('.replay .clock').textContent()); await p.screenshot({ path: `shots/replay-${id}.png` });
 await p.getByRole('button', { name: 'Back to results' }).click(); console.log('back', await p.locator('.results').count(), 'errors', bad);
