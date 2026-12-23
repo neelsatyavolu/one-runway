@@ -57,9 +57,9 @@ const floor = () => patch(new MeshStandardMaterial({ vertexColors: true, roughne
     float m = mod(q.x, ${MODULE}), lane = abs(m - ${MODULE / 2}), bay = min(m, ${MODULE}. - m), v = mod(q.y, ${PITCH}) - ${PITCH / 2};
     float broad = texture2D(uNoise, vWorld.xz / 61.).g, mid = texture2D(uNoise, vWorld.xz / 13.).b, fine = texture2D(uNoise, vWorld.xz / 2.3).r, which = hash12(floor(vec2(q.x / ${MODULE / 2}, q.y / ${PITCH})) + 3.);
     diffuseColor.rgb *= .74 + .34 * broad + .2 * mid; diffuseColor.rgb *= mix(1., .86 + .28 * fine, shown(.3));
-    diffuseColor.rgb *= 1. - (up ? .2 : .1) * (smoothstep(.5, .1, abs(lane - .85)) * .7 + smoothstep(3.4, .6, lane) * .5) * (.5 + mid);
-    diffuseColor.rgb *= 1. - .5 * step(.35, which) * smoothstep(.75, .1, length(vec2((bay - 1.5) * .8, v)) + .35 * (mid - .5));
-    if (up) diffuseColor.rgb *= 1. - .4 * max(line(mod(q.x, 8.2) - 4.1, .03), line(mod(q.y, 10.) - 5., .03)); else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05), .6 * smoothstep(.012, .004, abs(texture2D(uNoise, vWorld.xz / 90.).b - .5)) * shown(.5));`.replaceAll(`${MODULE}.`, `${MODULE}`),
+    diffuseColor.rgb *= 1. - (up ? .2 : .1) * ((1. - smoothstep(.1, .5, abs(lane - .85))) * .7 + (1. - smoothstep(.6, 3.4, lane)) * .5) * (.5 + mid);
+    diffuseColor.rgb *= 1. - .5 * step(.35, which) * (1. - smoothstep(.1, .75, length(vec2((bay - 1.5) * .8, v)) + .35 * (mid - .5)));
+    if (up) diffuseColor.rgb *= 1. - .4 * max(line(mod(q.x, 8.2) - 4.1, .03), line(mod(q.y, 10.) - 5., .03)); else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05), .6 * (1. - smoothstep(.004, .012, abs(texture2D(uNoise, vWorld.xz / 90.).b - .5))) * shown(.5));`.replaceAll(`${MODULE}.`, `${MODULE}`),
   // the lamps stand 32.8 m apart down every other lane, in two rows
   emissive: `if (uDark > .01) { bool up = vWorld.y > 5.; vec2 q = vWorld.xz - (up ? vec2(200., 657.) : vec2(509., 584.)); q = vec2(q.x * ${C.toFixed(5)} + q.y * ${S.toFixed(5)}, q.y * ${C.toFixed(5)} - q.x * ${S.toFixed(5)});
     float u = mod(q.x - 24. + 16.4, 32.8) - 16.4, a = u * u + (q.y - 28.) * (q.y - 28.), b = u * u + (q.y - 66.) * (q.y - 66.);

@@ -64,15 +64,18 @@ export function results(game: Game, record: boolean, again: () => void, leave: (
   first.focus();
 }
 
+/** The room for it on the results sheet, so a normal shift shows whole. */
+const strip = () => Math.min(856, window.innerWidth - (window.innerWidth < 720 ? 64 : 96));
 /** The whole shift's ribbon, one long strip of asphalt. */
 function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasElement {
-  const canvas = h('canvas'), px = Math.max(850 / Math.max(60, w.time - w.opened), 0.9), from = w.opened, width = Math.min(12000, (w.time - from) * px + 40), height = 92, d = 2;
+  const canvas = h('canvas'), span = Math.max(60, w.time - w.opened), px = Math.max(strip() / span, 0.2), from = w.opened, width = Math.min(12000, span * px), height = 92, d = 2;
   canvas.width = width * d; canvas.height = height * d; canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
   const c = canvas.getContext('2d')!; c.scale(d, d);
   c.fillStyle = INK.asphalt; c.fillRect(0, 18, width, 56);
   c.fillStyle = '#eef2ea2e'; for (let x = 0; x < width; x += 26) c.fillRect(x, 45, 14, 2);
   c.font = code(12, 500); c.fillStyle = INK.soft;
-  for (let t = Math.ceil(w.scenario.start / 120) * 120 - w.scenario.start; t < w.time - from; t += 120) c.fillText(clock(w.scenario.start + t), t * px, 12);
+  const step = [120, 300, 600].find((n) => n * px > 56) ?? 600;
+  for (let t = Math.ceil(w.scenario.start / step) * step - w.scenario.start; t * px < width - 34; t += step) c.fillText(clock(w.scenario.start + t), t * px, 12);
   for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect((u.from - from) * px, u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), 21); }
   for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); const x = (e.at - from) * px; c.moveTo(x, 76); c.lineTo(x - 5, 87); c.lineTo(x + 5, 87); c.fill(); }
   if (replay) { canvas.style.cursor = 'pointer'; canvas.title = 'Click to watch that moment again'; canvas.onclick = (e) => replay(from + Math.max(0, e.offsetX / px - 12)); }

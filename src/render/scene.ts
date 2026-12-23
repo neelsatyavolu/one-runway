@@ -11,7 +11,7 @@ import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
 import { Fleet } from './fleet.ts';
 import { landMesh, picture } from './land.ts';
-import { AirfieldLights, MAST_GAP, mastMesh } from './lights.ts';
+import { AirfieldLights, MAST_GAP, approachFrames, mastMesh } from './lights.ts';
 import { marks } from './marks.ts';
 import { RouteLines } from './route.ts';
 import { harbour } from './harbour.ts';
@@ -48,6 +48,8 @@ const LOTS: readonly Lot[] = [...YARD_LOTS, { x: 884, z: 515, y: 13.4, bays: 152
 
 /** Lit by masts of its own. */
 const apronOrKerb = (x: number, z: number): boolean => x > -60 && x < 2930 && z > -200 && z < (x < 1560 ? 505 : 200);
+/** A missing file must fail here, where there is something to fall back on. */
+const found = <T>(r: Response): Promise<T> => { if (!r.ok) throw new Error(`${r.url}: ${r.status}`); return r.json() as Promise<T>; };
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -85,15 +87,15 @@ export class Airport implements View {
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 15, 'Rolling out San Diego'); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
     const [land, near, mid, far, mask, maskFar, field, detail, , things, roads, estate, lanes, lots] = await Promise.all([
-      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => r.json() as Promise<Road[]>).catch((): Road[] => [])),
-      step(fetch(`${base}world/homes.json`).then((r) => r.json() as Promise<Homes>).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
-      step(fetch(`${base}world/streets.json`).then((r) => r.json() as Promise<number[][]>).catch((): number[][] => [])),
-      step(fetch(`${base}world/lots.json`).then((r) => r.json() as Promise<CarParks>).catch((): CarParks => ({ lots: [], cars: [] }))),
+      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
+      step(fetch(`${base}world/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
+      step(fetch(`${base}world/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
+      step(fetch(`${base}world/lots.json`).then((r) => found<CarParks>(r)).catch((): CarParks => ({ lots: [], cars: [] }))),
     ]);
     const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, detail });
     const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
-    a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), carParks(lots, height, quality === 'low' ? 0.4 : 1), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), apron(), ...marks(max), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, quality === 'low' ? 0.35 : 1));
+    a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), carParks(lots, height, quality === 'low' ? 0.4 : 1), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), approachFrames(), apron(), ...marks(max), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, quality === 'low' ? 0.35 : 1));
     a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420));
     const lamps = streetLamps(roads, height, apronOrKerb, quality === 'low' ? 80 : 46); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps()], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
@@ -129,7 +131,7 @@ export class Airport implements View {
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
     this.cameras.follow(game.selected);
-    this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * 0.9 : 0;
+    this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);

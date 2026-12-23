@@ -124,7 +124,7 @@ const COLOR = /* glsl */ `
     float frame = max(line(f - 1.1, .05), line(f - 1.1 - wide, .05)) * step(y, high) * step(r, .62) * show; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08), frame * .8);
     float vent = step(.72, r) * step(1.4, f) * step(f, 3.4) * step(2.5, y) * step(y, 3.7) * show; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13) * (1. - .5 * stripe(y, .16, 0., .07)), vent);
     float rail = step(.55, y) * step(y, .78); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.02), vec3(.62, .42, .03), step(.5, fract((uv.x + y) / .9))), rail * show * .85);
-    diffuseColor.rgb *= 1. - (.32 * smoothstep(1.5, 0., y) + .16 * grime) * (.6 + .6 * grime);
+    diffuseColor.rgb *= 1. - (.32 * (1. - smoothstep(0., 1.5, y)) + .16 * grime) * (.6 + .6 * grime);
   } else if (kind == 3) {
     float seam = stripe(uv.x, 3.04, 0., .025) + stripe(uv.y, 1.52, 0., .025); vec2 id = floor(uv / vec2(3.04, 1.52));
     diffuseColor.rgb *= (1. - .3 * min(seam, 1.)) * (.97 + .05 * hash12(id)); diffuseColor.rgb *= 1. - .1 * smoothstep(.55, .9, texture2D(uNoise, vec2(uv.x / 2.3, uv.y / 40.)).r); gRough = .42;
@@ -136,11 +136,17 @@ const COLOR = /* glsl */ `
     // whole bays are either screened or open; an open one shows the lit ceiling and the backs of parked cars
     float slat = stripe(uv.x, .52, 0., .3) * step(.3, hash12(bay + 7.)); float car = step(.12, x) * step(x, .88) * step(.25, hash12(vec2(floor(uv.x / 2.73), bay.y)));
     vec3 dark = mix(vec3(.022, .023, .025), vec3(.075, .074, .07), smoothstep(2.1, 2.85, v)) + vec3(.1) * step(.93, x);
-    float body = car * smoothstep(1.16, .9, abs(mod(uv.x, 2.73) - 1.365)) * step(v, 1.75 - .25 * smoothstep(.7, 1.1, abs(mod(uv.x, 2.73) - 1.365)));
+    float body = car * (1. - smoothstep(.9, 1.16, abs(mod(uv.x, 2.73) - 1.365))) * step(v, 1.75 - .25 * smoothstep(.7, 1.1, abs(mod(uv.x, 2.73) - 1.365)));
     dark = mix(dark, vec3(.05, .055, .065) * (.5 + 2. * hash12(vec2(floor(uv.x / 2.73), bay.y + 3.))), body);
     diffuseColor.rgb = mix(diffuseColor.rgb * (.9 + .15 * grime), mix(dark, vec3(.66, .66, .64), slat * .9), open);
   } else if (kind == 6) { diffuseColor.rgb *= (1. - .28 * stripe(uv.x, .3, 0., .035)) * (.95 + .08 * grime); gRough = .5; }
-  else if (kind == 7) { diffuseColor.rgb *= .88 + .16 * stripe(uv.x, .32, 0., .16); if (vWorld.y < 10.5 && fract(uv.x / 46.) > .16) diffuseColor.rgb = vec3(.34, .36, .38) * (1. - .22 * stripe(uv.x, 5.4, 0., .16) - .12 * stripe(vWorld.y, 1.3, 0., .08)); diffuseColor.rgb *= 1. - .2 * smoothstep(2., 0., vWorld.y) - .14 * grime; gRough = .5; }
+  else if (kind == 7) { // ribbed cladding, and sliding doors in leaves with a row of panes along the top
+    diffuseColor.rgb *= .84 + .16 * stripe(uv.x, .32, 0., .16) * shown(.2); float bay = fract(uv.x / 46.) * 46.;
+    if (vWorld.y < 10.5 && bay > 7.4) { float leaf = stripe(uv.x, 5.4, 0., .2), rib = stripe(vWorld.y, 1.3, 0., .08) * shown(.2);
+      diffuseColor.rgb = vec3(.17, .2, .225) * (1. - .45 * leaf - .15 * rib) * (.92 + .16 * hash12(vec2(floor(uv.x / 5.4), 3.)));
+      if (vWorld.y > 7.6 && vWorld.y < 9.2 && leaf < .5) { diffuseColor.rgb = mix(vec3(.05, .065, .08), vec3(.75, .68, .5), uDark * .35); gRough = .2; } else gRough = .55;
+    } else { gRough = .5; if (vWorld.y > 10.5 && vWorld.y < 10.9) diffuseColor.rgb *= .6; }
+    diffuseColor.rgb *= 1. - .2 * (1. - smoothstep(0., 2., vWorld.y)) - .14 * grime; }
   else if (kind == 14) { vec2 p = vWorld.xz / vec2(1.2, .6); vec2 id = floor(vec2(p.x + .5 * mod(floor(p.y), 2.), p.y)); diffuseColor.rgb *= (.86 + .2 * hash12(id) * shown(1.)) * (1. - .3 * max(stripe(vWorld.z, .6, 0., .02), stripe(vWorld.x + .6 * mod(id.y, 2.), 1.2, 0., .02))); diffuseColor.rgb *= .8 + .3 * grime; gRough = .85; }
   else if (kind == 13) { vec2 p = vWorld.xz; diffuseColor.rgb *= .85 + .3 * texture2D(uNoise, p / 31.).g; diffuseColor.rgb += .4 * stripe(p.x, 2.7, 0., .12) * step(.35, fract(p.y / 17.)); }
   else if (kind == 11) { diffuseColor.rgb *= 1. - .55 * stripe(vWorld.y, .24, 0., .12); }
@@ -151,7 +157,7 @@ export function facade(): MeshStandardMaterial {
     surface: 'roughnessFactor = mix(gRough, .09, gGlass); metalnessFactor = 0.;',
     emissive: /* glsl */ `totalEmissiveRadiance += gSeen; int kind = int(floor(vColor.a * 32. + .5));
       if (uDark > .01) {
-        if (kind == 2) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .55) * uDark * .5 * smoothstep(.5, 0., abs(fract(vSurf.x / 12.2) - .5)) * smoothstep(0., 4.4, vWorld.y);
+        if (kind == 2) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .55) * uDark * .5 * (1. - smoothstep(0., .5, abs(fract(vSurf.x / 12.2) - .5))) * smoothstep(0., 4.4, vWorld.y);
         if (kind == 6) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .55) * uDark * .5;
         if (kind == 5) totalEmissiveRadiance += vec3(1., .88, .66) * .13 * uDark * step(1.9, mod(vWorld.y + 3.1, 3.2));
         if (kind == 12) totalEmissiveRadiance += vec3(.5, .75, .8) * .05 * uDark; }`,

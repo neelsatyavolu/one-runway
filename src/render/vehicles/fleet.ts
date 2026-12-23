@@ -25,6 +25,7 @@ export class Set3 {
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.m = this.mesh.instanceMatrix.array as Float32Array;
   }
   get full(): boolean { return this.n >= this.most; }
+  get roomy(): boolean { return this.n < this.most * 0.8; }
   clear(): void { this.n = 0; }
   /** At (x, y, z), nose along (dx, dy, dz), a unit vector. */
   aim(x: number, y: number, z: number, dx: number, dy: number, dz: number, colour: readonly number[] = PLAIN, size = 1): void {

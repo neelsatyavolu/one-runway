@@ -16,7 +16,7 @@ export class Smoke {
       transparent: true, depthWrite: false, blending: NormalBlending, uniforms: { uPixels: this.uPixels, uNoise: shared.uNoise, uDark: shared.uDark },
       vertexShader: 'attribute vec3 look; uniform float uPixels; varying vec2 vL; varying float vSeed; void main(){ vec4 v = modelViewMatrix * vec4(position,1.); gl_Position = projectionMatrix * v; gl_PointSize = min(look.x * uPixels / max(1., -v.z), 700.); vL = look.yz; vSeed = fract(position.y * 3.7 + look.x); }',
       fragmentShader: `uniform sampler2D uNoise; uniform float uDark; varying vec2 vL; varying float vSeed; void main(){ vec2 p = gl_PointCoord - .5; float r = length(p) * 2.; float n = texture2D(uNoise, gl_PointCoord * .35 + vSeed).b;
-        float a = smoothstep(1., .1, r + (n - .5) * .7) * vL.x; vec3 c = mix(vec3(.62,.63,.65), vec3(.035), vL.y) * mix(1., .13, uDark); gl_FragColor = vec4(c * (.8 + .4 * n), a);
+        float a = (1. - smoothstep(.1, 1., r + (n - .5) * .7)) * vL.x; vec3 c = mix(vec3(.62,.63,.65), vec3(.035), vL.y) * mix(1., .13, uDark); gl_FragColor = vec4(c * (.8 + .4 * n), a);
         #include <colorspace_fragment>
       }`,
     }));

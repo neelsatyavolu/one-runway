@@ -30,7 +30,7 @@ const material = () => patch(new MeshStandardMaterial({ roughness: 0.9, envMapIn
   pars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; float gPane = 0.; float gLit = 0.;',
   color: `if (vWall > .5) {
       float n = max(1., floor(vAt.z / 3.1)), u = (vAt.x / vAt.z + .5) * n, storey = floor(vAt.y / 2.9), v = vAt.y - storey * 2.9; vec2 w = vec2(fwidth(u) * 3.1, fwidth(vAt.y)); float cell = hash12(vec2(floor(u), storey) + vSeed * 91.);
-      float side = smoothstep(.62, .62 - max(w.x, .03), abs(fract(u) - .5) * 3.1), up = smoothstep(.9, .9 + max(w.y, .03), v) * smoothstep(2.15, 2.15 - max(w.y, .03), v); gPane = side * up * step(.22, cell) * step(0., vAt.y); gLit = cell;
+      float side = (1. - smoothstep(.62 - max(w.x, .03), .62, abs(fract(u) - .5) * 3.1)), up = smoothstep(.9, .9 + max(w.y, .03), v) * (1. - smoothstep(2.15 - max(w.y, .03), 2.15, v)); gPane = side * up * step(.22, cell) * step(0., vAt.y); gLit = cell;
       diffuseColor.rgb *= .86 + .28 * texture2D(uNoise, vec2(vAt.x, vAt.y) / 5. + vSeed).b; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .037, .045), gPane);
     } else { diffuseColor.rgb = vRoof * (.75 + .5 * texture2D(uNoise, vWorld.xz / 6.).b); diffuseColor.rgb *= 1. - .22 * stripe(vWorld.y, .34, 0., .07) * shown(.3); }`,
   surface: 'roughnessFactor = mix(roughnessFactor, .15, gPane);',

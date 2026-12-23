@@ -85,8 +85,11 @@ const COLOR = /* glsl */ `
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
   { float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
+  if (p.x > -340. && p.x < -50. && abs(p.y) < 170.) { // the overrun at the bay end, blue in the picture
+    float in_ = smoothstep(-340., -320., p.x) * smoothstep(-.012, .012, c.b - c.r + n1 * .01) * (1. - smoothstep(140., 170., abs(p.y)));
+    c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), in_); }
   { // the town seen from a plane: read the blurred picture as street, yard, slab or garden, and draw that instead
-    float town = smoothstep(0., 50., max(max(-300. - p.x, p.x - 2990.), max(-mix(300., 400., smoothstep(1180., 1240., p.x)) - p.y, p.y - mix(880., 520., smoothstep(700., 760., p.x))))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
+    float town = smoothstep(0., 50., max(max(-110. - p.x, p.x - 2990.), max(-mix(300., 400., smoothstep(1180., 1240., p.x)) - p.y, p.y - mix(880., 520., smoothstep(700., 760., p.x))))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
     if (town > 0.) {
       float ragged = n2 * .7 + n1 * .5, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
       float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = smoothstep(.27, .3, light + ragged * .06);
@@ -162,13 +165,13 @@ const COLOR = /* glsl */ `
       float dig = step(556., p.x) * step(p.x, 926.) * step(226., p.y) * step(p.y, 352.); vec3 earth = vec3(.29, .215, .145) * mix(1., gGrain.b, .9) * (1. + n2 * .5 + n3 * .5);
       earth *= 1. - .22 * max(stripe(p.y + n2 * 6., 9., 0., .6), stripe(p.y + n2 * 6., 9., 2.1, 2.7)) * shown(1.); earth *= 1. - .35 * smoothstep(.66, .8, texture2D(uNoise, p / 31. + .2).b);
       cover = mix(cover, earth, dig);
-      c = mix(c, mix(cover, planted, smoothstep(372., 380., p.y) * smoothstep(-2., -4., edge)), site * .94); }
+      c = mix(c, mix(cover, planted, smoothstep(372., 380., p.y) * (1. - smoothstep(-4., -2., edge))), site * .94); }
     // the strip between Terminal 2 and its ramp, where the picture shows walls leaning over
     if (p.x < 640. && p.y > 196. && p.y < 600. && pave < 1.) c = mix(c, vec3(.27, .262, .242) * gGrain.g * (1. + n2 * .3), max(smoothstep(-17., -11., edge), 1. - smoothstep(500., 516., p.x)) * .97);
     if (pave > 0.) {
       float runway = clamp(rw / max(fwidth(rw), .05) + .5, 0., 1.);
       // concrete on the aprons, asphalt where planes roll
-      float slab = max(smoothstep(131., 133., p.y), max(smoothstep(-150., -152., p.y), (1. - smoothstep(520., 523., p.x)) * smoothstep(84., 86., p.y)));
+      float slab = max(smoothstep(131., 133., p.y), max((1. - smoothstep(-152., -150., p.y)), (1. - smoothstep(520., 523., p.x)) * smoothstep(84., 86., p.y)));
       vec2 q = p / 7.62, cell = floor(q);
       float own = hash12(cell);
       vec3 concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .13 * shown(9.) + n2 * .16 + n3 * .2) * gGrain.g;
@@ -257,7 +260,7 @@ const EMISSIVE = /* glsl */ `
     float lamp = step(some, hash12(cell)) * exp(-pow(length(vWorld.xz - at) / r, 2.)) * smoothstep(.12, .2, lum) * (3.2 / r) * (3.2 / r + .25);
     float outside = 1. - smoothstep(-40., 0., min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z)));
     // from close by a lamp lights a wide patch of ground; from far off it is a point
-    float by = 1. - smoothstep(.12, .6, px), patchy = step(some, hash12(cell)) * smoothstep(.12, .2, lum) / (1. + pow(length(vWorld.xz - at) / 6.5, 2.)) * smoothstep(17., 8., length(vWorld.xz - at));
+    float by = 1. - smoothstep(.12, .6, px), patchy = step(some, hash12(cell)) * smoothstep(.12, .2, lum) / (1. + pow(length(vWorld.xz - at) / 6.5, 2.)) * (1. - smoothstep(8., 17., length(vWorld.xz - at)));
     lamp *= 1. - by; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .44) * patchy * by * uDark * outside * 1.1;
     totalEmissiveRadiance += (diffuseColor.rgb + .02) * vec3(1., .72, .42) * street * street * 1.5 * uDark;
     totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * .10) * uDark * outside;

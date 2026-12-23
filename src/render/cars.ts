@@ -50,8 +50,8 @@ export class Cars {
   get count(): number { return this.cars.length; }
   update(dt: number, eye: { x: number; y: number; z: number }, pixels: number, ratio: number): void {
     const lit = this.lights.begin(pixels, ratio);
-    // when the full models run out, only the nearer cars get one: it is never the car in front of you that goes without
-    this.reach = [...this.near.values()].some((s) => s.full) ? this.reach * 0.93 : Math.min(NEAR, this.reach * 1.01);
+    // it settles between nearly full and roomy, so nothing flickers. When the full models run out, only the nearer cars get one: it is never the car in front of you that goes without
+    const sets = [...this.near.values()]; if (sets.some((s) => s.full)) this.reach *= 0.95; else if (sets.every((s) => s.roomy)) this.reach = Math.min(NEAR, this.reach * 1.01);
     const near = this.reach ** 2; this.far.clear(); for (const s of this.near.values()) s.clear();
     const show = (kind: Kind, colour: readonly number[], x: number, y: number, z: number, dx: number, dy: number, dz: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; const set = this.near.get(kind)!; (d < near && !set.full ? set : this.far).aim(x, y, z, dx, dy, dz, colour); };
     for (const c of this.cars) {

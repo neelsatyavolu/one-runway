@@ -34,7 +34,7 @@ for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED]:
         if q.is_empty or q.geom_type != 'Polygon' or q.area < 500: continue
         r = np.array(q.minimum_rotated_rectangle.exterior.coords)[:3]; a, b = r[1] - r[0], r[2] - r[1]; d = a if np.hypot(*a) > np.hypot(*b) else b
         turn = math.atan2(d[1], d[0]); flat = affinity.rotate(q, -turn, origin=(0, 0), use_radians=True); x0, z0, x1, z1 = flat.bounds
-        lots.append({'p': [round(v, 1) for c in q.exterior.coords[:-1] for v in c], 'h': [[round(v, 1) for c in i.coords[:-1] for v in c] for i in q.interiors], 't': round(turn, 4), 'z': round(z0, 1)})
+        lots.append({'p': [round(v, 1) for c in q.exterior.coords[:-1] for v in c], 'h': [[round(v, 1) for c in i.coords[:-1] for v in c] for i in q.interiors], 't': round(turn, 4), 'x': round(x0, 1), 'z': round(z0, 1)})
         full = rng.uniform(.35, .85); inner = flat.buffer(-1.2); z = z0 + 3
         while z < z1:  # rows 17 m apart, two deep: cars at 3 and 14 from the last aisle
             for off in (0, 11.2):

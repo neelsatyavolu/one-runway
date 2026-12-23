@@ -162,10 +162,23 @@ function pools(): void {
 }
 /** Floodlights along the roof edge wherever a terminal faces the ramp: x, z, and the way they point. */
 export const FLOODS: readonly (readonly [number, number, number, number])[] = TERMINALS.flatMap((t) => { const out: [number, number, number, number][] = []; along(t.p, 24, (x, z, _h, nx, nz) => { if (paved(x + nx * 22, z + nz * 22)) out.push([x, z, nx, nz]); }); return out; });
+/** The approach lights west of the runway stand on light frames; over the bay, on piles. */
+export function approachFrames(): Mesh {
+  const b = new Builder();
+  const orange: RGB = [0.62, 0.3, 0.09], steel: RGB = [0.5, 0.51, 0.51], pile: RGB = [0.36, 0.33, 0.29], end = RUNWAY.thresholds['09'];
+  for (let k = 5; k <= 11; k++) {
+    const x = end - k * 61, top = x < -90 ? 2.9 : 0.5;
+    b.box(x, top - 0.18, 0, 0.18, 0.18, 13, orange);
+    if (top < 1) continue;
+    b.box(x, top - 1.3, 0, 0.12, 0.12, 13, orange);
+    for (let z = -6; z <= 6; z += 3) b.box(x, top - 1.3, z, 0.12, 1.2, 0.12, orange);
+    for (const z of [-4.5, 4.5]) b.tube(x, -14, z, 0.22, 14 + top - 1.2, pile, 0.22, 6);
+    b.box(x, top - 1.62, 0, 1.6, 0.14, 13, steel);
+  }
+  const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'frames' })); m.castShadow = true; return m;
+}
 export function mastMesh(): Mesh {
   const b = new Builder();
   for (const [x, y, z] of MASTS) { b.tube(x, 0, z, 0.32, y, [0.4, 0.41, 0.42], 0.16, 6); b.box(x, y - 0.4, z, 3.6, 0.7, 0.8, [0.3, 0.31, 0.32]); }
-  // approach lights stand on frames west of the runway
-  for (let k = 5; k <= 11; k++) b.box(RUNWAY.thresholds['09'] - k * 61, k > 6 ? -4 : 0, 0, 0.3, k > 6 ? 7 : 0.5, 13, [0.5, 0.35, 0.1]);
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'masts', uniforms: { uGap: MAST_GAP }, pars: 'uniform float uGap;', color: 'if (hash12(floor(gl_FragCoord.xy)) > smoothstep(uGap - 14., uGap, distance(vWorld.xz, cameraPosition.xz)) + step(uGap, .5)) discard;' })); m.castShadow = true; return m;
 }
