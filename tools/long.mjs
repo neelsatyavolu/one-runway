@@ -9,7 +9,10 @@ for (let n = 0; n < 12; n++) { const i = n % 6; // twice round: the second shoul
   await p.locator('.shift').nth(i).click(); await p.waitForTimeout(300);
   for (let k = 0; k < 8; k++) { await p.evaluate(`one.skip(${i === 5 ? 200 : 90})`); await p.waitForTimeout(150); }
   await look(`round ${n < 6 ? 1 : 2} shift ${i}`);
-  if (await p.evaluate('!one.game.world.over')) { await p.keyboard.press('Space'); await p.getByRole('button', { name: 'End shift' }).click(); } else await p.getByRole('button', { name: 'Back to shifts' }).click();
+  // the shift may end by itself at any moment, so go by what is on the screen
+  if (await p.evaluate('!one.game.world.over')) await p.keyboard.press('Space');
+  await p.waitForTimeout(400);
+  if (!(await p.locator('.shift').first().isVisible())) await p.getByRole('button', { name: /^(End shift|Back to shifts)$/ }).first().click();
   await p.waitForTimeout(300);
 }
 await look('title again'); console.log('errors', bad); await b.close();
