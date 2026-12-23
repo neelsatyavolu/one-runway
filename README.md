@@ -7,8 +7,9 @@ A tower-control game that runs in the browser. You have San Diego's only runway,
 - Tell arrivals to speed up, slow down, extend, land or go around, then pick their exit and the way to the gate.
 - Departures push back and ask to taxi. Hover over a route to see it on the airport. Line them up, clear them, or make it immediate.
 - Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
+- Drag to move, right-drag to turn, scroll to zoom: from the whole airport down to a single gate. Click a plane and its options open beside it.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits.
-- Six shifts: a lesson, a busy afternoon, fog, a wind change that turns the runway round, the 23:30 curfew, and one without an end.
+- Six shifts: a lesson, a busy afternoon, fog, a wind change that turns the runway round, the 23:30 curfew, and an open shift with your own traffic, sky and hour that lasts until your third close call.
 
 Not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Not for navigation.
 
@@ -39,4 +40,4 @@ Node 22 or later. There is no server: `dist/` works from any static host. Add `?
 
 ## Licence
 
-GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their authors, sources and conversion scripts are in `licences/aircraft`. Map data © OpenStreetMap contributors, ODbL. Airline names and liveries belong to their owners.
+GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their authors, sources and conversion scripts are in `licences/aircraft`. Ground grain is from Poly Haven, CC0. Map data © OpenStreetMap contributors, ODbL. Airline names and liveries belong to their owners.

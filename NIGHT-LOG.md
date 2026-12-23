@@ -38,7 +38,7 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - The larger ones: Show me now flies alongside planes in the air; lessons no longer cover the card on a phone; the card scrolls on a phone held sideways; pinches and right-clicks choose nothing; F6 opens every button to the keyboard; the camera cannot pass through a wall; See whole route keeps clear of the panels.
 - On a phone the open list now ends above the card. Mouse-only shift at 390 wide: 0 missed clicks (was 2).
 
-## Sound, surroundings, Open Shift (01:20 to 01:40)
+## Sound, surroundings, Open Shift (01:20 to 01:30)
 - **Sound:** gates hum, roads rush, the bay laps and wind grows with height; engines whine from the front and roar from behind. `tools/loud.mjs`: -29 to -37 dB at rest, -15 dB beside a takeoff, never clips.
 - **Quality settings** at 2560x1440: Low 5.3-6.4 ms, Medium 6.4-8.3, High 4.0-6.9 a frame, on a busy Mac (the order is noise; all are far under 16.7).
 - **Surroundings:** 142 km of real roads are now surfaces with lane lines (they were smears in the photo); photo boats are gone from the bay; dark roofs are solar panels; cracks and landing lights corrected.
