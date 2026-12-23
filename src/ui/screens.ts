@@ -19,7 +19,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
   const fresh = !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
-      h('p.lead', {}, 'San Diego has a single runway and a plane every ninety seconds. You have the tower.'),
+      h('p.lead', {}, `San Diego has one runway and a plane every ninety seconds. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the runway clear.`),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
       ...SCENARIOS.map(row), own,
@@ -51,31 +51,31 @@ export function results(game: Game, record: boolean, again: () => void, leave: (
   const w = game.world, s = w.stats, crash = w.over === 'crash';
   const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time - w.opened)) * 3600;
   const fig = (name: string, value: string, big = false) => h('div', { className: big ? 'big' : '' }, h('dt', {}, name), h('dd.code', {}, value));
-  const headline = crash ? 'Two planes met' : w.over === 'relieved' && w.score < w.scenario.target ? 'Three close calls' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
-  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? '' : `${w.scenario.target} points makes a good shift.`}`;
+  const headline = crash ? 'Two planes met' : w.over === 'relieved' ? 'Three close calls' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
+  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? (w.over === 'relieved' ? 'Still a good shift.' : '') : `${w.scenario.target} points makes a good shift.`}`;
   const notable = w.events.filter((e) => e.points <= -50 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
   const first = h('button.cmd.main', { type: 'button', onclick: again }, 'Play again');
   box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),
     h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
     h('div.long', { tabIndex: 0, 'aria-label': 'The whole shift on the runway' }, unrolled(w, replay)),
-    replay ? h('p.tip', {}, 'Click the runway strip, or a moment below, to watch it again.') : null,
+    replay ? h('p.tip', {}, `Red marks cost points, green ones earned a bonus. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the strip, or a moment below, to watch it again.`) : null,
     h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at - w.opened)), replay ? h('button', { type: 'button', title: 'Watch it again', onclick: () => replay(e.at - 12) }, e.text) : e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
     h('div.row', {}, first, replay ? h('button.cmd', { type: 'button', onclick: () => replay(w.opened) }, 'Watch the shift') : null, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
-  first.focus();
+  first.focus({ preventScroll: true });
 }
 
 /** The room for it on the results sheet, so a normal shift shows whole. */
 const strip = () => Math.min(856, window.innerWidth - (window.innerWidth < 720 ? 64 : 96));
 /** The whole shift's ribbon, one long strip of asphalt. */
 function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasElement {
-  const canvas = h('canvas'), span = Math.max(60, w.time - w.opened), px = Math.max(strip() / span, 0.2), from = w.opened, width = Math.min(12000, span * px), height = 92, d = 2;
+  const canvas = h('canvas'), span = Math.max(60, w.time - w.opened), px = Math.max(strip() / span, 0.09), from = w.opened, width = Math.min(12000, span * px), height = 92, d = 2;
   canvas.width = width * d; canvas.height = height * d; canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
   const c = canvas.getContext('2d')!; c.scale(d, d);
   c.fillStyle = INK.asphalt; c.fillRect(0, 18, width, 56);
   c.fillStyle = '#eef2ea2e'; for (let x = 0; x < width; x += 26) c.fillRect(x, 45, 14, 2);
   c.font = code(12, 500); c.fillStyle = INK.soft;
-  const step = [120, 300, 600].find((n) => n * px > 56) ?? 600;
-  for (let t = Math.ceil(w.scenario.start / step) * step - w.scenario.start; t * px < width - 34; t += step) c.fillText(clock(w.scenario.start + t), t * px, 12);
+  const step = [120, 300, 600, 1200].find((n) => n * px > 56) ?? 1800;
+  for (let t = Math.ceil(w.scenario.start / step) * step - w.scenario.start; t * px < width - 40; t += step) c.fillText(clock(w.scenario.start + t), t * px, 12);
   for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect((u.from - from) * px, u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), 21); }
   for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); const x = (e.at - from) * px; c.moveTo(x, 76); c.lineTo(x - 5, 87); c.lineTo(x + 5, 87); c.fill(); }
   if (replay) { canvas.style.cursor = 'pointer'; canvas.title = 'Click to watch that moment again'; canvas.onclick = (e) => replay(from + Math.max(0, e.offsetX / px - 12)); }

@@ -15,9 +15,9 @@ export class Card {
   /** The space the card takes now, for tags to keep clear of. */
   box: Box | null = null;
   private readonly name = h('b.code'); private readonly type = h('span.type'); private readonly state = h('span.state'); private readonly figure = h('span.num.code');
-  private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly note = h('p.note', { role: 'status' });
+  private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly note = h('p.note', { role: 'status' }); private readonly advice = h('p.note.advice', { role: 'status' });
   private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
-  private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 292, h: 200 };
+  private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 348, h: 200 };
   private route: readonly P2[] = []; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
   private readonly game: Game; private readonly view: View;
 
@@ -26,7 +26,7 @@ export class Card {
     this.show.onclick = () => { if (game.selected) view.show(game.selected); };
     this.follow.onclick = () => { if (game.selected) view.setCamera(view.mode === 'follow' ? 'tower' : 'follow', game.selected); };
     this.root.append(h('header', {}, h('div', {}, this.name, this.type), h('button.close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => game.select(null) }, '×'), this.state, this.figure),
-      this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
+      this.advice, this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
     this.root.onpointerenter = (e) => { this.over = e.pointerType === 'mouse'; }; this.root.onpointerleave = () => { this.over = false; };
     new ResizeObserver(() => { this.size = { w: this.root.offsetWidth, h: this.root.offsetHeight }; }).observe(this.root);
   }
@@ -36,7 +36,7 @@ export class Card {
     if (this.root.hidden !== !p) this.root.hidden = !p;
     if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; return; }
     if (p.id !== this.who) { this.who = p.id; this.at = this.rest = null; this.side = null; }
-    this.write(p); this.commands(); this.routes(p); this.say(now, fit); this.place(p, free, taken, sheet);
+    this.write(p); this.commands(!fit || fit.ok ? null : fit.lineUp ? 'lineup' : ''); this.routes(p); this.say(now, fit); this.place(p, free, taken, sheet);
   }
   private write(p: Plane): void {
     const d = describe(p);
@@ -44,10 +44,11 @@ export class Card {
     cls(this.root, 'dep', !p.arrival); cls(this.root, 'wants', d.wants);
     text(this.follow, this.view.mode === 'follow' ? 'Stop following' : 'Follow');
   }
-  private commands(): void {
-    const g = this.game, list = g.commands(), key = `${this.who}|${list.map((c) => `${c.id}${c.label}${c.main ?? ''}`).join()}|${g.menu?.kind}`;
+  /** `instead`: it is not safe to go now, so takeoff may not look like the thing to press; perhaps something else does. */
+  private commands(instead: string | null): void {
+    const g = this.game, list = g.commands().map((c) => (instead === null ? c : { ...c, main: c.id === 'takeoff' ? false : c.main || c.id === instead })), key = `${this.who}|${list.map((c) => `${c.id}${c.label}${c.main ?? ''}`).join()}|${g.menu?.kind}`;
     if (key === this.key) return; this.key = key;
-    this.list.replaceChildren(...list.map((c) => h('button', { type: 'button', 'data-id': c.id, className: `cmd${c.main ? ' main' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)));
+    this.list.replaceChildren(...list.map((c) => h('button', { type: 'button', 'data-id': c.id, className: `cmd${c.main ? ' main' : c.id === 'takeoff' ? ' wide' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)));
     this.list.hidden = !!g.menu || !list.length;
   }
   private routes(p: Plane): void {
@@ -70,7 +71,8 @@ export class Card {
   }
   private say(now: number, fit: Fit | null): void {
     const last = this.game.lastReply, reply = last && now - last.at < 4000 && !last.reply.ok ? last.reply.text : null;
-    text(this.note, reply ?? (fit ? `${fit.ok ? '✓ ' : ''}${fit.reason}` : '')); cls(this.note, 'good', !reply && !!fit?.ok); cls(this.note, 'poor', !!reply || (!!fit && !fit.ok));
+    text(this.note, reply ?? ''); cls(this.note, 'poor', !!reply);
+    text(this.advice, fit ? `${fit.ok ? '✓ ' : ''}${fit.reason}` : ''); cls(this.advice, 'good', !!fit && (fit.ok || !!fit.lineUp)); cls(this.advice, 'poor', !!fit && !fit.ok && !fit.lineUp);
   }
   private place(p: Plane, free: Box, taken: readonly Box[], sheet: boolean): void {
     const s = this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);

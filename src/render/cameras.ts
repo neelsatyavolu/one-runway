@@ -21,7 +21,7 @@ function start(mode: CameraMode, end: '27' | '09'): Orbit {
     case 'runway': { const d = direction(end), t = RUNWAY.thresholds[end]; return { x: t - d * 40, y: 2, z: 6, far: 430, yaw: Math.atan2(-130, -d * 400), tilt: 0.075, fov: 36 }; }
     case 'overhead': return { x: 1330, y: 0, z: 70, far: 2480, yaw: -SOUTH, tilt: 1.02, fov: 40 };
     // a tall screen looks down from higher up: from the cab, half of it would be the dirt below
-    default: if (innerWidth < innerHeight) return { x: 1420, y: 0, z: 130, far: 520, yaw: SOUTH, tilt: 0.36, fov: 36 }; else { // from the cab, a little along the field, so that the runway has some depth and the terminal stands beside the list
+    default: if (innerWidth < innerHeight) return { x: 1420, y: 0, z: 178, far: 520, yaw: SOUTH, tilt: 0.36, fov: 36 }; else { // from the cab, a little along the field, so that the runway has some depth and the terminal stands beside the list
       const tilt = 0.112, far = TOWER.y / Math.sin(tilt), yaw = SOUTH + 0.27, flat = Math.cos(tilt) * far; return { x: TOWER.x + Math.cos(yaw) * flat, y: 0, z: TOWER.z + Math.sin(yaw) * flat, far, yaw, tilt, fov: 29 }; }
   }
 }

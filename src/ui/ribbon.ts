@@ -59,7 +59,7 @@ export class Ribbon {
 
     const list = slots(world).filter((s) => s.from < AHEAD);
     this.hits = [];
-    let free = 0;
+    let free = 0; const fit = selected && !selected.takeoff ? fitNow(world, selected) : null;
     const spans = list.map((s) => { const x0 = at(s.from); return [x0, Math.max(x0 + 18, Math.min(w, at(Math.min(s.to, AHEAD))))] as const; });
     for (const [i, s] of list.entries()) if (s.heavy) { // wake: a tail that fades, under every block
       const x1 = spans[i]![1];
@@ -69,14 +69,13 @@ export class Ribbon {
     }
     for (const [i, s] of list.entries()) {
       const [x0, x1] = spans[i]!;
-      if (s.from - free > 14 && at(s.from) - at(free) > 40) {
+      if (s.from - free > 14 && at(s.from) - at(Math.max(free, fit?.to ?? 0)) > 40) { // the gap's length, beside the outline of what is chosen and never under it
         c.font = code(12, 500); c.fillStyle = INK.soft; c.textAlign = 'center';
-        c.fillText(`${Math.round(s.from - free)}s`, (at(free) + x0) / 2, top + 10);
+        c.fillText(`${Math.round(s.from - free)}s`, (at(Math.max(free, fit?.to ?? 0)) + x0) / 2, top + 10);
       }
       this.block(s.plane, s.kind, x0, x1, top + 6, bed - 12, s.plane === selected?.id, hot.has(s.plane), open(x0, x1, spans.slice(i + 1)), s.waiting);
       free = Math.max(free, s.to);
     }
-    const fit = selected && !selected.takeoff ? fitNow(world, selected) : null;
     if (fit) {
       const x0 = at(0), x1 = at(fit.to);
       c.setLineDash([5, 4]); c.lineWidth = 2; c.strokeStyle = fit.ok ? INK.clear : INK.conflict;

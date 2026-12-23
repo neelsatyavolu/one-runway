@@ -12,20 +12,20 @@ const line = (name: string) => { const p = document.createElementNS(NS, 'path');
 
 export class Tags {
   hover: string | null = null; hidden = false;
-  private readonly svg = document.createElementNS(NS, 'svg'); private readonly lines = line('lead'); private readonly mark = line('mark'); private readonly soft = line('mark soft');
+  private readonly svg = document.createElementNS(NS, 'svg'); private readonly under = line('lead under'); private readonly lines = line('lead'); private readonly mark = line('mark'); private readonly soft = line('mark soft');
   private readonly tags = new Map<string, Tag>(); private readonly pointers = new Map<string, HTMLButtonElement>(); private last = new Map<string, number>();
   private readonly box: HTMLElement; private readonly game: Game; private readonly view: View;
 
   constructor(box: HTMLElement, game: Game, view: View) {
     this.box = box; this.game = game; this.view = view;
-    this.svg.append(this.lines, this.soft, this.mark); box.replaceChildren(this.svg);
+    this.svg.append(this.under, this.lines, this.soft, this.mark); box.replaceChildren(this.svg);
   }
   /** What a tag says: more when it matters, less from far away. */
   private words(p: Plane, near: number, hot: boolean): string {
     const d = describe(p);
     if (d.wants) return d.figure && d.figure.includes(':') ? `${d.state} ${d.figure}` : d.state;
     if (p.phase === 'final' || p.phase === 'pattern') return d.figure;
-    if (near > 1500 && !hot) return '';
+    if ((near > 1500 || p.phase === 'gate') && !hot) return '';
     if (p.phase === 'taxiOut' && d.side === '' && d.figure) return `${d.state === 'Taxiing' ? 'To' : `${d.state},`} ${d.figure}`;
     return d.state;
   }
@@ -34,7 +34,7 @@ export class Tags {
     const rank = (p: Plane) => (p.id === chosen ? 0 : p.id === this.hover ? 1 : describe(p).wants ? 2 : p.phase === 'gate' || p.phase === 'parked' ? 9 : 4);
     const planes = [...g.world.planes].sort((a, b) => rank(a) - rank(b)), wanted = new Set<string>();
     for (const p of planes) {
-      const s = this.view.spot(p.id), d = describe(p), still = p.phase === 'parked' || p.phase === 'gate';
+      const s = this.view.spot(p.id), d = describe(p), still = p.phase === 'parked' || p.phase === 'gate' && p.due > 1e8;
       if (!s) continue;
       const seen = s.on && holds(free, s.x, s.y);
       if (!seen) { if (d.wants && p.id !== chosen) away.push({ p, x: s.x, y: s.y }); continue; }
@@ -53,11 +53,11 @@ export class Tags {
       const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; if (t.root.hidden) t.root.hidden = false;
       t.root.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px)`;
       const x = Math.min(q.x + t.w - 6, Math.max(q.x + 6, s.x)), y = q.y > s.y ? q.y : q.y + 24;
-      path += `M${x.toFixed(1)} ${y.toFixed(1)}L${s.x.toFixed(1)} ${s.y.toFixed(1)}`;
+      path += `M${x.toFixed(1)} ${y.toFixed(1)}L${s.x.toFixed(1)} ${s.y.toFixed(1)}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0`; // ending in a dot on the plane
     }
     const c = card && chosen ? this.view.spot(chosen) : null;
     if (card && c) { const [x, y] = nearestOn(card, c.x, c.y); path += `M${x.toFixed(1)} ${y.toFixed(1)}L${c.x.toFixed(1)} ${c.y.toFixed(1)}`; }
-    this.lines.setAttribute('d', path);
+    this.lines.setAttribute('d', path); this.under.setAttribute('d', path);
     for (const [id, t] of this.tags) if (!wanted.has(id)) { t.root.remove(); this.tags.delete(id); } else if (!shown.has(id) && !t.root.hidden) t.root.hidden = true;
     this.brackets(this.mark, chosen); this.brackets(this.soft, this.hover === chosen ? null : this.hover);
     this.point(listed ? [] : away, free, [...taken, ...placed.map((q) => ({ x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 }))]);

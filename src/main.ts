@@ -34,7 +34,7 @@ function begin(scenario: Scenario, demo = false): void {
   playing = scenario; // as chosen, before the settings are applied
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
-  ended = false; reach(true);
+  ended = false; reach(true); document.body.classList.remove('ended');
   hud = new Hud(game, view, { pause, sound: () => sound.toggle(), muted: sound.muted });
   view.setRoutes(null, []);
   game.onReply = (r) => sound.click(r.ok);
@@ -62,7 +62,7 @@ function pause(): void {
   screens.paused(store.settings(), change, pause, () => begin(playing), title);
 }
 function finish(): void {
-  ended = true; reach(false);
+  ended = true; reach(false); document.body.classList.add('ended');
   best = store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
   results(best);
 }

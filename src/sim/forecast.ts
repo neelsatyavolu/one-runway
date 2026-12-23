@@ -4,7 +4,7 @@ import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
 
 export interface Slot { plane: string; kind: 'land' | 'depart' | 'cross'; from: number; to: number; heavy: boolean; waiting?: boolean }
-export interface Fit { from: number; to: number; ok: boolean; spare: number; reason: string }
+export interface Fit { from: number; to: number; ok: boolean; spare: number; reason: string; lineUp?: boolean }
 
 /** Seconds from now until the plane crosses the threshold. */
 export function secondsOut(p: Plane): number {
@@ -44,10 +44,10 @@ export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   const next = all.find((s) => s.from > 0);
   const spare = (next?.from ?? 999) - to;
   const first = all.find((s) => s.waiting);
-  if (first) return { from, to, ok: false, spare: -1, reason: `${first.plane} is ahead on the runway` };
+  if (first) return { from, to, ok: false, spare: -1, reason: `Wait: ${first.plane} is ahead on the runway` };
   // behind a landing plane it can already line up, unless another departure is on its way to the same spot
   const landed = !all.some((s) => s.from <= 0 && s.kind === 'depart') && all.find((s) => s.from <= 0 && s.kind === 'land' && world.plane(s.plane)?.phase === 'rollout');
-  if (free > getOn + 2 && landed && p.phase === 'holding') return { from, to, ok: false, spare: -(free - getOn), reason: `Line up now, go when ${landed.plane} is off` };
+  if (free > getOn + 2 && landed && p.phase === 'holding') return { from, to, ok: false, spare: -(free - getOn), reason: `Line up now, go when ${landed.plane} is off`, lineUp: true };
   if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
   if (wake > 1) return { from, to, ok: false, spare: -wake, reason: `Wake: wait ${Math.round(wake)} s` };
   if (spare < 0) return { from, to, ok: false, spare, reason: `Gap too small: ${Math.round(next!.from)} s, needs ${Math.round(to)} s` };
