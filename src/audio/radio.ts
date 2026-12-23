@@ -21,6 +21,8 @@ export class Radio {
     const curve = new Float32Array(1025); for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 512 - 1) * 2.2) / Math.tanh(2.2); rough.curve = curve;
     low.connect(mid).connect(press).connect(rough).connect(high).connect(this.gain).connect(out);
   }
+  /** Somebody is on the air. */
+  get talking(): boolean { return this.busy; }
   set(level: number): void { this.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05); if (!level) this.hush(); }
   hush(): void { this.turn++; this.line.length = 0; this.busy = false; for (const s of this.playing) try { s.stop(); } catch { /* it had already ended */ } this.playing = []; }
   say(text: string, side: Side, plane: string): void {

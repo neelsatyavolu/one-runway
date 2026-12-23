@@ -162,6 +162,7 @@ group('engines', () => {
     const at = (n: number, toward: number, gliding = false) => mix({ n, toward, gliding });
     expect(at(1, -1).front).toBeGreaterThan(0.95); expect(at(1, -1).rear).toBeLessThan(0.05); expect(at(1, 1).rear).toBeGreaterThan(0.95);
     expect(at(0.2, 0).idle).toBeGreaterThan(0.95); expect(at(1, 0).idle).toBeLessThan(0.05); expect(at(0.3, -1, true).glide).toBeGreaterThan(0.95);
+    const open = mix({ n: 0.8, toward: -1, gliding: false, reverse: 1 }), shut = mix({ n: 0.8, toward: -1, gliding: false, reverse: 0 }); expect(open.rear).toBeGreaterThan(shut.rear + 0.5); // reversers throw the roar forward
     for (let n = 0; n <= 1; n += 0.05) for (const t of [-1, 0, 1]) { const m = at(n, t), power = Object.values(m).reduce((a, g) => a + g * g, 0); expect(power).toBeGreaterThan(0.45); expect(power).toBeLessThan(1.05); } // no hole while spooling
   });
 });

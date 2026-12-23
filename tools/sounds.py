@@ -17,6 +17,8 @@ LOOPS = {
     'idle': (465440, 5902878, 1.5, 34.5, 9, 45),        # jet at the stand, engines running
     'front': (872922, 19285854, 0.6, 6.2, 5, 40),       # narrowbody taking off towards the microphone, Washington National
     'rear': (872922, 19285854, 8.2, 13.8, 5, 30),       # the same one going away
+    'busfront': (478217, 2609218, 11.5, 16.6, 4.2, 40),  # A319 taking off towards the microphone
+    'busrear': (478217, 2609218, 17.5, 23, 4.5, 30),    # and going away
     'bigfront': (561304, 11174295, 3, 17, 8, 35),       # A330 taking off, Dresden
     'bigrear': (559928, 11174295, 39, 53.5, 8, 30),     # A330 going away, Prague
     'approach': (560969, 11174295, 2, 13, 8, 40),       # A330 on short final, Dresden
@@ -26,7 +28,7 @@ LOOPS = {
     'wind': (656680, 2247456, 5, 58, 12, 60),           # wind over grass
     'room': (708021, 14714083, 24, 58, 9, 40),          # air conditioning in an empty office
 }
-SHOTS = {'tyre': (71739, 995351, 6.0, 6.5, 500), 'gulls': (510917, 11157357, 2.4, 10.2, 700)}
+SHOTS = {'tyre': (71739, 995351, 6.0, 6.5, 500), 'gulls': (510917, 11157357, 2.4, 10.2, 700), 'beep': (882933, 19512113, 0.0, 5.5, 400)}
 
 
 def fetch(folder: Path, sound: int, user: int) -> np.ndarray:

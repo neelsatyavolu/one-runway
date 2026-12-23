@@ -30,6 +30,7 @@ const sound = new Sound();
 const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
 sound.set(store.settings().volume, store.settings().voice);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
+const soundSoon = () => setTimeout(() => sound.open(), 1500); // while the title is up
 
 function begin(scenario: Scenario, demo = false): void {
   playing = scenario; // as chosen, before the settings are applied
@@ -138,6 +139,7 @@ async function open(): Promise<void> {
   }
   const asked = query.get('shift');
   if (asked) begin(scenarioOf(asked)); else title();
+  soundSoon();
   last = performance.now();
   requestAnimationFrame(frame);
 }

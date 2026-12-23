@@ -25,4 +25,4 @@ Flight numbers, times, cities and aircraft types: US Bureau of Transportation St
 
 SOUND
 Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard.
-Engines, tyres and surroundings are field recordings from Freesound, all in the public domain (CC0), by BonnyOrbit (jet at the stand), orange.line.sound (takeoff, Washington National), Drummered64 (Airbus A330s, Dresden and Prague), clif_creates (Los Angeles airport, harbor), visionear (freeway), Kinoton (wind), Soup_UnderScore (room), audible-edge (tires) and Lydmakeren (gulls). Alerts and buttons are made by the game.`;
+Engines, tyres and surroundings are field recordings from Freesound, all in the public domain (CC0), by BonnyOrbit (jet at the stand), orange.line.sound (takeoff, Washington National), Drummered64 (Airbus A330s, Dresden and Prague), papedo (Airbus A319), clif_creates (Los Angeles airport, harbor), visionear (freeway), Kinoton (wind), Soup_UnderScore (room), audible-edge (tires), Lydmakeren (gulls) and Qvantor (reversing truck). Alerts and buttons are made by the game.`;

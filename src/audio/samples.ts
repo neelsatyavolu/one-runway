@@ -1,5 +1,5 @@
 // Field recordings, cut into loops by tools/sounds.py, and one plane's engines made from them.
-const NAMES = ['idle', 'front', 'rear', 'bigfront', 'bigrear', 'approach', 'field', 'road', 'water', 'wind', 'room', 'tyre', 'gulls'] as const;
+const NAMES = ['idle', 'front', 'rear', 'busfront', 'busrear', 'bigfront', 'bigrear', 'approach', 'field', 'road', 'water', 'wind', 'room', 'tyre', 'gulls', 'beep'] as const;
 export type Sample = (typeof NAMES)[number];
 /** Every loop is repeated for this many seconds at both ends of its file. */
 const PAD = 0.25;
@@ -26,12 +26,14 @@ export interface Heard {
   far: number; toward: number; doppler: number; loud: number; pan: number;
   /** Coming down to land: idle engines, and the air over flaps and wheels. */
   gliding: boolean;
+  /** Reversers open, 0 to 1: the roar is thrown forward. */
+  reverse: number;
 }
 const share = (x: number, from: number, to: number): number => { const t = Math.max(0, Math.min(1, (x - from) / (to - from))); return t * t * (3 - 2 * t); };
 type Part = 'idle' | 'front' | 'rear' | 'glide';
 /** How much of each recording a plane sounds like: whine ahead of it, roar behind it. */
-export function mix(h: Pick<Heard, 'n' | 'toward' | 'gliding'>): Record<Part, number> {
-  const power = share(h.n, 0.22, 0.75), behind = share(h.toward, -0.6, 0.7), glide = h.gliding ? 1 - share(h.n, 0.5, 0.85) : 0, roar = power * (1 - glide);
+export function mix(h: Pick<Heard, 'n' | 'toward' | 'gliding'> & { reverse?: number }): Record<Part, number> {
+  const power = share(h.n, 0.22, 0.75), behind = Math.max(share(h.toward, -0.6, 0.7), 0.75 * (h.reverse ?? 0)), glide = h.gliding ? 1 - share(h.n, 0.5, 0.85) : 0, roar = power * (1 - glide);
   return { idle: Math.sqrt(1 - power) * (1 - glide), front: roar * Math.cos((behind * Math.PI) / 2), rear: roar * Math.sin((behind * Math.PI) / 2), glide };
 }
 
@@ -40,8 +42,8 @@ export class Engines {
   readonly plane: string;
   private readonly out: GainNode; private readonly air: BiquadFilterNode; private readonly pan: StereoPannerNode; private readonly parts: { part: Part; source: AudioBufferSourceNode; gain: GainNode }[] = [];
   private readonly c: AudioContext; private readonly size: number; private readonly own: number;
-  static make(c: AudioContext, samples: Samples, to: AudioNode, plane: string, wake: string): Engines | null {
-    const big = wake === 'heavy' || wake === 'b757', from: [Part, Sample][] = [['idle', 'idle'], ['front', big ? 'bigfront' : 'front'], ['rear', big ? 'bigrear' : 'rear'], ['glide', 'approach']];
+  static make(c: AudioContext, samples: Samples, to: AudioNode, plane: string, wake: string, type: string): Engines | null {
+    const big = wake === 'heavy' || wake === 'b757', bus = /^(a[23]|bcs)/.test(type), from: [Part, Sample][] = [['idle', 'idle'], ['front', big ? 'bigfront' : bus ? 'busfront' : 'front'], ['rear', big ? 'bigrear' : bus ? 'busrear' : 'rear'], ['glide', 'approach']];
     return from.every(([, s]) => samples.get(s)) ? new Engines(c, samples, to, plane, wake === 'small' ? 1.4 : big ? 0.94 : 1.03, from) : null;
   }
   private constructor(c: AudioContext, samples: Samples, to: AudioNode, plane: string, size: number, from: [Part, Sample][]) {

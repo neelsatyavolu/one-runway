@@ -93,7 +93,7 @@ export class Airport implements View {
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 16.7, 'Rolling out San Diego'); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
     const [land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
-      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
+      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic(matchMedia('(pointer: coarse)').matches ? 'mid.small' : 'mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
       step(fetch(`${base}world/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
       step(fetch(`${base}world/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
       step(fetch(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
