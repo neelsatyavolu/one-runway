@@ -42,7 +42,7 @@ function begin(scenario: Scenario, demo = false): void {
   if (demo) return;
   view.setCamera('tower');
   screens.clearScreen();
-  if (scenario.id === 'first-light' && !query.has('test')) coach = new Coach(game, view, () => { coach = null; });
+  if (scenario.id === 'first-light' && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
 }
 /** Behind the title: Terminal 1's gates at the end of the afternoon. */
 const TITLE_VIEW = { x: 1452, y: 5, z: 222, far: 200, yaw: 2.78, tilt: 0.15, fov: 40 };

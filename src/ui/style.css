@@ -147,7 +147,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .loading { position: absolute; left: 48px; bottom: 48px; font: 600 20px var(--tight); }
 .loading i { display: block; height: 4px; width: 240px; margin-top: 10px; background: var(--glass); } .loading i::before { content: ''; display: block; height: 100%; width: var(--done, 0%); background: var(--departure); transition: width .2s; }
 
-.cmd.hint-me { outline: 3px solid var(--departure); outline-offset: 2px; }
+.cmd.hint-me { outline: 3px solid var(--departure); outline-offset: 2px; } .tools .hint-me { box-shadow: inset 0 0 0 3px var(--departure); }
+@media (min-width: 760px) { .coach { left: auto; right: 16px; transform: none; width: min(560px, 44vw); } } /* clear of the radio, which is at the left */
 .replaying #hud, .replaying #labels { display: none; }
 .replay { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; background: var(--desk); pointer-events: auto; } .replay .clock { padding-right: 10px; font-size: 20px; } .replay .grow { flex: 1; }
 .results .tip { margin: 6px 0 14px; font-size: 14px; }
