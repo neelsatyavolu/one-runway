@@ -33,6 +33,8 @@ export class Weather {
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
   private lastElevation = 999; private scenario: Scenario;
   private readonly keyWay = new Vector3();
+  /** Where the shadow of a thing one metre tall ends. */
+  get cast(): { x: number; z: number } { const w = this.keyWay, long = this.key.shadow.intensity < 0.01 ? 0 : Math.min(12, Math.hypot(w.x, w.z) / Math.max(0.02, w.y)) / (Math.hypot(w.x, w.z) || 1); return { x: -w.x * long, z: -w.z * long }; }
 
   constructor(renderer: WebGLRenderer, scene: Scene, scenario: Scenario) {
     this.renderer = renderer; this.scene = scene; this.scenario = scenario;

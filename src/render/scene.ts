@@ -162,14 +162,14 @@ export class Airport implements View {
     shared.uTime.value += game.paused ? 0 : dt;
     if (!game.selected && this.chosen) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
     this.cameras.update(w, dt, this.height);
-    const q = c.quaternion, at = c.position; if (this.rest.idle(game.paused, [at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.fov, w.time])) return;
+    const q = c.quaternion, at = c.position; if (this.rest.idle(game.paused && !this.fleet.busy, [at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.fov, w.time])) return;
     MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail);
     const moved = game.paused ? 0 : dt * game.speed;
     this.bridges.update(w, moved); this.service.update(w, moved, (t) => this.fleet.has(t)); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
-    c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; for (const s of this.scatters) s.update(planes, c.position, detail);
+    c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; for (const s of this.scatters) s.update(planes, c.position, detail, cast);
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());

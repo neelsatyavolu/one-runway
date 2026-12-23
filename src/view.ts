@@ -1,3 +1,4 @@
+import type { Ear } from './audio/sound.ts';
 import type { Game } from './game.ts';
 
 /** What a view needs to know to draw: a game, or a replay standing in for one. */
@@ -24,6 +25,8 @@ export interface View {
   /** Taxi routes: one bright, from `from` metres along it, and others faint. */
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[], from?: number): void;
   resize(): void;
+  /** Where the player's ears are, for the sound. */
+  readonly ear: Ear;
   /** Flies to the ground under a point of the screen, or turns to a plane. */
   goTo(x: number, y: number): void;
   /** Goes to a plane on the ground; for one in the air there is following. */

@@ -17,8 +17,11 @@ export const inside = (planes: readonly number[][], x: number, y: number, z: num
 /** The level for something this many pixels tall: levels run from fine to plain, and the last takes the rest. */
 export const levelFor = (levels: readonly { from: number }[], size: number): number => { const i = levels.findIndex((l) => size >= l.from); return i < 0 ? levels.length - 1 : i; };
 
-/** Things out of view this near still throw a shadow into it. */
-const SHADE = 45;
+/** Where the shadow of a thing one metre tall ends, from its foot. A thing out of view may still throw one into it. */
+export interface Cast { x: number; z: number }
+const NONE: Cast = { x: 0, z: 0 };
+/** Is any of a ball, or of the way it is swept along (x, z), in view? */
+export const swept = (planes: readonly number[][], x: number, y: number, z: number, r: number, sx: number, sz: number): boolean => { for (const p of planes) { const d = p[0]! * x + p[1]! * y + p[2]! * z + p[3]!; if (Math.max(d, d + p[0]! * sx + p[2]! * sz) < -r) return false; } return true; };
 export class Scatter {
   readonly group = new Group();
   private readonly meshes: (InstancedMesh | null)[]; private readonly tints: (InstancedBufferAttribute | null)[] = []; private readonly tiles: Tile[] = []; private readonly things: Things; private was = '';
@@ -40,10 +43,10 @@ export class Scatter {
     });
   }
   /** `pixels`: how many a thing one metre tall takes at one metre. Copies only when some tile comes, goes or changes its shape. */
-  update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number): void {
+  update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number, cast: Cast = NONE): void {
     const { levels, tall, matrices, colours, shadow = true } = this.things, pick: number[] = []; let now = '';
     for (const t of this.tiles) {
-      const far = Math.max(1, Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r), level = inside(planes, t.x, t.y, t.z, t.r + (shadow ? SHADE : 0)) ? levelFor(levels, (tall * pixels) / far) : -1;
+      const far = Math.max(1, Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r), level = swept(planes, t.x, t.y, t.z, t.r, shadow ? cast.x * tall * 1.3 : 0, shadow ? cast.z * tall * 1.3 : 0) ? levelFor(levels, (tall * pixels) / far) : -1;
       pick.push(level); now += String.fromCharCode(level + 66);
     }
     if (now === this.was) return; this.was = now;

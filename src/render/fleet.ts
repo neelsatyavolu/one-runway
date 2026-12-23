@@ -61,11 +61,11 @@ export class Fleet {
   private livery(type: string, airline: string, large: boolean): Texture {
     const key = `${type}/${airline}`, big = this.liveries.get(key), small = this.liveries.get(`${key}.small`);
     const want = large ? key : `${key}.small`;
-    if (!(large ? big : small ?? big) && !this.asked.has(want)) {
+    if (!(large ? big : small) && !this.asked.has(want)) {
       this.asked.add(want);
       void this.pour.load(`${this.base}liveries/${want}.webp`, SRGBColorSpace, this.anisotropy).then((t) => { this.liveries.set(want, t); if (large) this.used.set(want, this.now); }, (e: unknown) => console.warn('livery', want, e));
     }
-    if (large && big) this.used.set(key, this.now);
+    if (big && (large || !small)) this.used.set(key, this.now); // on screen, if only standing in for the small one
     return (large ? big ?? small : small ?? big) ?? white;
   }
   private detail(type: string): { normal: Texture; orm: Texture } | undefined {
@@ -94,6 +94,8 @@ export class Fleet {
     const made = [undefined, { normal: white, orm: white }].map((detail) => { const m = new Mesh(g, planeMaterial({ livery: white, skin: null, freighter: false, ...(detail ? { detail } : {}) }).material); m.receiveShadow = true; scene.add(m); return m; });
     return () => { for (const m of made) scene.remove(m); }; // the materials stay, and with them the shaders
   }
+  /** Paint is still on its way. */
+  get busy(): boolean { return this.pour.busy; }
   /** Is there anything to draw for this type yet? */
   has(type: string): boolean { return this.ready.has(type); }
 

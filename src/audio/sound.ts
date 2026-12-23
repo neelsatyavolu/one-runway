@@ -77,10 +77,10 @@ export class Sound {
   }
 
   update(world: World, ear: Ear, dt: number, quiet: boolean): void {
-    if (world !== this.world || (quiet && !this.quiet)) this.hush();
+    if (world !== this.world || (quiet && !this.quiet)) { this.hush(); for (const k of this.coming) clearTimeout(k); this.coming.clear(); }
     this.quiet = quiet;
     if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
-    if (!this.ctx) { this.events = world.events.length; this.radio = world.radio.length; return; }
+    if (this.ctx?.state !== 'running') { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
     const t = this.ctx.currentTime;
     this.glass.frequency.setTargetAtTime(ear.inside ? 1500 : 11000, t, 0.2);
     this.engine.gain.setTargetAtTime(this.talk?.talking ? 0.6 : 1, t, this.talk?.talking ? 0.12 : 0.5); // the headset is closer than the runway
@@ -91,7 +91,7 @@ export class Sound {
       let e = this.engines.find((x) => x.plane === q.p.id); if (!e) { e = Engines.make(this.ctx, this.samples!, this.engine, q.p.id, q.p.type.wake, q.p.type.id) ?? undefined; if (e) this.engines.push(e); }
       e?.hear(q);
     }
-    for (const p of world.planes) if (p.touchdown !== null && !this.touched.has(p.id)) { this.touched.add(p.id); if (!quiet) setTimeout(() => this.chirp(p, ear), Math.min(3500, (Math.hypot(p.x - ear.x, p.z - ear.z, ear.y) / 340) * 1000)); } // seen first, heard after
+    for (const p of world.planes) if (p.touchdown !== null && !this.touched.has(p.id)) { this.touched.add(p.id); if (!quiet) this.later(this.chirp(p, ear), Math.min(3500, (Math.hypot(p.x - ear.x, p.z - ear.z, ear.y) / 340) * 1000)); } // seen first, heard after
     this.place(world, ear, quiet); this.news(world, quiet);
   }
   /** Loudness, side and pitch of one plane. Fans take seconds to spool. */
@@ -104,10 +104,13 @@ export class Sound {
   }
   private burst(f: number, q: number, gain: number, long: number, to: AudioNode, slide = 1): void {
     const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); k.frequency.exponentialRampToValueAtTime(f * slide, t + long); k.Q.value = q;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + long); s.connect(k).connect(g).connect(to); s.start(t, Math.random() * 1.2, long + 0.1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + long); s.loop = true; s.connect(k).connect(g).connect(to); s.start(t, Math.random() * 1.2); s.stop(t + long + 0.1);
   }
   private tone(f: number, at: number, long: number, gain: number, type: OscillatorType = 'sine'): void { const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0006, t + long); o.connect(g).connect(this.master); o.start(t); o.stop(t + long + 0.05); }
-  private chirp(p: Plane, ear: Ear): void { const dx = p.x - ear.x, dz = p.z - ear.z, far = Math.hypot(dx, p.alt - ear.y, dz), g = Math.min(1, 160 / (far + 40)), side = Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / (far || 1))); this.shot('tyre', g * 0.9, this.glass, p.type.wake === 'heavy' ? 0.8 : 0.95 + Math.random() * 0.1, side); setTimeout(() => this.shot('tyre', g * 0.45, this.glass, 0.85, side), 140); this.burst(90, 1, g * 1.5, 0.4, this.glass); }
+  private readonly coming = new Set<ReturnType<typeof setTimeout>>();
+  private later(play: () => void, wait: number): void { const k = setTimeout(() => { this.coming.delete(k); play(); }, wait); this.coming.add(k); }
+  /** The squeal of a plane touching down here and now, to be played when it has crossed the field. */
+  private chirp(p: Plane, ear: Ear): () => void { const dx = p.x - ear.x, dz = p.z - ear.z, far = Math.hypot(dx, p.alt - ear.y, dz), g = Math.min(1, 160 / (far + 40)), side = Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / (far || 1))); return () => { this.shot('tyre', g * 0.9, this.glass, p.type.wake === 'heavy' ? 0.8 : 0.95 + Math.random() * 0.1, side); this.later(() => this.shot('tyre', g * 0.45, this.glass, 0.85, side), 140); this.burst(90, 1, g * 1.5, 0.4, this.glass); }; }
   click(ok = true): void { if (!this.ctx) return; if (ok) { this.tone(880, 0, 0.05, 0.05); this.tone(1320, 0.035, 0.07, 0.04); } else { this.tone(240, 0, 0.12, 0.09, 'triangle'); this.tone(200, 0.1, 0.16, 0.09, 'triangle'); } }
 
   private news(world: World, quiet: boolean): void {

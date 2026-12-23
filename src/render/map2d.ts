@@ -10,6 +10,7 @@ const C = { ground: '#4c5c4a', water: '#35586a', apron: '#67716f', line: '#d8b04
 
 export class MapView implements View {
   readonly mode: CameraMode = 'overhead';
+  readonly ear = { x: 1497, y: 47, z: -358, rx: 1, rz: 0, inside: true }; // on the map one still sits in the tower
   private readonly canvas = document.createElement('canvas');
   private readonly c = this.canvas.getContext('2d')!;
   private readonly shape = new Path2D();

@@ -22,9 +22,10 @@ export class Radio {
     low.connect(mid).connect(press).connect(rough).connect(high).connect(this.gain).connect(out);
   }
   /** Somebody is on the air. */
-  get talking(): boolean { return this.busy; }
+  get talking(): boolean { return this.ctx.currentTime < this.until; }
+  private until = 0;
   set(level: number): void { this.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05); if (!level) this.hush(); }
-  hush(): void { this.turn++; this.line.length = 0; this.busy = false; for (const s of this.playing) try { s.stop(); } catch { /* it had already ended */ } this.playing = []; }
+  hush(): void { this.turn++; this.until = 0; this.line.length = 0; this.busy = false; for (const s of this.playing) try { s.stop(); } catch { /* it had already ended */ } this.playing = []; }
   say(text: string, side: Side, plane: string): void {
     void this.flight(plane); void this.voice(side === 'tower' ? TOWER : pilotOf(plane));
     this.line.push({ text, side, plane, at: this.ctx.currentTime });
@@ -41,7 +42,7 @@ export class Radio {
   /** Plays one line; how long it takes, or 0. */
   private async transmit(l: Line, turn: number): Promise<number> {
     const parts = pieces(l.text, l.side, l.plane); if (!parts) return 0;
-    const voice = l.side === 'tower' ? TOWER : pilotOf(l.plane), [index, words, own] = await Promise.all([this.cuts(), this.voice(voice), this.flight(l.plane)]);
+    const voice = l.side === 'tower' ? TOWER : pilotOf(l.plane), [index, words, own] = await Promise.race([Promise.all([this.cuts(), this.voice(voice), this.flight(l.plane)]), new Promise<never>((_, no) => { setTimeout(() => no(new Error('the voices are slow to load')), STALE * 1000); })]);
     if (turn !== this.turn || !words) return 0;
     let t = this.ctx.currentTime + 0.12; const start = t;
     for (const p of parts) {
@@ -51,7 +52,7 @@ export class Radio {
       s.connect(g).connect(this.input); s.start(t, from, long); this.playing.push(s); t += long - 0.02 + (p.flight ? 0.05 : 0);
     }
     if (t === start) return 0;
-    this.hiss(start - 0.1, t + 0.1); this.playing = this.playing.slice(-12);
+    this.hiss(start - 0.1, t + 0.1); this.playing = this.playing.slice(-12); this.until = t;
     return t - this.ctx.currentTime;
   }
   /** The open channel under the voice, and the tail of static as the key is let go. */
