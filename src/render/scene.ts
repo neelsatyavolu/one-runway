@@ -11,7 +11,7 @@ import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
 import { Fleet } from './fleet.ts';
 import { landMesh, picture } from './land.ts';
-import { AirfieldLights, mastMesh } from './lights.ts';
+import { AirfieldLights, MAST_GAP, mastMesh } from './lights.ts';
 import { marks } from './marks.ts';
 import { RouteLines } from './route.ts';
 import { harbour } from './harbour.ts';
@@ -129,7 +129,7 @@ export class Airport implements View {
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
     this.cameras.follow(game.selected);
-    this.cameras.update(w, dt, this.height);
+    this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * 0.9 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);

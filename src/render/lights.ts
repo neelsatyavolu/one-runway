@@ -19,7 +19,7 @@ type RGB = [number, number, number];
 
 const VERTEX = /* glsl */ `
 attribute vec3 colour; attribute vec4 look; attribute vec3 aim;
-uniform float uTime, uPixels, uDark, uRatio; uniform vec2 uFog; uniform float uHaze;
+uniform float uTime, uPixels, uDark, uRatio, uGap; uniform vec2 uFog; uniform float uHaze;
 varying vec3 vColour;
 void main() {
   vec3 toEye = cameraPosition - position; float away = length(toEye); toEye /= away;
@@ -31,6 +31,7 @@ void main() {
   else if (look.y > 2.5) on = smoothstep(-.2, .2, sin(t * 3.2));
   else if (look.y > 1.5) { float f = fract(t / 1.15); on = step(f, .05) + step(abs(f - .14), .025); }
   else if (look.y > .5) on = step(fract(t / 1.05), .11);
+  if (look.x > 1.4 && dot(aim, aim) < .5) on *= smoothstep(uGap - 14., uGap, distance(position.xz, cameraPosition.xz) + .01); // a mast's lamps go with the mast
   float facing = dot(aim, aim) > .5 ? mix(look.y > .5 || length(colour) > 9. ? 0. : .3, 1., smoothstep(.42, .97, dot(toEye, aim))) : 1.;
   float glare = dot(aim, aim) > .5 ? smoothstep(.9, .995, dot(toEye, aim)) : 0.;
   float light = mix(look.w, 1., uDark) * facing;
@@ -50,7 +51,9 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-const uniforms = { uTime: shared.uTime, uDark: shared.uDark, uFog: shared.uFog, uHaze: shared.uHaze, uPixels: { value: 1000 }, uRatio: { value: 1 } };
+/** Masts nearer to the eye than this dissolve, so none stands across a plane being followed. */
+export const MAST_GAP = { value: 0 };
+const uniforms = { uGap: MAST_GAP, uTime: shared.uTime, uDark: shared.uDark, uFog: shared.uFog, uHaze: shared.uHaze, uPixels: { value: 1000 }, uRatio: { value: 1 } };
 
 class Lamps {
   readonly points: Points; private readonly a: BufferAttribute[]; private n = 0; private readonly most: number;
@@ -164,5 +167,5 @@ export function mastMesh(): Mesh {
   for (const [x, y, z] of MASTS) { b.tube(x, 0, z, 0.32, y, [0.4, 0.41, 0.42], 0.16, 6); b.box(x, y - 0.4, z, 3.6, 0.7, 0.8, [0.3, 0.31, 0.32]); }
   // approach lights stand on frames west of the runway
   for (let k = 5; k <= 11; k++) b.box(RUNWAY.thresholds['09'] - k * 61, k > 6 ? -4 : 0, 0, 0.3, k > 6 ? 7 : 0.5, 13, [0.5, 0.35, 0.1]);
-  const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'plain-colour' })); m.castShadow = true; return m;
+  const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'masts', uniforms: { uGap: MAST_GAP }, pars: 'uniform float uGap;', color: 'if (hash12(floor(gl_FragCoord.xy)) > smoothstep(uGap - 14., uGap, distance(vWorld.xz, cameraPosition.xz)) + step(uGap, .5)) discard;' })); m.castShadow = true; return m;
 }

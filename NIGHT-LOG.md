@@ -80,3 +80,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - The blurred ground photo between buildings is now read as street, yard, slab or garden and drawn sharp; 10,072 yard trees, 1,277 side streets with lamplight, and the freeway surface reaches as far as its cars. (to 02:13)
 - Night: ramps floodlit from the terminal roof edges, lamps by Terminal 1's roads shed light, road surfaces lit by their own lamps, roofs no longer lit from above. (to 02:16)
 - 272 car parks with 20,239 parked cars from mapped outlines (one traced); sharp ground north and south of the field. Tower 6.0 ms. (to 02:19)
+- First Light opens with 30 planes at the gates; light masts dissolve when they stand across a followed plane. (to 02:22)
