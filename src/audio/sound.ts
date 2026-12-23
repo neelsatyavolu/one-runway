@@ -17,6 +17,12 @@ export function places(ear: Ear, humming: number): Record<Bed, number> {
 /** A script is at the controls: the voice would come out of the computer's own speakers. */
 const TESTED = !!globalThis.navigator?.webdriver || new URLSearchParams(globalThis.location?.search ?? '').has('test');
 
+/** Open ground and a long terminal: a roar comes back late, dull and spread out. */
+function echo(c: AudioContext, to: AudioNode): AudioNode {
+  const long = 2.4, rate = c.sampleRate, b = c.createBuffer(2, long * rate, rate), wet = c.createConvolver(), out = c.createGain();
+  for (const ch of [0, 1]) { const d = b.getChannelData(ch); let low = 0; for (let i = 0; i < d.length; i++) { const t = i / rate; low += (Math.random() * 2 - 1 - low) * (0.28 * Math.exp(-t * 1.6) + 0.03); d[i] = t < 0.09 ? 0 : low * Math.exp(-t * 2.3); } }
+  wet.buffer = b; out.gain.value = 0.34; wet.connect(out).connect(to); return wet;
+}
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private glass!: BiquadFilterNode; private noise!: AudioBuffer;
   private engines: Engines[] = []; private samples: Samples | null = null; private room: AudioBufferSourceNode | null = null; private gulls = 6; private beds: Partial<Record<Bed, GainNode>> = {}; private readonly spool = new Map<string, number>();
@@ -37,7 +43,7 @@ export class Sound {
     const C = globalThis.AudioContext; if (!C) return;
     const c = this.ctx = new C(); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.volume;
     const squash = c.createDynamicsCompressor(); this.glass = c.createBiquadFilter(); this.glass.type = 'lowpass'; this.glass.frequency.value = 9000;
-    this.engine = c.createGain(); this.engine.connect(this.glass); this.glass.connect(this.master); this.master.connect(squash).connect(c.destination);
+    this.engine = c.createGain(); this.engine.connect(this.glass); this.engine.connect(echo(c, this.glass)); this.glass.connect(this.master); this.master.connect(squash).connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
     this.talk = new Radio(c, this.noise, this.master); this.talk.set(this.muted ? 0 : this.voice * 1.1);
@@ -45,14 +51,20 @@ export class Sound {
   }
   /** Starts each background as soon as its recording is in. */
   private lay(): void {
-    const c = this.ctx!, get = (n: Sample, rate: number, level: number): GainNode | null => { const g = c.createGain(), q = this.samples!.loop(c, n, g); if (!q) return null; q.playbackRate.value = rate; g.gain.value = level; g.connect(this.master); if (n === 'room') this.room = q; return g; };
-    if (!this.room) get('room', 1, 0.09);
+    const c = this.ctx!;
+    // the recordings have one channel: two copies, begun at different places and a hair apart in speed, stand left and right
+    const get = (n: Sample, rate: number, level: number): GainNode | null => {
+      const g = c.createGain(); g.gain.value = level; g.connect(this.master);
+      for (const side of [-1, 1]) { const p = c.createStereoPanner(); p.pan.value = side * 0.8; p.connect(g); const q = this.samples!.loop(c, n, p); if (!q) return null; q.playbackRate.value = rate * (1 + side * 0.006); if (n === 'room') this.room = q; }
+      return g;
+    };
+    if (!this.room) get('room', 1, 0.11);
     for (const k of Object.keys(BEDS) as Bed[]) if (!this.beds[k]) { const g = get(BEDS[k].from, BEDS[k].rate, 0); if (g) this.beds[k] = g; }
   }
   private place(world: World, ear: Ear, quiet: boolean): void {
     const t = this.ctx!.currentTime, humming = world.planes.reduce((n, p) => { if (p.phase !== 'gate' && p.phase !== 'parked') return n; const d = Math.hypot(p.x - Math.cos(p.h) * p.type.length * 0.8 - ear.x, ear.y - 4, p.z - Math.sin(p.h) * p.type.length * 0.8 - ear.z); return n + 1 / (1 + (d / 26) ** 2); }, 0);
     const want = places(ear, Math.min(1.2, humming)), swell = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1); this.lay();
-    for (const k of Object.keys(BEDS) as Bed[]) this.beds[k]?.gain.setTargetAtTime(quiet ? 0 : want[k] * BEDS[k].level * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
+    for (const k of Object.keys(BEDS) as Bed[]) this.beds[k]?.gain.setTargetAtTime(quiet ? 0 : want[k] * BEDS[k].level * 1.2 * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
     if (!quiet) this.back(want.ramp, t);
     if (!quiet && want.water > 0.12 && t > this.gulls) { this.gulls = t + 14 + Math.random() * 30; this.shot('gulls', want.water * (0.12 + Math.random() * 0.16), this.master, 0.92 + Math.random() * 0.16, Math.random() * 1.4 - 0.7); }
   }

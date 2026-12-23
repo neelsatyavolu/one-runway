@@ -33,6 +33,7 @@ import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
 import { CAR_PARK, ROOF_LAMPS, solids, terminalMesh } from './terminals.ts';
+import { Pace, ratioAt, STEPS } from './pace.ts';
 import { Pourer } from './pour.ts';
 import { portalMesh, portals } from './portals.ts';
 import { type Scatter, sides } from './scatter.ts';
@@ -56,8 +57,6 @@ const LOTS: readonly Lot[] = [...YARD_LOTS, { x: 884, z: 515, y: 13.4, bays: 152
 const apronOrKerb = (x: number, z: number): boolean => x > -60 && x < 2930 && z > -200 && z < (x < 1560 ? 505 : 200);
 /** A missing file must fail here, where there is something to fall back on. */
 const found = <T>(r: Response): Promise<T> => { if (!r.ok) throw new Error(`${r.url}: ${r.status}`); return r.json() as Promise<T>; };
-/** Pixels drawn for each one on the page, at most, and how early things far off turn plain. */
-const RUNGS = [{ ratio: 2, detail: 1 }, { ratio: 1.5, detail: 0.9 }, { ratio: 1.2, detail: 0.75 }, { ratio: 1, detail: 0.6 }, { ratio: 0.8, detail: 0.45 }] as const;
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -130,14 +129,11 @@ export class Airport implements View {
 
   get mode(): CameraMode { return this.cameras.mode; }
   setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
-  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 0) : { high: 0, medium: 1, low: 3 }[q]; this.resize(); }
-  /** On automatic, gives up a little sharpness and far detail at a time while frames come slowly. */
-  private auto = false; private slow = 0; private settled = 0; private rung = 0;
-  private pace(dt: number): void {
-    if (!this.auto || dt > 0.25 || document.hidden) return;
-    this.settled += dt; if (this.settled < 3) { this.slow = 1 / 60; return; }
-    this.slow = this.slow * 0.98 + dt * 0.02;
-    if (this.slow > 1 / 48 && this.rung < RUNGS.length - 1) { this.rung++; this.settled = 0; this.resize(); }
+  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 0) : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
+  private auto = false; private pace = new Pace(); private rung = 0;
+  private ease(dt: number): void {
+    if (!this.auto || document.hidden) return; const by = this.pace.feed(dt);
+    if (by && this.rung < STEPS.length - 1) { this.rung = Math.min(STEPS.length - 1, this.rung + by); this.resize(); }
   }
   /** The shadow map shows as coarse a grain as its reach is wide: a plane far off needs several frames to move by one. */
   private shade(): void {
@@ -146,7 +142,7 @@ export class Airport implements View {
     m.needsUpdate = this.tick % (dark ? 60 : every) === 0;
   }
   resize(): void {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, RUNGS[this.rung]!.ratio)); this.renderer.setSize(innerWidth, innerHeight, false);
+    this.renderer.setPixelRatio(ratioAt(this.rung, devicePixelRatio)); this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     // on a phone the strips cover the lower half: aim at the middle of what is left
     if (innerWidth <= 560) this.camera.setViewOffset(innerWidth, innerHeight, 0, Math.round(innerHeight * 0.15), innerWidth, innerHeight); else this.camera.clearViewOffset();
@@ -156,7 +152,7 @@ export class Airport implements View {
 
   draw(game: Shown, dt: number): void {
     const w = game.seen, c = this.camera;
-    this.pace(dt);
+    this.ease(dt);
     if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setScenario(w.scenario, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
@@ -164,10 +160,10 @@ export class Airport implements View {
     this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
-    this.fleet.update(w, c.position, pixels, this.tick, RUNGS[this.rung]!.detail);
+    this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail);
     const moved = game.paused ? 0 : dt * game.speed;
     this.bridges.update(w, moved); this.service.update(w, moved, (t) => this.fleet.has(t)); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
-    c.updateMatrixWorld(); const planes = sides(c), detail = pixels * RUNGS[this.rung]!.detail; for (const s of this.scatters) s.update(planes, c.position, detail);
+    c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; for (const s of this.scatters) s.update(planes, c.position, detail);
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());

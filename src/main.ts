@@ -20,6 +20,7 @@ import { Replay } from './replay.ts';
 import { Coach } from './ui/coach.ts';
 import { CREDITS } from './ui/credits.ts';
 import { fitNow } from './sim/forecast.ts';
+import { hasCard } from './render/card.ts';
 import { Airport } from './render/scene.ts';
 
 const stage = document.getElementById('stage')!;
@@ -52,7 +53,7 @@ const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov
 function title(): void {
   begin({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 }, true);
   view.recall?.(TITLE_VIEW);
-  screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title));
+  screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title), noCard);
 }
 /** While a sheet is up, the keyboard stays out of the controls behind it. */
 function reach(on: boolean): void { for (const id of ['hud', 'labels']) { const e = document.getElementById(id); if (e) e.inert = !on; } }
@@ -129,9 +130,10 @@ function frame(now: number): void {
   if (view instanceof Airport) sound.update((replay ?? game).world, view.ear, dt, game.paused || (ended && !replay));
   if (game.world.over && !ended && !game.demo) finish();
 }
+let noCard = false;
 async function open(): Promise<void> {
   const q = query.get('quality') ?? store.settings().quality;
-  if (query.has('flat')) view = new MapView(stage);
+  noCard = !hasCard(); if (query.has('flat') || (q === 'auto' && noCard)) view = new MapView(stage);
   else {
     screens.loading(0, 'Opening the tower');
     try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), screens.loading); (view as Airport).setQuality(q as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }

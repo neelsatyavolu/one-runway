@@ -137,6 +137,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .title h1 { margin: 0; font: 600 clamp(56px, 9vw, 128px)/.88 var(--tight); letter-spacing: -.03em; text-shadow: 0 1px 24px #16232266; }
 .title .lead { max-width: 34ch; margin: 18px 0 0; font-size: 20px; line-height: 1.35; padding: 10px 14px; background: #162322d9; }
 .title .fine { margin: 12px 0 0; padding: 6px 14px; background: #162322d9; font-size: 12px; color: var(--ink-soft); max-width: 64ch; }
+.title .slow { font-size: 14px; color: var(--ink); }
 .title .fine button, .title .fine a { color: var(--ink); text-decoration: underline; }
 .shifts h2 { margin: 0; padding: 10px 14px; background: var(--desk); font: 600 16px var(--tight); color: var(--ink-soft); }
 .shifts button.shift { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 12px 16px; margin-top: 2px; background: var(--glass); border-radius: 2px; position: relative; transition: background .15s; }

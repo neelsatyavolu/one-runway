@@ -13,10 +13,11 @@ export class Builder {
   private tags: number[] = [];
   get empty(): boolean { return !this.ix.length; }
 
-  add(g: BufferGeometry, colour: RGB, matrix?: Matrix4, u = 0): this {
+  /** `own` keeps the shape's texture coordinates. */
+  add(g: BufferGeometry, colour: RGB, matrix?: Matrix4, u = 0, own = false): this {
     if (matrix) g.applyMatrix4(matrix);
-    const base = this.p.length / 3, pos = g.getAttribute('position'), nor = g.getAttribute('normal');
-    for (let i = 0; i < pos.count; i++) { this.p.push(pos.getX(i), pos.getY(i), pos.getZ(i)); this.n.push(nor.getX(i), nor.getY(i), nor.getZ(i)); this.c.push(...colour); this.u.push(u, 0); this.tags.push(this.tag); }
+    const base = this.p.length / 3, pos = g.getAttribute('position'), nor = g.getAttribute('normal'), uv = own ? g.getAttribute('uv') : null;
+    for (let i = 0; i < pos.count; i++) { this.p.push(pos.getX(i), pos.getY(i), pos.getZ(i)); this.n.push(nor.getX(i), nor.getY(i), nor.getZ(i)); this.c.push(...colour); if (uv) this.u.push(uv.getX(i), uv.getY(i)); else this.u.push(u, 0); this.tags.push(this.tag); }
     if (g.index) for (let i = 0; i < g.index.count; i++) this.ix.push(base + g.index.getX(i)); else for (let i = 0; i < pos.count; i++) this.ix.push(base + i);
     return this;
   }

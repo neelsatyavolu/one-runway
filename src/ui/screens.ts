@@ -13,7 +13,7 @@ const clock = (s: number) => `${String(Math.floor(s / 3600) % 24).padStart(2, '0
 
 const credits = `Not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Names and liveries belong to their owners. Not for real-world navigation.`;
 
-export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void): void {
+export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void, slow = false): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
   const fresh = !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
@@ -21,6 +21,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
       h('p.lead', {}, `San Diego has one runway and a plane every ninety seconds. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the runway clear.`),
+      ...(slow ? [h('p.fine.slow', {}, 'Your browser is drawing without your graphics card, so you get the airport as a flat map. For 3D, turn on graphics (hardware) acceleration in the browser’s settings and restart it.')] : []),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
       ...[...SCENARIOS].sort((a, b) => order(a) - order(b)).flatMap((s) => (s.id === 'open-shift' ? [row(s), own] : [row(s)])),
