@@ -3,7 +3,9 @@ import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Obj
 import { block, PAINT, plain } from './cars.ts';
 import { Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
+import { car } from './vehicles/carModel.ts';
 import { tint, unlit, vehicleMaterial } from './vehicles/fleet.ts';
+import { createShape } from './vehicles/solid.ts';
 
 type Ring = readonly number[];
 /** `p` outline, `h` holes, `t` the way the rows run, `x` and `z` where they begin along and across that way; cars are x, z in decimetres and heading in hundredths. */
@@ -40,12 +42,16 @@ function surface(lots: CarParks['lots'], height: Height): Mesh {
   });
   const mesh = new Mesh(g, m); mesh.receiveShadow = true; return mesh;
 }
-function parked(cars: readonly number[], height: Height, share: number): Scatter {
-  const list = Array.from({ length: cars.length / 3 }, (_, i) => i * 3).filter((i) => ((i / 3) * 0.618) % 1 < share), matrices = new Float32Array(list.length * 16), colours = new Float32Array(list.length * 3), o = new Object3D();
+function parked(cars: readonly number[], height: Height, share: number): Scatter[] {
+  const far = plain(), least = block(), material = vehicleMaterial();
+  return (['sedan', 'suv'] as const).map((kind, which) => {
+  const list = Array.from({ length: cars.length / 3 }, (_, i) => i * 3).filter((i) => ((i / 3) * 0.618) % 1 < share && ((i / 3) * 5) % 9 % 2 === which), matrices = new Float32Array(list.length * 16), colours = new Float32Array(list.length * 3), o = new Object3D();
   list.forEach((i, n) => {
     const x = cars[i]! / 10, z = cars[i + 1]! / 10; o.position.set(x, height(x, z) + LIFT, z); o.rotation.y = -cars[i + 2]! / 100; o.updateMatrix(); o.matrix.toArray(matrices, n * 16);
     colours.set(unlit(tint(PAINT[(i * 7 + Math.floor(Math.abs(x))) % PAINT.length]!)), n * 3);
   });
-  return new Scatter({ levels: [{ shape: plain(), from: 9 }, { shape: block(), from: 1.6 }, { shape: null, from: 0 }], material: vehicleMaterial(), matrices, colours, tall: 1.5, shadow: false, tint: 'tint' });
+  const fine = createShape(); car(fine, kind);
+  return new Scatter({ levels: [{ shape: fine.build(), from: 32 }, { shape: far.clone(), from: 9 }, { shape: least.clone(), from: 1.6 }, { shape: null, from: 0 }], material, matrices, colours, tall: 1.5, tile: 60, shadow: false, tint: 'tint' });
+  });
 }
-export const carParks = (file: CarParks, height: Height, share: number): { ground: Mesh; cars: Scatter } => ({ ground: surface(file.lots, height), cars: parked(file.cars, height, share) });
+export const carParks = (file: CarParks, height: Height, share: number): { ground: Mesh; cars: Scatter[] } => ({ ground: surface(file.lots, height), cars: parked(file.cars, height, share) });

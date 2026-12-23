@@ -40,6 +40,16 @@ const COLOR = /* glsl */ `
       float slab = stripe(v, 3.2, 0., .3), rail = stripe(v, 3.2, .3, 1.25) * step(.1, f.x) * step(f.x, .9); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15, slab); pane *= 1. - .55 * rail; diffuseColor.rgb *= 1. - .3 * (1. - slab) * step(.1, f.x) * step(f.x, .9) * fade; }
     if (kind > 3.5) { diffuseColor.rgb *= 1. - .2 * stripe(u, .6, 0., .12); float door = step(.3, f.x) * step(f.x, .74) * step(v, 4.6) * step(.35, hash12(vec2(id.x, 2.))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43) * (1. - .2 * stripe(v, .5, 0., .06)), door * fade); float band = step(6.2, v) * step(v, 7.2) * step(.55, hash12(vec2(id.x, 7.))); pane = band * .8; }
     vec3 glass = vec3(.03, .043, .052) * (.6 + .9 * r); gPane = pane; gRoom = kind > .5 && kind < 1.5 ? vec2(floor(u / 3.6), id.y) : id;
+    float close = (1. - smoothstep(.035, .13, max(w.x, w.y))) * step(kind, 3.5);
+    if (close > 0.) { // from near by: frames, a sash, blinds let down to where each room likes them, and the shade of the opening
+      float unit = kind > .5 && kind < 1.5 ? 1.8 : size.x * open.x, across = kind > .5 && kind < 1.5 ? fract(u / 1.8) : clamp((f.x - .5) / open.x + .5, 0., 1.), tall = size.y * open.y, up = clamp((f.y - .54) / open.y + .5, 0., 1.);
+      float own = hash12(vec2(floor(u / (kind > .5 && kind < 1.5 ? 1.8 : size.x)), id.y) + 11.), drop = own < .4 ? 0. : .2 + .75 * fract(own * 17.);
+      vec2 rim = vec2(min(across, 1. - across) * unit, min(up, 1. - up) * tall), rw = max(fwidth(vec2(u, v)), .001); float sash = kind < .5 || kind > 2.5 ? abs(across - .5) * unit : 9.;
+      float frame = clamp((.07 - min(min(rim.x, rim.y), sash + .035)) / max(rw.x, rw.y) + .5, 0., 1.), blind = clamp((up - 1. + drop) * tall / rw.y + .5, 0., 1.) * step(.01, drop);
+      vec3 room = mix(glass * (1.5 - up), vec3(.34, .33, .3) * (1. - .16 * stripe(v, .1, 0., .03)) * .62, blind * .8); room *= 1. - .5 * smoothstep(.3, .0, (1. - up) * tall);
+      vec3 rimmed = kind < .5 ? vec3(.5, .49, .46) : vec3(.16, .165, .17); glass = mix(glass, mix(room, rimmed, frame), close); gPane *= 1. - close * frame;
+      float sill = kind < .5 ? step(abs(f.x - .5), open.x * .5 + .02) * clamp(1. - abs((f.y - .54 + open.y * .5) * size.y + .07) / .07, 0., 1.) : 0.; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25, sill * close);
+    }
     diffuseColor.rgb = mix(diffuseColor.rgb, glass, pane);
   }
 `;

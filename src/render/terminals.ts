@@ -14,7 +14,7 @@ const WHITE: RGB = [0.7, 0.7, 0.68], CONCRETE: RGB = [0.5, 0.485, 0.45], STONE: 
 /** Terminal 1 is three blocks: the concourse, the clerestory along its spine and the ticketing hall in front. */
 /** Lamps on the garage roof: every 32.4 m, in two rows, on the lines between bays. */
 export const ROOF_LAMPS: readonly P2[] = Array.from({ length: 24 }, (_, i): P2 => [900.2 + Math.floor(i / 2) * 32.4, i % 2 ? 566 : 532]);
-const CAR_PARK: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]];
+export const CAR_PARK: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]];
 const T1 = { roof: 15.2, spine: [[985, 296], [1500, 296], [1500, 317], [1306, 317], [1300, 336], [985, 336]] as P2[], spineTop: 20.4, hall: [[941, 322], [1194.6, 322], [1194.6, 368.9], [941, 368.9]] as P2[], hallTop: 21.5 };
 const heightOf = (s: Shape): number => (s.name === 'Terminal 1' ? T1.roof : s.name.startsWith('Terminal 2 W') ? 13.6 : s.name.startsWith('Terminal') ? 12.4 : Number(s.h) || 13);
 
