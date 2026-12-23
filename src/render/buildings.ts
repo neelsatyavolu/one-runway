@@ -1,6 +1,7 @@
 // The city around the airport: every mapped building with its photographed roof, and a wall pattern by kind.
 import { Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { openRoof } from './landside.ts';
+import { SHAPES } from './terminals.ts';
 import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
@@ -44,10 +45,12 @@ function house(b: Builder, p: readonly [number, number][], y0: number, y1: numbe
   const face = (a: Vector3, c: Vector3, d: Vector3, e: Vector3) => { let m = c.clone().sub(a).cross(d.clone().sub(a)).normalize(); const up = m.y > 0; if (!up) m = m.negate(); if (up) b.quad(a, c, d, e, m, tile, [0, 0, 0, 0, 0, 0, 0, 0]); else b.quad(e, d, c, a, m, tile, [0, 0, 0, 0, 0, 0, 0, 0]); };
   face(at(0), at(1), r1, r0); face(at(2), at(3), r0, r1); face(at(1), at(2), r1, r1); face(at(3), at(0), r0, r0); b.tag = keep;
 }
+const centre = (p: readonly number[]): [number, number] => { let x = 0, z = 0; for (let k = 0; k < p.length; k += 2) { x += p[k]!; z += p[k + 1]!; } return [(x * 2) / p.length, (z * 2) / p.length]; };
+const HANGARS = SHAPES.filter((s) => s.kind === 'hangar').map((s) => centre(s.p.flat()));
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
-    if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40 || openRoof(t)) return; // these have models of their own
+    if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40 || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
     const wall: RGB = t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];

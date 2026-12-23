@@ -7,7 +7,7 @@ import { type Block, block } from './rig.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
 interface Shape { name: string; kind: string; p: [number, number][]; h?: string | null }
-const SHAPES = data as unknown as Shape[];
+export const SHAPES = data as unknown as Shape[];
 export const TERMINALS = SHAPES.filter((s) => s.kind === 'terminal');
 const WHITE: RGB = [0.7, 0.7, 0.68], CONCRETE: RGB = [0.5, 0.485, 0.45], STONE: RGB = [0.5, 0.45, 0.37], ROOF: RGB = [0.6, 0.6, 0.58], GREY: RGB = [0.3, 0.31, 0.32], WOOD: RGB = [0.46, 0.33, 0.2], METAL: RGB = [0.34, 0.36, 0.37], DARK: RGB = [0.03, 0.035, 0.04];
 

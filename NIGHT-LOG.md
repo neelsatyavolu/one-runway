@@ -22,3 +22,8 @@ Night has street lamps. 50 tests, mouse-only shift 1720, camera check all good, 
 tanks, sheds, fence, trucks and a windsock, and the default view is tighter. Gates start 23 to 28 full (were 14 to 20), eight planes are
 stored on the north ramp. Reversers open on all 19 airliner types. Runway exit lines run on beside the centreline. B4 joined to the
 runway, where the map left a painted gap. Score targets still fit. Speed measured against the last commit side by side: the same.
+
+## Title view, route names, long shifts, low-level flaws (01:10, ahead of the plan's clock)
+- Sunset title view, routes that share a name now say which taxiway they use, rounded ramp islands. First load 11.4 MB, title ready in 1.3 s from this Mac.
+- 100 one-hour shifts: 12 slow taxi queues, all behind a real departure queue and all cleared by themselves; no deadlock. World split into smaller files with identical scores; 59 tests; simulation 98% of lines covered (drawing and interface are checked in the browser).
+- Fixed: doubled hangars, blotchy car park walls, teal paint left over from the aerial picture.

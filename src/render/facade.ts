@@ -132,8 +132,12 @@ const COLOR = /* glsl */ `
     vec2 p = vWorld.xz; diffuseColor.rgb *= .86 + .22 * texture2D(uNoise, p / 31.).g; diffuseColor.rgb *= 1. - .14 * stripe(p.x, 3.05, 0., .06);
     diffuseColor.rgb *= 1. - .2 * smoothstep(.6, .85, texture2D(uNoise, p / 73. + .4).b); gRough = .88;
   } else if (kind == 5) {
-    float v = mod(vWorld.y + 3.1, 3.2), open = step(1.15, v) * step(v, 2.85); float slat = stripe(uv.x, .52, 0., .3) * step(.3, texture2D(uNoise, vec2(uv.x / 90., vWorld.y / 30.)).g);
-    float x = fract(uv.x / 8.2); vec3 dark = vec3(.03, .032, .034) + vec3(.1) * step(.93, x);
+    float v = mod(vWorld.y + 3.1, 3.2), open = step(1.15, v) * step(v, 2.85); float x = fract(uv.x / 8.2); vec2 bay = vec2(floor(uv.x / 8.2), floor((vWorld.y + 3.1) / 3.2));
+    // whole bays are either screened or open; an open one shows the lit ceiling and the backs of parked cars
+    float slat = stripe(uv.x, .52, 0., .3) * step(.3, hash12(bay + 7.)); float car = step(.12, x) * step(x, .88) * step(.25, hash12(vec2(floor(uv.x / 2.73), bay.y)));
+    vec3 dark = mix(vec3(.022, .023, .025), vec3(.075, .074, .07), smoothstep(2.1, 2.85, v)) + vec3(.1) * step(.93, x);
+    float body = car * smoothstep(1.16, .9, abs(mod(uv.x, 2.73) - 1.365)) * step(v, 1.75 - .25 * smoothstep(.7, 1.1, abs(mod(uv.x, 2.73) - 1.365)));
+    dark = mix(dark, vec3(.05, .055, .065) * (.5 + 2. * hash12(vec2(floor(uv.x / 2.73), bay.y + 3.))), body);
     diffuseColor.rgb = mix(diffuseColor.rgb * (.9 + .15 * grime), mix(dark, vec3(.66, .66, .64), slat * .9), open);
   } else if (kind == 6) { diffuseColor.rgb *= (1. - .28 * stripe(uv.x, .3, 0., .035)) * (.95 + .08 * grime); gRough = .5; }
   else if (kind == 7) { diffuseColor.rgb *= .88 + .16 * stripe(uv.x, .32, 0., .16); if (vWorld.y < 10.5 && fract(uv.x / 46.) > .16) diffuseColor.rgb = vec3(.34, .36, .38) * (1. - .22 * stripe(uv.x, 5.4, 0., .16) - .12 * stripe(vWorld.y, 1.3, 0., .08)); diffuseColor.rgb *= 1. - .2 * smoothstep(2., 0., vWorld.y) - .14 * grime; gRough = .5; }

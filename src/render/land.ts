@@ -114,6 +114,9 @@ const COLOR = /* glsl */ `
     if (p.x > 2380. && pave < 1. && p.y > 90. && p.y < 250. || p.x > 2300. && pave < 1. && p.y < -100. && p.y > -330.) { // plain earth where the picture has painted edges of its own
       vec3 earth = mix(vec3(.31, .25, .18), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
       c = mix(c, earth, smoothstep(-15.8, -13.5, edge) * step(p.x, 2900.)); }
+    if (pave < 1. && p.y < -100. && p.y > -330. && p.x > -60. && p.x < 2930.) { // painted ground in the picture, north of the taxiway
+      float paint = smoothstep(.04, .16, (min(c.g, c.b) - c.r) / max(c.r, .02));
+      c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), paint); }
     if (movement > 0. && pave < 1.) {
       vec3 tar = vec3(.062, .064, .065) * (1. + n2 * .4 + n3 * .6) * gGrain.r;
       vec3 green = vec3(.05, .15, .092) * (1. + n2 * .5) * mix(1., gGrain.r, .8);
