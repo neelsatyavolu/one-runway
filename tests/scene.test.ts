@@ -47,7 +47,7 @@ group('parked things', () => {
     expect(underRoofs(things.buildings).length).toBeGreaterThan(150);
   });
   it('stores planes clear of each other, in paint that exists', () => {
-    for (const p of STORED) { expect(AIRLINES.find((a) => a.code === p.airline)?.types.some(([t]) => t === p.type.id), p.id).toBe(true); for (const q of STORED) if (p !== q) expect(Math.abs(p.x - q.x)).toBeGreaterThan((p.type.span + q.type.span) / 2); }
+    for (const p of STORED) { expect(AIRLINES.find((a) => a.code === p.airline)?.types.some(([t]) => t === p.type.id), p.id).toBe(true); for (const q of STORED) if (p !== q) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan((p.type.span + q.type.span) / 2); }
   });
 });
 group('choosing a route', () => {

@@ -68,8 +68,8 @@ const CLOUD_LEVEL = [[-10, 0], [-6, 0.09], [-3, 0.2], [0, 0.32], [6, 0.46], [12,
 const CLOUD_VEIL = [[-18, 0.34], [-9, 0.45], [-5, 0.42], [-1, 0.15], [2, 0]];
 // sun elevation, share of the floodlights that tells against what is left of the sky
 const FLOOD = [[-10, 1], [-8, 0.8], [-6, 0.62], [-4.5, 0.52], [-3, 0.42], [-1, 0.22], [0, 0.11], [2, 0]];
-const NIGHT_SKY: Colour = [0.0070, 0.0100, 0.0180];
-const CITY_GLOW: Colour = [0.040, 0.036, 0.029];
+const NIGHT_SKY: Colour = [0.0062, 0.0112, 0.0260];
+const CITY_GLOW: Colour = [0.029, 0.027, 0.027];
 const NIGHT_CLOUD: Colour = [0.036, 0.026, 0.019];
 const NIGHT_FOG: Colour = [0.040, 0.034, 0.031];
 const MOONLIGHT: Colour = [0.50, 0.62, 0.95];

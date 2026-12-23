@@ -91,7 +91,7 @@ const COLOR = /* glsl */ `
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
       c = mix(c, tar, lot); }
   if (p.x > -215. && p.x < 740. && p.y > 470. && p.y < 850.) { // from Terminal 2's kerb to Harbor Drive: a paved forecourt, then dry planting round the plaza and the ramps
-    float in_ = mix(smoothstep(146., 158., p.x + n2 * 10.), smoothstep(-212., -200., p.x), 1. - smoothstep(661., 664., p.y + min(p.x, 155.) * .11)) * (1. - smoothstep(715., 738., p.x + n2 * 20.)) * smoothstep(586., 588., p.y + (p.x - 230.) * .3) * (1. - smoothstep(816., 819., p.y + (p.x - 230.) * .289));
+    float in_ = mix(smoothstep(146., 158., p.x + n2 * 10.), smoothstep(-212., -200., p.x), 1. - smoothstep(661., 664., p.y + min(p.x, 155.) * .11)) * (1. - smoothstep(715., 738., p.x + n2 * 20.)) * smoothstep(586., 588., p.y + (p.x - 230.) * .3 + 110. * (1. - smoothstep(150., 165., p.x))) * (1. - smoothstep(816., 819., p.y + (p.x - 230.) * .289));
     if (in_ > 0.) {
       float bed = texture2D(uNoise, p / 41.).g + n1 * .06, plant = step(.62, texture2D(uNoise, p / 2.6).r) * smoothstep(.4, .5, bed), stone = texture2D(uNoise, p / .7).r;
       vec3 e = mix(vec3(.3, .235, .165), vec3(.36, .3, .23), smoothstep(.4, .62, bed)) * mix(1., gGrain.b, .8) * (1. + n2 * .2) * mix(1., .82 + .36 * stone, shown(.2));
@@ -155,7 +155,7 @@ const COLOR = /* glsl */ `
       cover = mix(cover, earth, dig);
       c = mix(c, mix(cover, planted, smoothstep(372., 380., p.y) * smoothstep(-2., -4., edge)), site * .94); }
     // the strip between Terminal 2 and its ramp, where the picture shows walls leaning over
-    if (p.x < 640. && p.y > 196. && p.y < 600. && pave < 1.) c = mix(c, vec3(.27, .262, .242) * gGrain.g * (1. + n2 * .3), smoothstep(-17., -11., edge) * .96);
+    if (p.x < 640. && p.y > 196. && p.y < 600. && pave < 1.) c = mix(c, vec3(.27, .262, .242) * gGrain.g * (1. + n2 * .3), max(smoothstep(-17., -11., edge), 1. - smoothstep(500., 516., p.x)) * .97);
     if (pave > 0.) {
       float runway = clamp(rw / max(fwidth(rw), .05) + .5, 0., 1.);
       // concrete on the aprons, asphalt where planes roll

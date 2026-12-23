@@ -4,6 +4,7 @@ import type { P2 } from '../sim/geom.ts';
 import { type ParkedCar, park } from './cars.ts';
 import { facade, lid, skin, sweep } from './facade.ts';
 import { patch } from './shared.ts';
+import { LAMP_HEIGHT, type StreetLamp } from './streets.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
 const PLAZA: P2[] = [[200, 657], [492, 580], [502, 602], [502, 626], [448, 692], [438, 706], [418, 717], [345, 737], [312, 741], [264, 727], [222, 731]];
@@ -59,8 +60,16 @@ const floor = () => patch(new MeshStandardMaterial({ vertexColors: true, roughne
     diffuseColor.rgb *= 1. - (up ? .2 : .1) * (smoothstep(.5, .1, abs(lane - .85)) * .7 + smoothstep(3.4, .6, lane) * .5) * (.5 + mid);
     diffuseColor.rgb *= 1. - .5 * step(.35, which) * smoothstep(.75, .1, length(vec2((bay - 1.5) * .8, v)) + .35 * (mid - .5));
     if (up) diffuseColor.rgb *= 1. - .4 * max(line(mod(q.x, 8.2) - 4.1, .03), line(mod(q.y, 10.) - 5., .03)); else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05), .6 * smoothstep(.012, .004, abs(texture2D(uNoise, vWorld.xz / 90.).b - .5)) * shown(.5));`.replaceAll(`${MODULE}.`, `${MODULE}`),
+  // the lamps stand 32.8 m apart down every other lane, in two rows
+  emissive: `if (uDark > .01) { bool up = vWorld.y > 5.; vec2 q = vWorld.xz - (up ? vec2(200., 657.) : vec2(509., 584.)); q = vec2(q.x * ${C.toFixed(5)} + q.y * ${S.toFixed(5)}, q.y * ${C.toFixed(5)} - q.x * ${S.toFixed(5)});
+    float u = mod(q.x - 24. + 16.4, 32.8) - 16.4, a = u * u + (q.y - 28.) * (q.y - 28.), b = u * u + (q.y - 66.) * (q.y - 66.);
+    totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * uDark * (up ? .5 : .35) * (1. / (1. + a / 34.) + 1. / (1. + b / 34.) + .04); }`,
 });
+const heads: P2[] = [];
+/** The lamps' own light, for the points that show from far off. */
+export const plazaLamps = (): readonly StreetLamp[] => heads.map(([x, z]) => ({ x, y: DECK + 7.15 - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }));
 export function plaza(): Group {
+  heads.length = 0;
   const b = new Builder(), c = new Builder(), f = new Builder(); c.tag = 0;
   sweep(b, PLAZA, [0, -2], [{ out: 0, y: PLAZA_TOP, skin: 'deck', colour: [0.55, 0.54, 0.5] }, { out: -0.3, y: PLAZA_TOP, skin: 'plain', colour: CONCRETE }, { out: -0.3, y: DECK, skin: 'plain', colour: CONCRETE }], 0);
   lid(f, outset(PLAZA, -0.3), DECK, [0.36, 0.352, 0.33], 'plain');
@@ -70,7 +79,7 @@ export function plaza(): Group {
   for (const p of DECK_SPACES) line(p, DECK); for (const p of OPEN_SPACES) line(p, GROUND);
   for (const [a, d] of WELLS) { const L = Math.hypot(d[0] - a[0], d[1] - a[1]), h = Math.atan2(d[1] - a[1], d[0] - a[0]), x = (a[0] + d[0]) / 2, z = (a[1] + d[1]) / 2; c.box(x, DECK, z, L, 1.1, 4.6, CONCRETE, h); c.box(x, DECK + 1.1, z, L - 0.5, 0.03, 4.1, DARK, h); }
   // lamps down the middle of every other lane
-  for (let u = 24; u < 300; u += MODULE * 2) for (const v of [28, 66]) { const [x, z] = world([200, 657], u, v); if (!within(outset(PLAZA, -6), x, z)) continue; c.tube(x, DECK, z, 0.11, 7, STEEL, 0.08, 6); c.box(x, DECK + 7, z, 2.6, 0.12, 0.4, STEEL, TURN); }
+  for (let u = 24; u < 300; u += MODULE * 2) for (const v of [28, 66]) { const [x, z] = world([200, 657], u, v); if (!within(outset(PLAZA, -6), x, z)) continue; c.tube(x, DECK, z, 0.11, 7, STEEL, 0.08, 6); c.box(x, DECK + 7, z, 2.6, 0.12, 0.4, STEEL, TURN); heads.push([x, z]); }
   const top = new Mesh(b.build(), facade()), paint = new Mesh(c.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { key: 'plain-worn', color: 'diffuseColor.rgb *= .85 + .28 * texture2D(uNoise, (vWorld.xz + vWorld.y) / 7.).b;' }));
   const ground = new Mesh(f.build(), floor()); ground.receiveShadow = true;
   top.castShadow = top.receiveShadow = paint.castShadow = paint.receiveShadow = true;

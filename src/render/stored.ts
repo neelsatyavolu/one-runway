@@ -1,4 +1,4 @@
-// Planes left on the north ramp for the day. They are scenery: the simulation knows nothing of them.
+// Planes left on the north ramp and the cargo apron for the day. They are scenery: the simulation knows nothing of them.
 import { typeOf } from '../sim/aircraft.ts';
 import type { Plane } from '../sim/plane.ts';
 
@@ -12,4 +12,5 @@ const still = (n: number, airline: string, typeId: string, x: number, z: number,
 const NORTH = -Math.PI / 2;
 export const STORED: readonly Plane[] = [
   still(1, 'SWA', 'b738', 1372, -212, NORTH), still(2, 'SWA', 'b38m', 1417, -212, NORTH), still(3, 'ASA', 'b39m', 1604, -212, NORTH), still(4, 'UAL', 'b739', 1650, -212, NORTH), still(5, 'DAL', 'a321', 1742, -212, NORTH), still(6, 'EJA', 'c68a', 1800, -206, NORTH + 0.5), still(7, 'EJA', 'c68a', 1826, -206, NORTH + 0.5), still(8, 'EJA', 'e55p', 1850, -206, NORTH + 0.5),
+  still(9, 'FDX', 'b763', 1690, -512, 2.81), still(10, 'FDX', 'b763', 1628, -548, 2.81),
 ];
