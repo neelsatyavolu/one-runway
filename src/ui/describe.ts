@@ -11,7 +11,7 @@ export function describe(p: Plane): Line {
   const waited = p.waiting > 8 ? minutes(p.waiting) : '';
   switch (p.phase) {
     case 'pattern': case 'final': {
-      const mi = milesOut(p);
+      const mi = Math.max(0, milesOut(p));
       const name = p.phase === 'final' ? 'On final' : p.speedMode === 'slow' ? 'Inbound, slowed' : p.speedMode === 'fast' ? 'Inbound, fast' : 'Inbound';
       return line(name, `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} nm`, p.cleared ? 'Cleared' : p.phase === 'final' ? 'Not cleared' : `Gate ${p.stand}`, p.phase === 'final' && !p.cleared, p.cleared);
     }

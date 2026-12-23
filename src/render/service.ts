@@ -30,11 +30,11 @@ export class Service {
   private readonly here = new Map<string, number>(); private time = 0;
   constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); this.group.add(this.under.mesh); }
 
-  update(world: World, dt: number): void {
+  update(world: World, dt: number, drawn: (type: string) => boolean): void {
     this.time += dt; this.under.clear(); for (const s of Object.values(this.sets)) s.clear();
     const live = new Set(world.planes.map((p) => p.id)); for (const id of this.here.keys()) if (!live.has(id)) this.here.delete(id);
     const taken = new Set<string>();
-    for (const p of [...world.planes, ...STORED]) if (p.alt < 0.5) this.belly(p);
+    for (const p of [...world.planes, ...STORED]) if (p.alt < 0.5 && drawn(p.type.id)) this.belly(p);
     for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
     for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
     for (const [a, b] of SERVICE_ROADS) this.trains(a, b);

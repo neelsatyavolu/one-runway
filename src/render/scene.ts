@@ -143,7 +143,7 @@ export class Airport implements View {
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
     const moved = game.paused ? 0 : dt * game.speed;
-    this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio());
+    this.bridges.update(w, moved); this.service.update(w, moved, (t) => this.fleet.has(t)); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio());
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     c.updateMatrixWorld();

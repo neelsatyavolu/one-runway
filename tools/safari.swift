@@ -1,5 +1,5 @@
 // Loads the game in Safari's engine, in a window nobody sees, plays a little and takes a picture.
-// A hidden window gets no animation frames, so a timer stands in for them: says nothing about speed.
+// A hidden window gets no animation frames, so messages stand in for them: says nothing about speed.
 // swift tools/safari.swift <url> <out.png> [width] [height] [javascript run after loading]
 import AppKit
 import WebKit
@@ -9,7 +9,7 @@ final class Run: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { print("page:", m.body) }
   func start() {
     let c = WKWebViewConfiguration(); c.userContentController.add(self, name: "log"); c.websiteDataStore = .nonPersistent()
-    c.userContentController.addUserScript(WKUserScript(source: "window.requestAnimationFrame=(f)=>setTimeout(()=>f(performance.now()),16);addEventListener('error',e=>webkit.messageHandlers.log.postMessage('error '+e.message));addEventListener('unhandledrejection',e=>webkit.messageHandlers.log.postMessage('rejected '+e.reason));for(const k of ['error','warn']){const o=console[k];console[k]=(...x)=>{webkit.messageHandlers.log.postMessage(k+' '+x.map(String).join(' ').slice(0,900));o(...x)}}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    c.userContentController.addUserScript(WKUserScript(source: "{const ch=new MessageChannel(),q=[];let last=0;const go=()=>{const n=performance.now();if(n-last<30){ch.port2.postMessage(0);return}last=n;for(const f of q.splice(0))f(n)};ch.port1.onmessage=go;window.requestAnimationFrame=(f)=>{q.push(f);if(q.length===1)ch.port2.postMessage(0);return 1}};addEventListener('error',e=>webkit.messageHandlers.log.postMessage('error '+e.message));addEventListener('unhandledrejection',e=>webkit.messageHandlers.log.postMessage('rejected '+e.reason));for(const k of ['error','warn']){const o=console[k];console[k]=(...x)=>{webkit.messageHandlers.log.postMessage(k+' '+x.map(String).join(' ').slice(0,900));o(...x)}}", injectionTime: .atDocumentStart, forMainFrameOnly: true))
     view = WKWebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: c); view.navigationDelegate = self
     window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: w, height: h), styleMask: .borderless, backing: .buffered, defer: false); window.contentView = view; window.orderBack(nil)
     view.load(URLRequest(url: URL(string: a[1])!)); poll()
@@ -20,7 +20,7 @@ final class Run: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
   }
   func play() {
     print("loaded after about", tries, "s"); let code = a.count > 5 ? a[5] : "one.skip(200);one.view.setCamera('tower')"
-    view.evaluateJavaScript(code + ";window.__n=0;(function f(){__n++;requestAnimationFrame(f)})();navigator.userAgent") { r, e in print(r ?? "", e.map { "\($0)" } ?? ""); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.shoot() } }
+    view.evaluateJavaScript(code + ";window.__n=0;(function f(){__n++;requestAnimationFrame(f)})();navigator.userAgent") { r, e in print(r ?? "", e.map { "\($0)" } ?? ""); DispatchQueue.main.asyncAfter(deadline: .now() + 15) { self.shoot() } }
   }
   func shoot() {
     view.evaluateJavaScript("JSON.stringify({frames:__n,view:one.view.constructor.name,planes:one.game.world.planes.length,time:Math.round(one.game.world.time)})") { r, _ in print(r ?? "no answer")

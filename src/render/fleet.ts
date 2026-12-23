@@ -82,6 +82,9 @@ export class Fleet {
   }
   private skin(p: Plane, g: BufferGeometry): SkinPlace | null { return this.index[p.type.id]?.[p.airline]?.freighter ?? (g.userData.skin as SkinPlace | null); }
 
+  /** Is there anything to draw for this type yet? */
+  has(type: string): boolean { return this.ready.has(type); }
+
   update(world: World, rest: number, camera: Vector3, pixels: number, tick: number, quality: number): void {
     for (const p of [...world.planes, ...STORED]) {
       const m = this.ready.get(p.type.id);

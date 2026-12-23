@@ -29,6 +29,14 @@ describe('orders given late', () => {
     run(w, () => p.phase === 'rollout'); expect(p.exit).not.toBe(was);
     expect(w.chosenIn.has(p.id)).toBe(false); expect(p.routed).toBe(false);
   });
+  it('an exit asked for by itself is given up too when someone has stopped in it, not when they are only passing', () => {
+    for (const v of [0, 12]) {
+      const { w, p } = landing('112'); run(w, () => p.phase === 'final'); const [a, b] = w.exits(p, 2.4).slice(-2).map((e) => e.id) as [string, string]; expect(give(w, p, 'exit', a).ok).toBe(true);
+      const q = w.newPlane('SWA9', 'SWA', 'b738', true, '110', 0); q.v = v;
+      const find = w.plane.bind(w); w.plane = (id) => (id === 'SWA9' ? q : find(id)); w.usualExit = () => b; w.blocks.blocker = () => 'SWA9';
+      run(w, () => p.phase === 'rollout'); expect(p.exit).toBe(v ? a : b);
+    }
+  });
   it('a route picked on final is kept, with its exit, though the pilot would have liked another', () => {
     const { w, p } = landing('112'); run(w, () => p.phase === 'final'); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id);
     const was = p.exit!; w.usualExit = () => (was === 'B7' ? 'B9' : 'B7');
