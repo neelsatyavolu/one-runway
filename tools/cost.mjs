@@ -1,6 +1,6 @@
 // What each part of the scene costs to draw: hides one at a time and measures. node tools/cost.mjs [view]
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 await p.goto('http://localhost:5199/?test&shift=bay-breeze&quality=high'); await p.waitForFunction('window.one?.game', null, { timeout: 40000 });
 await p.evaluate(`one.skip(200)`); await p.evaluate(`one.view.setCamera('${process.argv[2] ?? 'tower'}')`); await p.waitForTimeout(3500);
 const r = await p.evaluate(`(async () => {

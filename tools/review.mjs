@@ -1,6 +1,6 @@
 // Triggers, one by one, the faults an outside review found, so they stay fixed. node tools/review.mjs
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); let bad = 0;
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', name, more); };
 const open = async (w, h, shift, extra = '', touch = false) => { const c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: touch }), p = await c.newPage(); p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); }); await p.goto(`http://localhost:5199/?shift=${shift}&test&quality=low${extra}`); await p.waitForFunction('window.one?.game && window.one.view', null, { timeout: 40000 }); await p.waitForTimeout(700); return p; };
 const until = (p, test) => p.evaluate(`(()=>{for(let i=0;i<900;i++){const q=one.game.world.planes.find(p=>${test});if(q)return q.id;one.skip(1,false)}return null})()`);

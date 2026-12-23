@@ -1,6 +1,6 @@
 // A beginner who does only what the lesson says, with the mouse. Checks that every lesson comes, names a plane, and can be followed. node tools/learn.mjs [width]
 import { chromium } from 'playwright';
-const w = Number(process.argv[2] ?? 1440), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: w, height: w < 500 ? 844 : 900 } });
+const w = Number(process.argv[2] ?? 1440), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: w, height: w < 500 ? 844 : 900 } });
 let bad = 0; p.on('pageerror', (e) => { bad++; console.log('pageerror', (e.stack ?? e.message).slice(0, 900)); });
 await p.goto('http://localhost:5199/?test&teach&quality=low'); await p.waitForSelector('.shifts', { timeout: 40000 }); await p.waitForTimeout(1500); await p.locator('.shift').first().click(); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.waitForTimeout(1200);
 const seen = []; let was = '', shown = 0;

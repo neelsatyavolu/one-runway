@@ -1,6 +1,6 @@
 // Moves the camera the way a person would: drag, right-drag, wheel, double-click, keys and two fingers.
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true }), p = await ctx.newPage(); let bad = 0;
 p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); });
 await p.goto('http://localhost:5199/?shift=bay-breeze&test&quality=low'); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.evaluate('one.game.speed=0'); await p.waitForTimeout(1500);

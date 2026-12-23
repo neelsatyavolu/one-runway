@@ -1,6 +1,6 @@
 // Clicks inbound planes on their strip, their tag, the ribbon and the plane itself: each time the camera must go to it.
 import { chromium } from 'playwright';
-const shots = process.argv[2], b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); let bad = 0;
+const shots = process.argv[2], b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', name, more); };
 for (const [width, height] of [[1440, 900], [1000, 760], [390, 844]]) {
   const p = await b.newPage({ viewport: { width, height } }); p.on('pageerror', (e) => check('no errors', false, e.message));

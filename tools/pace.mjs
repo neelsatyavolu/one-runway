@@ -1,6 +1,6 @@
 // Frame times and scene size, seen from each camera. Usage: node tools/pace.mjs [shift]
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--ignore-gpu-blocklist', '--use-angle=metal', '--enable-gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--ignore-gpu-blocklist', '--use-angle=metal', '--enable-gpu', '--disable-frame-rate-limit', '--disable-gpu-vsync'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 p.on('pageerror', (e) => console.log('pageerror', e.message));
 await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?shift=${process.argv[2] ?? 'bay-breeze'}&test&quality=${process.argv[3] ?? 'high'}`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.waitForTimeout(2500);
 await p.evaluate('one.skip(500)');

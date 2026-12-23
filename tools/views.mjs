@@ -7,7 +7,7 @@ const S = Math.PI / 2, V = {
   curb: { x: 1240, y: 4, z: 385, far: 190, yaw: -S + 0.3, tilt: 0.3, fov: 45 }, city: { x: 2500, y: 5, z: 250, far: 700, yaw: 0.35, tilt: 0.16, fov: 45 }, touchdown: { x: 1950, y: 0, z: 0, far: 60, yaw: 0.2, tilt: 0.3, fov: 45 },
 };
 const [, , dir = 'shots/v', shift = 'bay-breeze', ...only] = process.argv; mkdirSync(dir, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const names = only.length ? only : Object.keys(V), halves = [names.filter((_, i) => i % 2 === 0), names.filter((_, i) => i % 2)];
 await Promise.all(halves.filter((h) => h.length).map(async (list) => {
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } });

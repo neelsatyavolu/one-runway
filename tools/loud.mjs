@@ -1,6 +1,6 @@
 // Measures the sound a player would get: level (RMS) and peak at the output, by view and moment.
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 1000, height: 700 } });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 1000, height: 700 } });
 let bad = 0; p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); });
 await p.addInitScript(() => {
   const connect = AudioNode.prototype.connect;

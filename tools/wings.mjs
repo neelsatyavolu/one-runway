@@ -1,6 +1,6 @@
 // Measures the wing of every plane type and takes close pictures of a few with flaps and spoilers out. Usage: wings.mjs [types]
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 p.on('console', (m) => { if (m.text().startsWith('no wing')) console.log(m.text()); }); p.on('pageerror', (e) => console.log('pageerror', e.message));
 await p.goto('http://localhost:5199/?test&shift=bay-breeze'); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.waitForTimeout(1500);
 // every type in turn takes the place of a landing plane

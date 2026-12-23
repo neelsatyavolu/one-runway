@@ -1,7 +1,7 @@
 // The results sheet at three widths, after a whole shift. node tools/results.mjs [shift] [seconds]
 import { chromium } from 'playwright';
 const [shift = 'open-shift', secs = '2400'] = process.argv.slice(2);
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 for (const w of [1440, 390]) {
   const p = await b.newPage({ viewport: { width: w, height: 900 } }); p.on('pageerror', (e) => console.log('pageerror', e.message));
   await p.goto(`http://localhost:5199/?shift=${shift}&test`); await p.waitForFunction(() => window.one?.game && !document.querySelector('.loading'), null, { timeout: 40000 });

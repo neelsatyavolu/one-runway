@@ -12,6 +12,8 @@ export function places(ear: Ear, humming: number): Record<Bed, number> {
   const near = (d: number, by: number) => 1 / (1 + (Math.hypot(d, Math.max(0, ear.y)) / by) ** 2), shore = Math.max(0, Math.min(660 - ear.z, ear.x + 230)), hush = ear.inside ? 0.25 : 1;
   return { wind: hush * (0.25 + Math.min(1, ear.y / 220) * 0.75), road: hush * near(Math.min(Math.abs(ear.z - 440), Math.abs(ear.z + 720)), 70), water: hush * near(shore, 90), ramp: hush * humming };
 }
+/** A script is at the controls: the voice would come out of the computer's own speakers. */
+const TESTED = !!globalThis.navigator?.webdriver || new URLSearchParams(globalThis.location?.search ?? '').has('test');
 
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private glass!: BiquadFilterNode; private noise!: AudioBuffer;
@@ -98,7 +100,7 @@ export class Sound {
   }
   /** A voice per plane. Lines are dropped rather than queued up when the frequency is busy. */
   private speak(text: string, from: 'tower' | 'pilot', plane: string): void {
-    const s = globalThis.speechSynthesis; if (!s || this.muted || !this.voice || !this.volume) return;
+    const s = globalThis.speechSynthesis; if (!s || TESTED || this.muted || !this.voice || !this.volume) return;
     this.burst(2400, 0.7, 0.16 * this.voice, 0.09, this.master); if (s.pending) return;
     const all = s.getVoices().filter((v) => v.lang.startsWith('en') && v.localService && !/Bells|Boing|Bubbles|Cellos|Wobble|Whisper|Zarvox|Trinoids|Bad News|Good News|Jester|Organ|Superstar|Albert|Bahh|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Shelley|Sandy|Flo|Eddy|Reed/.test(v.name)), k = [...plane].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
     const u = new SpeechSynthesisUtterance(spoken(text)); const v = all[from === 'tower' ? 0 : 1 + (k % Math.max(1, all.length - 1))] ?? all[0]; if (v) u.voice = v;

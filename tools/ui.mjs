@@ -1,6 +1,6 @@
 // Pictures of the interface in the moments that matter, at several widths. node tools/ui.mjs [width ...]
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const widths = process.argv.slice(2).map(Number); const W = widths.length ? widths : [1440];
 await Promise.all(W.map(async (w) => {
   const p = await b.newPage({ viewport: { width: w, height: w < 500 ? 844 : 900 } }); p.on('pageerror', (e) => console.log('pageerror', e.message));

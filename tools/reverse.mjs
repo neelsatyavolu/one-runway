@@ -1,6 +1,6 @@
 // Close pictures of the engines just after touchdown. node tools/reverse.mjs
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 p.on('pageerror', (e) => console.log('pageerror', e.message));
 await p.goto('http://localhost:5199/?test&shift=bay-breeze&quality=high'); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.addStyleTag({ content: '#hud,#labels{display:none}' });
 for (let i = 0; i < 1500 && !(await p.evaluate("one.game.world.planes.some((q) => q.phase === 'rollout' && q.v > 50 && q.v < 60)")); i++) await p.evaluate('one.skip(.5)');

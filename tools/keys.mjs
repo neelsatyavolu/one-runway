@@ -1,7 +1,7 @@
 // Plays a shift with the keyboard alone: Q to the next waiting plane, then the first command that is offered.
 // Checks that a person can finish a shift without a mouse, then watches a replay. Time is moved on between keys.
 import { chromium } from 'playwright';
-const id = process.argv[2] ?? 'first-light', b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const id = process.argv[2] ?? 'first-light', b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 let bad = 0; p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); }); p.on('console', (m) => { if (m.type() === 'error') { bad++; console.log('error', m.text().slice(0, 200)); } });
 await p.goto(`http://localhost:5199/?shift=${id}&test&quality=low`); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.waitForTimeout(800);
 const used = {};

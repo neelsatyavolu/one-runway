@@ -1,6 +1,6 @@
 // Sets up an open shift by hand on the title, plays into it, and ends it with three close calls. -> shots/open-*.png
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => {
   const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', (e) => console.log('pageerror', e.message)); await p.goto('http://localhost:5199/?test&quality=low'); await p.waitForSelector('.shift', { timeout: 40000 }); await p.waitForTimeout(1500);
   await p.getByRole('button', { name: /Open Shift/ }).click(); await p.getByLabel('Traffic').selectOption('rush'); await p.getByLabel('Sky').selectOption('fog'); await p.getByLabel('Time of day').selectOption('night'); await p.screenshot({ path: `shots/open-${w}-a.png` });

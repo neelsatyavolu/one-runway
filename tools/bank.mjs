@@ -1,6 +1,6 @@
 // Ends an open shift from the pause sheet: after a while, and at once. The score is kept and nothing runs on. -> shots/bank.png
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 for (const secs of [400, 0]) {
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); let bad = 0; p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); });
   await p.goto('http://localhost:5199/?test&quality=low'); await p.waitForSelector('.shift', { timeout: 40000 }); await p.waitForTimeout(1000);
