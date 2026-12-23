@@ -108,6 +108,11 @@ const COLOR = /* glsl */ `
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
       c = mix(c, tar, lot); }
+  if (p.x > -120. && p.x < 780. && p.y > 640. && p.y < 910.) { // the park between Harbor Drive and the bay: lawn, worn thin in places, and the paths the picture shows
+    float in_ = smoothstep(815., 819., p.y + (p.x - 230.) * .289) * smoothstep(-120., -80., p.x) * (1. - smoothstep(735., 775., p.x + n2 * 20.)) * (1. - smoothstep(870., 905., p.y)) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
+    float light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r, path = smoothstep(.24, .3, light + n1 * .05), worn = smoothstep(.56, .7, texture2D(uNoise, p / 33.).g + n1 * .08);
+    vec3 e = mix(vec3(.055, .085, .03), vec3(.125, .155, .06), clump) * gGrain.b * mix(1., .7 + .6 * texture2D(uNoise, p / .8).r, shown(.25)); e = mix(e, vec3(.27, .22, .15) * gGrain.b, worn * .75); e = mix(e, vec3(.36, .345, .32) * gGrain.g, path);
+    c = mix(c, e * (1. + n2 * .2), in_ * .94); }
   if (p.x > 700. && p.x < 1500. && p.y > 490. && p.y < 700.) { // inside the ramps to the car park and on to Harbor Drive: the same dry planting as before the terminal
     float in_ = smoothstep(705., 738., p.x + n2 * 20.) * (1. - smoothstep(1440., 1480., p.x)) * smoothstep(498., 512., p.y + n2 * 4.) * (1. - smoothstep(816., 819., p.y + (p.x - 230.) * .289));
     float bed = texture2D(uNoise, p / 41.).g + n1 * .06, stone = texture2D(uNoise, p / .7).r;
