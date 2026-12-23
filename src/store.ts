@@ -2,16 +2,16 @@
 import { type Orbit, isOrbit } from './render/rig.ts';
 import { OPEN, type OpenShift, isOpenShift } from './sim/scenario.ts';
 
-export interface Settings { volume: number; voice: number; quality: 'auto' | 'high' | 'medium' | 'low'; autoTaxi: boolean; folded: boolean | null; open: OpenShift }
+export interface Settings { volume: number; voice: number; quality: 'auto' | 'high' | 'medium' | 'low'; autoTaxi: boolean; folded: boolean | null; mini: boolean | null; open: OpenShift }
 const KEY = 'one-runway:1';
 interface Saved { settings: Settings; best: Record<string, number>; views: (Orbit | null)[] }
-const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, folded: null, open: OPEN }, best: {}, views: [null, null, null] };
+const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, folded: null, mini: null, open: OPEN }, best: {}, views: [null, null, null] };
 
 const share = (v: unknown, or: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
 /** What was saved may be old, or edited by hand: anything that makes no sense falls back to the usual. */
 export function sensible(s: Partial<Record<keyof Settings, unknown>> | undefined): Settings {
   const f = fresh.settings, quality = (['auto', 'high', 'medium', 'low'] as const).find((q) => q === s?.quality) ?? f.quality;
-  return { volume: share(s?.volume, f.volume), voice: share(s?.voice, f.voice), quality, autoTaxi: s?.autoTaxi === true, folded: typeof s?.folded === 'boolean' ? s.folded : null, open: isOpenShift(s?.open) ? s.open : OPEN };
+  return { volume: share(s?.volume, f.volume), voice: share(s?.voice, f.voice), quality, autoTaxi: s?.autoTaxi === true, folded: typeof s?.folded === 'boolean' ? s.folded : null, mini: typeof s?.mini === 'boolean' ? s.mini : null, open: isOpenShift(s?.open) ? s.open : OPEN };
 }
 export const scores = (s: unknown): Record<string, number> => Object.fromEntries(Object.entries(s && typeof s === 'object' ? s : {}).filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
 let saved: Saved = (() => {

@@ -8,6 +8,7 @@ import { choose } from './choose.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
+import { MiniMap } from './minimap.ts';
 import { Ribbon } from './ribbon.ts';
 import { Tags } from './tags.ts';
 import { ViewBar } from './viewbar.ts';
@@ -28,7 +29,7 @@ export class Hud {
   private readonly radio = h('div.radio', { 'aria-live': 'polite' });
   private readonly points = h('div.points');
   private readonly top: HTMLElement;
-  readonly board: Board; readonly card: Card; readonly tags: Tags; readonly views: ViewBar;
+  readonly board: Board; readonly card: Card; readonly tags: Tags; readonly views: ViewBar; readonly mini: MiniMap;
   private readonly ribbon: Ribbon;
   private seenRadio = 0; private seenEvents = 0; private lastRows = 0;
   private readonly game: Game;
@@ -38,12 +39,13 @@ export class Hud {
     this.ribbon = new Ribbon((id) => choose(game, view, id));
     this.board = new Board(game, view, store.settings().folded ?? innerWidth <= NARROW, (folded) => store.change({ folded }));
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
+    this.mini = new MiniMap(view, (id) => choose(game, view, id), !(store.settings().mini ?? innerWidth > 560), (folded) => { store.change({ mini: !folded }); this.measure(); });
     this.speed.onclick = () => game.nextSpeed();
     this.pauseButton.onclick = act.pause;
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.score);
-    this.root.replaceChildren(this.board.root, this.points, this.radio, this.card.root, this.top, this.alert, h('div.ribbon', {}, this.ribbon.canvas));
+    this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, h('div.ribbon', {}, this.ribbon.canvas));
     const s = game.world.scenario;
     this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end}0° ${s.wind} kt`));
     this.root.hidden = this.labels.hidden = game.demo !== null;
@@ -53,7 +55,7 @@ export class Hud {
   private roaming = false;
   roam(e: KeyboardEvent): boolean {
     const on = document.activeElement as HTMLElement | null;
-    if (e.key === 'F6') { e.preventDefault(); const list = [this.card.root, this.top, this.board.root].filter((r) => !r.hidden), next = list[(list.findIndex((r) => r.contains(on)) + 1) % list.length]!; this.roaming = true; [...next.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled):not(.close)')].find((q) => q.offsetWidth)?.focus(); return true; }
+    if (e.key === 'F6') { e.preventDefault(); const list = [this.card.root, this.top, this.board.root, this.mini.root].filter((r) => !r.hidden), next = list[(list.findIndex((r) => r.contains(on)) + 1) % list.length]!; this.roaming = true; [...next.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled):not(.close)')].find((q) => q.offsetWidth)?.focus(); return true; }
     if (!this.roaming) return false;
     if (e.key === 'Escape' || !this.root.contains(on)) { this.roaming = false; on?.blur(); return e.key === 'Escape'; }
     return e.key === 'Tab' || e.key === 'Enter' || e.key === ' ';
@@ -74,6 +76,7 @@ export class Hud {
     if (c) { g.run(c.id); return true; }
     if (e.key === 'Tab') { this.step(e.shiftKey ? -1 : 1); return true; }
     if (e.key === 'n' || e.key === 'N') { this.nextWaiting(); return true; }
+    if (e.key === 'b' || e.key === 'B') { this.mini.toggle(); return true; }
     if (e.key === 'h' || e.key === 'H') { this.tags.hidden = !this.tags.hidden; return true; }
     if (e.key === 'Escape' && g.selected) { g.select(null); return true; }
     if (e.key === '.' || e.key === ',') { g.nextSpeed(e.key === '.' ? 1 : -1); return true; }
@@ -99,7 +102,7 @@ export class Hud {
     text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${w.end}`); text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.measure(); }
-    this.drawAlert();
+    this.drawAlert(); this.mini.draw(now, w, g.selected, hot);
     const fit = this.ribbon.draw(w, g.plane, hot), sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
     this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,
@@ -110,10 +113,11 @@ export class Hud {
   private measure(): void {
     // on a phone the open card takes the lower part of the screen, and the list scrolls in what is left
     const sheet = innerWidth <= 560 && !this.card.root.hidden, b = this.board.root; b.style.maxHeight = sheet ? `${Math.max(110, innerHeight - RIBBON - this.card.root.offsetHeight - b.offsetTop - 8)}px` : '';
+    this.root.style.setProperty('--mini-h', `${this.mini.root.offsetHeight + 8}px`); // the lesson and, on a phone, the radio stand above it
     const top = this.top.offsetHeight + 8, list = this.board.root.getBoundingClientRect(), wide = innerWidth > NARROW && !this.board.folded;
     const x = wide ? list.right + 10 : 8;
     this.free = { x, y: top, w: innerWidth - x - 8, h: innerHeight - top - RIBBON - 8 };
-    const boxes = [...(wide ? [] : [this.board.root]), this.radio, this.points, this.alert, ...this.root.querySelectorAll<HTMLElement>('.coach')];
+    const boxes = [...(wide ? [] : [this.board.root]), this.radio, this.points, this.alert, this.mini.root, ...this.root.querySelectorAll<HTMLElement>('.coach')];
     this.fixed = boxes.filter((e) => !e.hidden && e.offsetHeight > 0).map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
   }
 

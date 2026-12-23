@@ -12,6 +12,7 @@ A tower-control game that runs in the browser. You have San Diego's only runway,
 - Departures push back and ask to taxi. Hover over a route to see it on the airport. Line them up, clear them, or make it immediate.
 - Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
 - Drag to move, right-drag to turn, scroll to zoom: from the whole airport down to a single gate. Click a plane and its options open beside it; click one still in the air and the camera goes to it.
+- The minimap shows every plane on the way in, landing and taxiing. Click a plane to choose it, or the ground to go there. B folds it.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; the card's advice is safe to follow, but beating it scores more.
 - Six shifts: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, the 23:30 curfew, and an open shift with your own traffic, sky and hour that lasts until your third close call.
 

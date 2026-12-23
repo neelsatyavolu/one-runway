@@ -41,6 +41,7 @@ export class MapView implements View {
     this.scale = clamp(Math.min(free.w / (x1 - x0 + 80), free.h / (z1 - z0 + 80)) * 0.9, 0.03, 4);
     this.cx = (x0 + x1) / 2 - (free.x + free.w / 2 - innerWidth / 2) / this.scale; this.cz = (z0 + z1) / 2 - (free.y + free.h / 2 - innerHeight / 2 + 40) / this.scale;
   }
+  look(x: number, z: number): void { this.cx = x; this.cz = z; this.scale = Math.max(this.scale, 1); }
   show(id: string): void { const s = this.spots.get(id); if (s) this.goTo(s.x, s.y); }
   dispose(): void { this.canvas.remove(); }
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes = { on, others }; }

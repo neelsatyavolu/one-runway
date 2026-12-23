@@ -24,6 +24,8 @@ export interface View {
   /** Flies to the ground under a point of the screen, or turns to a plane. */
   goTo(x: number, y: number): void;
   show(id: string): void;
+  /** Flies to a place on the ground, in metres. */
+  look(x: number, z: number): void;
   frame(points: readonly P2[], free: Box): void;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;

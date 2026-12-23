@@ -66,6 +66,11 @@ end. Planes are blocks sliding toward it, as wide as the time they will occupy t
 Selecting a departure lays a dashed ghost block into the next gap: green tick if it fits, hatched if not. Wake
 time is a fading tail behind each heavy.
 
+**Minimap.** Bottom right, above the ribbon: the airport to scale, north up, with the approach squeezed into the arrivals'
+end so planes ten miles out still show. Arrows are blue in, amber out and point the way the plane faces; dots are planes at
+gates; a white ring means it needs you, a thick one that it is chosen; a pale wedge is the camera. Click a plane to choose
+it, the ground to go there. It folds (B), and starts folded on phones, where the card replaces it.
+
 **Plane card.** Opens beside the chosen plane with a thin line to it: callsign, type, state, then the commands. Number
 first: `1 Clear to land`. The likely choice is filled and full width; the rest are outlined, two to a row. Unavailable
 commands are hidden, and an "unable" reply says why in the card. The card never covers its plane. It sits still so it is
