@@ -3,19 +3,27 @@ import type { Game } from './game.ts';
 /** What a view needs to know to draw: a game, or a replay standing in for one. */
 export type Shown = Pick<Game, 'world' | 'rest' | 'paused' | 'speed' | 'selected'>;
 import type { P2 } from './sim/geom.ts';
+import type { Orbit } from './render/rig.ts';
 
-export interface Spot { x: number; y: number; on: boolean; near: number }
+/** size is the plane's length in pixels. A plane out of sight has a place beyond the edge it is nearest to. */
+export interface Spot { x: number; y: number; on: boolean; near: number; size: number }
 /** Something that can show the airport: the plain map or the 3D scene. */
 export interface View {
   draw(game: Shown, dt: number): void;
   /** Where a plane is on screen, in CSS pixels. */
   spot(id: string): Spot | null;
+  /** Ground points in CSS pixels; those behind the camera are left out. */
+  onScreen(points: readonly P2[]): [number, number][];
+  /** The view as it stands, to keep, and back to one that was kept. */
+  readonly kept?: Orbit;
+  recall?(o: Orbit): void;
   pick(x: number, y: number): string | null;
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void;
   resize(): void;
   /** Flies to the ground under a point of the screen, or turns to a plane. */
   goTo(x: number, y: number): void;
   show(id: string): void;
+  frame(points: readonly P2[]): void;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;
   dispose(): void;

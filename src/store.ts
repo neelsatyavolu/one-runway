@@ -1,13 +1,15 @@
-// Settings and best scores, kept in this browser only.
-export interface Settings { volume: number; voice: number; quality: 'auto' | 'high' | 'medium' | 'low'; autoTaxi: boolean; taught: boolean }
+// Settings, views and best scores, kept in this browser only.
+import { type Orbit, isOrbit } from './render/rig.ts';
+
+export interface Settings { volume: number; voice: number; quality: 'auto' | 'high' | 'medium' | 'low'; autoTaxi: boolean; folded: boolean | null }
 const KEY = 'one-runway:1';
-interface Saved { settings: Settings; best: Record<string, number> }
-const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, taught: false }, best: {} };
+interface Saved { settings: Settings; best: Record<string, number>; views: (Orbit | null)[] }
+const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, folded: null }, best: {}, views: [null, null, null] };
 
 let saved: Saved = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-    return { settings: { ...fresh.settings, ...s.settings }, best: { ...s.best } };
+    return { settings: { ...fresh.settings, ...s.settings }, best: { ...s.best }, views: [0, 1, 2].map((i) => (isOrbit(s.views?.[i]) ? s.views[i] : null)) };
   } catch { return fresh; }
 })();
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* private window: keep going without saving */ } };
@@ -15,6 +17,8 @@ const write = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } 
 export const settings = (): Settings => saved.settings;
 export const best = (id: string): number => saved.best[id] ?? 0;
 export function change(s: Partial<Settings>): Settings { saved = { ...saved, settings: { ...saved.settings, ...s } }; write(); return saved.settings; }
+export const views = (): readonly (Orbit | null)[] => saved.views;
+export function keepView(i: number, o: Orbit | null): void { saved = { ...saved, views: saved.views.map((v, k) => (k === i ? o : v)) }; write(); }
 /** Returns true for a new best. */
 export function record(id: string, score: number): boolean {
   if (score <= best(id)) return false;

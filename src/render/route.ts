@@ -24,7 +24,7 @@ function band(points: readonly P2[], half: number): BufferGeometry {
 export class RouteLines {
   readonly group = new Group(); private key = ''; private readonly bright = material(0.86, true); private readonly faint = material(0.34, false);
   set(on: readonly P2[] | null, others: readonly (readonly P2[])[], far: number): void {
-    const size = Math.min(16, Math.max(4.5, far / 190)), brief = (r: readonly P2[]) => `${r.length}:${r[0]}:${r.at(-1)}:${r.length > 2 ? r[r.length >> 1] : ''}`;
+    const size = Math.min(16, Math.max(2.6, far / 210)), brief = (r: readonly P2[]) => `${r.length}:${r[0]}:${r.at(-1)}:${r.length > 2 ? r[r.length >> 1] : ''}`;
     const key = `${on ? brief(on) : ''}|${others.map(brief).join(';')}|${Math.round(size * 2)}`;
     if (key === this.key) return; this.key = key;
     for (const m of this.group.children as Mesh[]) m.geometry.dispose();

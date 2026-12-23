@@ -1,5 +1,5 @@
 // The 3D airport. Draws a Game; never changes it.
-import { type Mesh, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
+import { type Mesh, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -16,7 +16,7 @@ import { Smoke } from './smoke.ts';
 import { shared } from './shared.ts';
 import { Cars, type Road, newRoads } from './cars.ts';
 import { type Things, cityMesh } from './buildings.ts';
-import { block } from './rig.ts';
+import { type Orbit, block } from './rig.ts';
 import { JetBridges, solids, terminalMesh } from './terminals.ts';
 import { trees } from './trees.ts';
 import { Weather } from './weather.ts';
@@ -45,8 +45,7 @@ export class Airport implements View {
   private tick = 0;
   private readonly service = new Service();
   private readonly smoke = new Smoke(this.scene);
-  private readonly v = new Vector3();
-  private readonly ray = new Raycaster();
+  private readonly v = new Vector3(); private readonly w = new Vector3(); private readonly front = new Vector3();
   private quality: Quality;
 
   private constructor(stage: HTMLElement, quality: Quality) {
@@ -114,29 +113,38 @@ export class Airport implements View {
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     c.updateMatrixWorld();
-    this.placeSpots(w);
+    this.placeSpots(w, pixels);
     this.renderer.render(this.scene, c);
   }
-  private placeSpots(w: World): void {
-    this.spots.clear();
+  private placeSpots(w: World, pixels: number): void {
+    this.spots.clear(); this.camera.getWorldDirection(this.front);
     for (const p of w.planes) {
-      const back = p.type.length * 0.4, v = this.v.set(p.x - Math.cos(p.h) * back, p.alt + p.type.length * 0.16, p.z - Math.sin(p.h) * back);
-      const near = v.distanceTo(this.camera.position);
+      const back = p.type.length * 0.4, v = this.v.set(p.x - Math.cos(p.h) * back, p.alt + p.type.length * 0.1, p.z - Math.sin(p.h) * back);
+      const near = v.distanceTo(this.camera.position), ahead = this.front.dot(this.w.copy(v).sub(this.camera.position)) > 0, size = (p.type.length * pixels) / near;
       v.project(this.camera);
-      const ahead = this.camera.getWorldDirection(new Vector3()).dot(new Vector3(p.x, p.alt, p.z).sub(this.camera.position)) > 0;
-      const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight;
-      this.spots.set(p.id, { x, y, near, on: ahead && x > 0 && x < innerWidth && y > 48 && y < innerHeight - 136 });
+      let sx = v.x, sy = v.y;
+      if (!ahead) { const k = 1.4 / Math.max(Math.abs(sx), Math.abs(sy), 1e-6); sx *= -k; sy *= -k; } // behind: mirrored, and pushed off the edge
+      const x = (sx * 0.5 + 0.5) * innerWidth, y = (0.5 - sy * 0.5) * innerHeight;
+      this.spots.set(p.id, { x, y, near, size, on: ahead && x > 0 && x < innerWidth && y > 0 && y < innerHeight });
     }
   }
+  onScreen(points: readonly P2[]): [number, number][] {
+    const out: [number, number][] = []; this.camera.getWorldDirection(this.front);
+    for (const [x, z] of points) { const v = this.v.set(x, 0, z); if (this.front.dot(this.w.copy(v).sub(this.camera.position)) <= 0) continue; v.project(this.camera); out.push([(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]); }
+    return out;
+  }
+  get kept(): Orbit { return this.cameras.kept; }
+  recall(o: Orbit): void { this.cameras.recall(o); }
   spot(id: string): Spot | null { return this.spots.get(id) ?? null; }
   pick(x: number, y: number): string | null {
-    this.ray.setFromCamera(new Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
-    let best: string | null = null, near = 34;
-    for (const [id, s] of this.spots) { if (!s.on) continue; const d = Math.hypot(s.x - x, s.y - y); const grab = Math.max(34, 1400000 / (s.near * s.near) + 24000 / s.near); if (d < Math.min(near === 34 ? grab : near, grab)) { near = d; best = id; } }
+    // forgiving: at least a fingertip round a small plane, and most of a big one
+    let best: string | null = null, near = 1;
+    for (const [id, s] of this.spots) { if (!s.on) continue; const d = Math.hypot(s.x - x, (s.y - y) * 1.35) / Math.max(26, s.size * 0.5); if (d < near) { near = d; best = id; } }
     return best;
   }
   setCamera(mode: CameraMode, plane: string | null = null): void { this.cameras.set(mode, plane); }
   goTo(x: number, y: number): void { this.cameras.goTo(x, y); }
+  frame(points: readonly P2[]): void { this.cameras.frame(points); }
   show(id: string): void { const p = this.world?.plane(id); if (p) this.cameras.show(p); }
   /** Where the player's ears are, for the sound. */
   get ear(): { x: number; y: number; z: number; rx: number; rz: number; inside: boolean } {

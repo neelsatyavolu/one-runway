@@ -1,0 +1,91 @@
+// Names over the planes, lines down to them, brackets round the chosen one, and pointers to any that are off the screen.
+import type { Game } from '../game.ts';
+import type { Plane } from '../sim/plane.ts';
+import type { View } from '../view.ts';
+import { describe } from './describe.ts';
+import { cls, h, text } from './dom.ts';
+import { type Box, type Label, clearOf, holds, nearestOn, onEdge, placeLabels } from './layout.ts';
+
+interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; w: number; key: string }
+const NS = 'http://www.w3.org/2000/svg';
+const line = (name: string) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', name); return p; };
+
+export class Tags {
+  hover: string | null = null; hidden = false;
+  private readonly svg = document.createElementNS(NS, 'svg'); private readonly lines = line('lead'); private readonly mark = line('mark'); private readonly soft = line('mark soft');
+  private readonly tags = new Map<string, Tag>(); private readonly pointers = new Map<string, HTMLButtonElement>(); private last = new Map<string, number>();
+  private readonly box: HTMLElement; private readonly game: Game; private readonly view: View;
+
+  constructor(box: HTMLElement, game: Game, view: View) {
+    this.box = box; this.game = game; this.view = view;
+    this.svg.append(this.lines, this.soft, this.mark); box.replaceChildren(this.svg);
+  }
+  /** What a tag says: more when it matters, less from far away. */
+  private words(p: Plane, near: number, hot: boolean): string {
+    const d = describe(p);
+    if (d.wants) return d.figure && d.figure.includes(':') ? `${d.state} ${d.figure}` : d.state;
+    if (p.phase === 'final' || p.phase === 'pattern') return d.figure;
+    if (near > 1500 && !hot) return '';
+    if (p.phase === 'taxiOut' && d.side === '' && d.figure) return `${d.state === 'Taxiing' ? 'To' : `${d.state},`} ${d.figure}`;
+    return d.state;
+  }
+  draw(free: Box, taken: readonly Box[], hot: ReadonlySet<string>, card: Box | null): void {
+    const g = this.game, chosen = g.selected, labels: Label[] = [], away: { p: Plane; x: number; y: number }[] = [];
+    const rank = (p: Plane) => (p.id === chosen ? 0 : p.id === this.hover ? 1 : describe(p).wants ? 2 : p.phase === 'gate' || p.phase === 'parked' ? 9 : 4);
+    const planes = [...g.world.planes].sort((a, b) => rank(a) - rank(b)), wanted = new Set<string>();
+    for (const p of planes) {
+      const s = this.view.spot(p.id), d = describe(p), still = p.phase === 'parked' || p.phase === 'gate';
+      if (!s) continue;
+      const seen = s.on && holds(free, s.x, s.y);
+      if (!seen) { if (d.wants && p.id !== chosen) away.push({ p, x: s.x, y: s.y }); continue; }
+      if (p.id === chosen && card) continue; // its card says it all
+      if ((this.hidden && !d.wants && p.id !== this.hover && p.id !== chosen) || (still && p.id !== this.hover && p.id !== chosen)) continue;
+      const t = this.tag(p), more = this.words(p, s.near, p.id === this.hover), key = `${more}`;
+      if (key !== t.key || !t.w) { t.key = key; text(t.more, more); t.root.hidden = false; t.w = 0; }
+      cls(t.root, 'dep', !p.arrival); cls(t.root, 'wants', d.wants); cls(t.root, 'sel', p.id === chosen); cls(t.root, 'bad', hot.has(p.id));
+      wanted.add(p.id); if (!t.w) t.w = Math.ceil(t.root.offsetWidth) || 80;
+      labels.push({ id: p.id, x: s.x, y: s.y, w: t.w, h: 24, lift: Math.min(60, 16 + s.size * 0.16) });
+    }
+    const placed = placeLabels(labels, free, taken, this.last); this.last = new Map(placed.map((q) => [q.id, q.spot]));
+    let path = '';
+    const shown = new Set(placed.map((q) => q.id));
+    for (const q of placed) {
+      const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; if (t.root.hidden) t.root.hidden = false;
+      t.root.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px)`;
+      const x = Math.min(q.x + t.w - 6, Math.max(q.x + 6, s.x)), y = q.y > s.y ? q.y : q.y + 24;
+      path += `M${x.toFixed(1)} ${y.toFixed(1)}L${s.x.toFixed(1)} ${s.y.toFixed(1)}`;
+    }
+    const c = card && chosen ? this.view.spot(chosen) : null;
+    if (card && c) { const [x, y] = nearestOn(card, c.x, c.y); path += `M${x.toFixed(1)} ${y.toFixed(1)}L${c.x.toFixed(1)} ${c.y.toFixed(1)}`; }
+    this.lines.setAttribute('d', path);
+    for (const [id, t] of this.tags) if (!wanted.has(id)) { t.root.remove(); this.tags.delete(id); } else if (!shown.has(id) && !t.root.hidden) t.root.hidden = true;
+    this.brackets(this.mark, chosen); this.brackets(this.soft, this.hover === chosen ? null : this.hover);
+    this.point(away, free, [...taken, ...placed.map((q) => ({ x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 }))]);
+  }
+  private brackets(path: SVGPathElement, id: string | null): void {
+    const s = id ? this.view.spot(id) : null;
+    if (!s?.on) { path.setAttribute('d', ''); return; }
+    const a = Math.max(17, Math.min(260, s.size * 0.52)), b = Math.max(13, a * 0.56), n = Math.min(14, a * 0.4), { x, y } = s;
+    path.setAttribute('d', [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => `M${(x + u! * a).toFixed(1)} ${(y + v! * (b - n)).toFixed(1)}V${(y + v! * b).toFixed(1)}H${(x + u! * (a - n)).toFixed(1)}`).join(''));
+  }
+  private tag(p: Plane): Tag {
+    let t = this.tags.get(p.id); if (t) return t;
+    const name = h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), more = h('span');
+    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => this.game.select(p.id), ondblclick: () => this.view.setCamera('follow', p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more), name, more, w: 0, key: '' };
+    this.tags.set(p.id, t); this.box.append(t.root); return t;
+  }
+  /** Buttons on the edge for planes that need an answer and cannot be seen. */
+  private point(away: readonly { p: Plane; x: number; y: number }[], free: Box, taken: readonly Box[]): void {
+    const used = [...taken], keep = new Set<string>();
+    for (const { p, x, y } of away.slice(0, 5)) {
+      let b = this.pointers.get(p.id);
+      if (!b) { b = h('button.pointer', { type: 'button', 'data-plane': p.id, tabIndex: -1, title: 'Show this plane', onclick: () => { this.game.select(p.id); this.view.show(p.id); } }, h('i', { 'aria-hidden': 'true' }), h('b', {}, p.id), h('span')); this.pointers.set(p.id, b); this.box.append(b); }
+      text(b.lastElementChild as HTMLElement, describe(p).state); cls(b, 'dep', !p.arrival);
+      const w = b.offsetWidth || 150, e = onEdge(x, y, free), want = { x: Math.min(Math.max(free.x, e.x - w / 2), free.x + free.w - w), y: Math.min(Math.max(free.y, e.y - 16), free.y + free.h - 32), w, h: 32 };
+      const at = clearOf(want, free, used); b.hidden = !at; keep.add(p.id); if (!at) continue;
+      used.push(at);
+      b.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`; (b.firstElementChild as HTMLElement).style.transform = `rotate(${e.angle.toFixed(2)}rad)`;
+    }
+    for (const [id, b] of this.pointers) if (!keep.has(id)) { b.remove(); this.pointers.delete(id); }
+  }
+}

@@ -11,6 +11,7 @@ import { MapView } from './render/map2d.ts';
 import { SCENARIOS, type Scenario, scenarioOf } from './sim/scenario.ts';
 import * as store from './store.ts';
 import { Hud } from './ui/hud.ts';
+import { placeFor } from './ui/viewbar.ts';
 import * as screens from './ui/screens.ts';
 import type { View } from './view.ts';
 import { Sound } from './audio/sound.ts';
@@ -34,7 +35,7 @@ function begin(scenario: Scenario, demo = false): void {
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
   ended = false; reach(true);
-  hud = new Hud(game, view, { pause, sound: () => sound.toggle(), camera: (m) => view.setCamera(m, game.selected) });
+  hud = new Hud(game, view, { pause, sound: () => sound.toggle() });
   game.onReply = (r) => sound.click(r.ok);
   coach = null; replay = null; document.body.classList.remove('replaying');
   if (view instanceof Airport) view.cameras.idle = demo;
@@ -77,12 +78,17 @@ addEventListener('keydown', (e) => {
   if (game.paused) { if (e.key === 'Escape') pause(); return; }
   if (game.menu && e.key.startsWith('Arrow') && hud.key(e)) { e.preventDefault(); return; }
   if (view instanceof Airport && view.cameras.key(e.code, true, e.shiftKey)) { e.preventDefault(); return; }
-  const mode = ({ t: 'tower', m: 'overhead', c: 'follow' } as const)[e.key.toLowerCase() as 't'];
+  const mode = e.shiftKey ? null : placeFor(e.key);
   if (e.key === 'v' || e.key === 'V') { document.querySelector<HTMLButtonElement>('.sound')?.click(); return; }
   if (mode) { view.setCamera(mode, game.selected); return; }
   if (hud.key(e)) e.preventDefault();
 });
 addEventListener('keyup', (e) => { if (view instanceof Airport) view.cameras.key(e.code, false, e.shiftKey); });
+stage.addEventListener('pointermove', (e) => {
+  if (!game || game.demo || e.buttons || e.pointerType === 'touch') return;
+  const id = view.pick(e.clientX, e.clientY); hud.tags.hover = id; stage.style.cursor = id ? 'pointer' : '';
+});
+stage.addEventListener('pointerleave', () => { if (hud) hud.tags.hover = null; });
 let down: [number, number] = [0, 0];
 stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
 stage.addEventListener('pointerup', (e) => {

@@ -1,0 +1,102 @@
+// The card beside the chosen plane: what it is doing, what you can tell it, and its routes.
+import type { Game } from '../game.ts';
+import type { Fit } from '../sim/forecast.ts';
+import type { Plane } from '../sim/plane.ts';
+import type { P2 } from '../sim/geom.ts';
+import type { Spot, View } from '../view.ts';
+import { describe } from './describe.ts';
+import { cls, h, text } from './dom.ts';
+import { type Box, type Side, holds, nearestOn, onEdge, placeCard, within } from './layout.ts';
+
+export class Card {
+  readonly root = h('div.card', { role: 'dialog', 'aria-label': 'Selected plane', hidden: true });
+  /** Beside its plane, rather than docked at an edge or lying at the bottom. */
+  beside = false;
+  /** The space the card takes now, for tags to keep clear of. */
+  box: Box | null = null;
+  private readonly name = h('b.code'); private readonly type = h('span.type'); private readonly state = h('span.state'); private readonly figure = h('span.num.code');
+  private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly note = h('p.note', { role: 'status' });
+  private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
+  private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 292, h: 200 };
+  private route: readonly P2[] = [];
+  private readonly game: Game; private readonly view: View;
+
+  constructor(game: Game, view: View) {
+    this.game = game; this.view = view;
+    this.show.onclick = () => { if (game.selected) view.show(game.selected); };
+    this.follow.onclick = () => { if (game.selected) view.setCamera(view.mode === 'follow' ? 'tower' : 'follow', game.selected); };
+    this.root.append(h('header', {}, h('div', {}, this.name, this.type), h('button.close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => game.select(null) }, '×'), this.state, this.figure),
+      this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
+    this.root.onpointerenter = (e) => { this.over = e.pointerType === 'mouse'; }; this.root.onpointerleave = () => { this.over = false; };
+    new ResizeObserver(() => { this.size = { w: this.root.offsetWidth, h: this.root.offsetHeight }; }).observe(this.root);
+  }
+
+  draw(now: number, fit: Fit | null, free: Box, taken: readonly Box[], sheet: boolean): void {
+    const p = this.game.plane;
+    if (this.root.hidden !== !p) this.root.hidden = !p;
+    if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; return; }
+    if (p.id !== this.who) { this.who = p.id; this.at = this.rest = null; this.side = null; }
+    this.write(p); this.commands(); this.routes(p); this.say(now, fit); this.place(p, free, taken, sheet);
+  }
+  private write(p: Plane): void {
+    const d = describe(p);
+    text(this.name, `${p.arrival ? '▼' : '▲'} ${p.id}`); text(this.type, p.type.name); text(this.state, d.side ? `${d.state}, ${d.side.replace(/^(Not cleared|Cleared|No route)$/, (s) => s.toLowerCase())}` : d.state); text(this.figure, d.figure);
+    cls(this.root, 'dep', !p.arrival); cls(this.root, 'wants', d.wants);
+    text(this.follow, this.view.mode === 'follow' ? 'Stop following' : 'Follow');
+  }
+  private commands(): void {
+    const g = this.game, list = g.commands(), key = `${this.who}|${list.map((c) => `${c.id}${c.label}${c.main ?? ''}`).join()}|${g.menu?.kind}`;
+    if (key === this.key) return; this.key = key;
+    this.list.replaceChildren(...list.map((c) => h('button', { type: 'button', 'data-id': c.id, className: `cmd${c.main ? ' main' : ''}${c.danger ? ' danger' : ''}`, 'aria-expanded': c.opens ? String(g.menu?.kind === c.opens) : undefined, onclick: () => g.run(c.id) }, h('kbd', {}, c.key), c.label)));
+    this.list.hidden = !list.length;
+  }
+  private routes(p: Plane): void {
+    const g = this.game, m = g.menu, key = m ? `${m.kind}|${m.items.map((i) => `${i.id}${i.blocked}${i.detail}`).join()}` : '';
+    if (key !== this.menuKey) {
+      this.menuKey = key; this.menu.hidden = !m; this.list.hidden = !!m || !this.list.children.length;
+      if (m) this.menu.replaceChildren(h('h3', {}, h('button', { type: 'button', onclick: () => { g.menu = null; } }, '‹ Back'), m.kind === 'exits' ? 'Leave the runway at' : 'Taxi by', h('button.whole', { type: 'button', onclick: () => this.view.frame(this.route) }, 'See whole route')),
+        ...(m.items.length ? [] : [h('p.no', {}, 'No way open right now')]),
+        ...m.items.map((it, i) => h('button', { type: 'button', onclick: () => g.choose(i), onpointerenter: () => { m.on = i; }, onfocus: () => { m.on = i; } },
+          h('kbd', {}, String(i + 1)), h('span', {}, h('b', {}, it.title), h('span', { className: it.blocked ? 'no' : '' }, it.blocked ? `${it.detail}. Meets ${it.blocked} head-on` : it.detail)), h('span.num.code', {}, it.figure))));
+    }
+    if (m) this.menu.querySelectorAll<HTMLElement>(':scope > button').forEach((b, i) => cls(b, 'on', i === m.on));
+    if (m?.items.length) { this.route = m.items[m.on]!.points; this.view.setRoutes(this.route, m.items.filter((_, i) => i !== m.on).map((i) => i.points)); return; }
+    this.route = [];
+    if (p.drive && !p.drive.reverse && p.routed && ['taxiIn', 'taxiOut'].includes(p.phase)) {
+      const d = p.drive, ahead: P2[] = [];
+      for (let q = d.s; q < d.path.length; q += 12) { const a = d.path.at(q); ahead.push([a.x, a.z]); }
+      this.view.setRoutes(null, ahead.length > 1 ? [ahead] : []);
+    } else this.view.setRoutes(null, []);
+  }
+  private say(now: number, fit: Fit | null): void {
+    const last = this.game.lastReply, reply = last && now - last.at < 4000 && !last.reply.ok ? last.reply.text : null;
+    text(this.note, reply ?? (fit ? `${fit.ok ? '✓ ' : ''}${fit.reason}` : '')); cls(this.note, 'good', !reply && !!fit?.ok); cls(this.note, 'poor', !!reply || (!!fit && !fit.ok));
+  }
+  private place(p: Plane, free: Box, taken: readonly Box[], sheet: boolean): void {
+    const s = this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);
+    this.show.hidden = seen; this.beside = seen && !sheet; cls(this.root, 'low', sheet);
+    if (sheet) { this.root.style.transform = ''; this.box = { x: 0, y: free.y + free.h - this.size.h, w: innerWidth, h: this.size.h }; return; }
+    const kept = this.rest && s && seen && { ...this.rest, ...this.size };
+    // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it
+    const fits = kept && kept.x + kept.w <= free.x + free.w && kept.y + kept.h <= free.y + free.h && kept.x >= free.x;
+    if (kept && this.over) this.rest = within(free, kept);
+    else {
+      const to = this.want(s, seen, free, taken), r = s ? Math.min(190, s.size * 0.55) : 0;
+      if (!kept || !fits || Math.hypot(to.x - kept.x, to.y - kept.y) > 150 || (s && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)) || this.shown !== this.menuKey) this.rest = { x: to.x, y: to.y };
+      this.shown = this.menuKey;
+    }
+    const to = this.rest!, k = this.at ? 0.3 : 1; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
+    if (Math.hypot(to.x - this.at.x, to.y - this.at.y) < 0.6) this.at = { x: to.x, y: to.y };
+    this.root.style.transform = `translate(${this.at.x.toFixed(1)}px, ${this.at.y.toFixed(1)}px)`;
+    this.box = { x: this.at.x, y: this.at.y, w: this.size.w, h: this.size.h };
+  }
+  private want(s: Spot | null, seen: boolean, free: Box, taken: readonly Box[]): { x: number; y: number } {
+    if (s && seen) {
+      const b = placeCard({ x: s.x, y: s.y, r: Math.min(190, s.size * 0.55) }, this.size, free, this.route.length ? this.view.onScreen(this.route) : [], this.side, taken);
+      this.side = b.side; return b;
+    }
+    const e = onEdge(s?.x ?? innerWidth, s?.y ?? 0, free); this.side = null;
+    return within(free, { x: e.x - this.size.w / 2, y: e.y - this.size.h / 2, ...this.size });
+  }
+}
+const gap = (b: Box, x: number, y: number): number => { const [a, c] = nearestOn(b, x, y); return Math.hypot(a - x, c - y); };

@@ -56,23 +56,34 @@ A bay is only as tall as its strips. An empty bay folds to its title and "No arr
 │   On approach         138 kt    │   state in plain words
 └─────────────────────────────────┘
 ```
-Clicking a strip selects the plane, and clicking the plane selects the strip. Strips reorder themselves by runway
-order. One that needs you moves its state text to `--ink` and shows a waiting time; it does not flash.
+Clicking a strip selects the plane, and clicking the plane selects the strip. Strips stand in one column on the left:
+**Needs you** first (a plane landing without a clearance, then the longest wait), then arrivals, then departures. The
+column folds down to Needs you alone, and starts folded on narrow screens. Nothing flashes.
 
 **Runway ribbon (the signature).** A long asphalt band across the bottom with painted threshold bars at the "now"
 end. Planes are blocks sliding toward it, as wide as the time they will occupy the runway. Gaps show seconds.
 Selecting a departure lays a dashed ghost block into the next gap: green tick if it fits, hatched if not. Wake
 time is a fading tail behind each heavy.
 
-**Command bar.** Sits just above the ribbon. Verb first, key number at the left: `1 Clear to land`. The likely
-choice is filled; the rest are outlined. Go around keeps the same position whenever it is offered. Unavailable
-commands are hidden, and an "unable" reply says why.
+**Plane card.** Opens beside the chosen plane with a thin line to it: callsign, type, state, then the commands. Number
+first: `1 Clear to land`. The likely choice is filled and full width; the rest are outlined, two to a row. Unavailable
+commands are hidden, and an "unable" reply says why in the card. The card never covers its plane. It sits still so it is
+easy to click: it moves only when the plane runs under it or far away, and never while the pointer is on it. If the
+plane is out of sight the card waits at that edge with "Show me". Below 560 px it lies along the bottom.
 
-**Route choice.** Hover or keyboard focus draws the route on the pavement as a wide, soft amber line with direction
-chevrons and the taxiway letters. Other options stay as thin lines. Traffic in the way is outlined.
+**Route choice.** Inside the card. Hover or keyboard focus draws the route on the pavement as a wide, soft amber line
+with direction chevrons. Other options stay as thin lines. "See whole route" backs the camera away to fit it.
 
-**Plane labels.** Callsign and state on a small solid plate with a thin leader line. Only the selected plane shows
-speed. Labels near the selected plane fade before they overlap.
+**Plane tags.** Callsign, arrow and a few words of state on a small solid plate with a leader line. Every moving plane has
+one; planes at a gate show theirs on hover. From far away only the callsign stays. A plane that needs you has a filled
+tag in its own colour. Tags never overlap each other or a panel: a tag with no room waits. The chosen plane has corner
+brackets instead, since its card names it. `H` hides all but those that need you.
+
+**Pointers.** A plane that needs you and is out of sight gets a filled button at the edge of the screen, with an arrow
+toward it. Clicking goes there.
+
+**Views.** Tower, Terminal 1, Terminal 2, Runway, Map and Follow are starting places, not modes: drag, turn and zoom are
+the same in all of them. My views keeps three of the player's own.
 
 **Radio captions.** Up to three lines, bottom left, controller and pilot told apart by name and indent.
 
@@ -112,10 +123,10 @@ little personality. No emoji, no jokes about crashes.
 
 | Width | Layout |
 |---|---|
-| 1440 | Arrivals left, departures right, ribbon and commands along the bottom |
-| 1000 | Bays narrow to callsign, state and distance |
-| 768 | Bays become two tabs above the ribbon; tap a route once to preview, again to assign |
-| 390 | Title and past results work; playing asks for a larger screen |
+| 1440 | Planes left, views and tools along the top, ribbon along the bottom, the rest is the airport |
+| 1000 | Column narrows; type and weather go |
+| 768 | Top bar takes two lines; the column starts folded |
+| 390 | As 768, with the card along the bottom; one radio line |
 
 Before any screen is done: look at it at all four widths, by day, night and fog; look for odd empty space; play it
 with the keyboard only; and check it in a colour-blindness simulator.

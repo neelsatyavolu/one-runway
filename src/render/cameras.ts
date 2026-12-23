@@ -112,6 +112,14 @@ export class Cameras {
     const flying = p.alt > 20; this.free(); this.leave();
     this.goal = held({ ...this.goal, x: p.x, z: p.z, y: 2, far: clamp(this.goal.far, 120, flying ? 1600 : 700) });
   }
+  /** Backs away until all of these ground points are in sight. */
+  frame(points: readonly (readonly [number, number])[]): void {
+    if (!points.length) return; const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), a = this.goal;
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2, c = Math.cos(a.yaw), n = Math.sin(a.yaw);
+    const wide = Math.max(...points.map(([px, pz]) => Math.abs(-n * (px - x) + c * (pz - z)))), deep = Math.max(...points.map(([px, pz]) => Math.abs(c * (px - x) + n * (pz - z))));
+    this.free(); this.leave(); const tilt = clamp(a.tilt, 0.6, 1.1), half = Math.tan((a.fov * Math.PI) / 360);
+    this.goal = held({ ...a, x, z, y: 2, tilt, far: Math.max(160, (wide / (half * (innerWidth / innerHeight))) * 1.35 + deep * 0.6, (deep * Math.sin(tilt)) / half * 1.7) });
+  }
   /** Moves while a key is down. True if the key was one of ours. */
   key(code: string, down: boolean, fast: boolean): boolean {
     const k = KEYS[code]; if (!k) return false;

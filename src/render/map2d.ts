@@ -35,9 +35,11 @@ export class MapView implements View {
   }
   setCamera(): void {}
   goTo(x: number, y: number): void { this.cx += (x - innerWidth / 2) / this.scale; this.cz += (y - innerHeight / 2) / this.scale; this.scale = Math.max(this.scale, 1); }
+  frame(): void {}
   show(id: string): void { const s = this.spots.get(id); if (s) this.goTo(s.x, s.y); }
   dispose(): void { this.canvas.remove(); }
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes = { on, others }; }
+  onScreen(points: readonly P2[]): [number, number][] { return points.map(([x, z]) => [(x - this.cx) * this.scale + innerWidth / 2, (z - this.cz) * this.scale + innerHeight / 2 - 40]); }
   spot(id: string): Spot | null { return this.spots.get(id) ?? null; }
   pick(x: number, y: number): string | null {
     let best: string | null = null, near = 26;
@@ -73,6 +75,6 @@ export class MapView implements View {
     c.moveTo(n - L * 0.36, 0); c.lineTo(n - L * 0.6, S / 2); c.lineTo(n - L * 0.66, S / 2); c.lineTo(n - L * 0.56, 0); c.lineTo(n - L * 0.66, -S / 2); c.lineTo(n - L * 0.6, -S / 2);
     c.moveTo(n - L * 0.86, 0); c.lineTo(n - L * 0.98, S * 0.18); c.lineTo(n - L, 0); c.lineTo(n - L * 0.98, -S * 0.18); c.fill(); c.restore();
     const x = (p.x - this.cx) * this.scale + innerWidth / 2, y = (p.z - this.cz) * this.scale + innerHeight / 2 - 40;
-    this.spots.set(p.id, { x, y, on: x > 0 && x < innerWidth && y > 40 && y < innerHeight - 130, near: 1 });
+    this.spots.set(p.id, { x, y, on: x > 0 && x < innerWidth && y > 40 && y < innerHeight - 130, near: 1, size: p.type.length * Math.max(this.scale, 0.36) });
   }
 }
