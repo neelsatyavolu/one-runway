@@ -43,6 +43,7 @@ export class Service {
   private belly(p: Plane): void {
     const c = Math.cos(p.h), s = Math.sin(p.h), L = p.type.length, at = (f: number, along: number, across: number, dark: number) => this.under.put(p.x + c * f, p.z + s * f, p.h, along, across, dark, 0);
     at(-L * 0.38, L * 0.56, L * 0.13, 0.5); at(-L * 0.4, L * 0.14, L * 0.24, 0.4);
+    const w = p.type.wheelbase, r = Math.min(4.4, 2 + L * 0.045); at(0, 1.5, 1.2, 0.8); for (const side of [-1, 1]) this.under.put(p.x - c * w - s * r * side, p.z - s * w + c * r * side, p.h, 2.4, 1.9, 0.8, 0.35); // and under each set of wheels
   }
   private round(world: World, p: Plane, dt: number): void {
     const c = Math.cos(p.h), s = Math.sin(p.h), S = this.sets, id = seedOf(p.id), len = p.type.length, half = p.type.span / 2, airliner = p.type.jetway;

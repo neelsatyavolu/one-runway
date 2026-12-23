@@ -74,7 +74,11 @@ vec3 hallBehind(vec2 at, vec3 r, float H, float deep, float bay, vec3 day, float
   } else {
     float shop = hash12(vec2(floor(q.x / 7.3), 4.)); float at7 = fract(q.x / 7.3); float sign = step(3.1, q.y) * step(q.y, 3.7) * step(.45, shop) * step(.25, at7) * step(at7, .25 + .4 * shop);
     vec3 b2 = mix(back, vec3(.2, .2, .21), step(.7, shop)); b2 *= 1. - .45 * step(q.y, 2.9) * step(.12, at7) * step(at7, .88); // shopfronts are darker than the wall over them
-    b2 *= 1. + .35 * smoothstep(H - 3., H, q.y); b2 *= .92 + .16 * step(.5, fract(q.x / 1.2)); c = b2 * (day * .2 + warm * lit * .55) + mix(vec3(1., .75, .4), vec3(.5, .8, 1.), step(.6, shop)) * sign * (.16 + .7 * lit) * step(q.y, H - .5);
+    b2 *= 1. + .35 * smoothstep(H - 3., H, q.y); b2 *= .96 + .08 * step(.5, fract(q.x / 1.2)) * (1. - smoothstep(.2, .8, fwidth(q.x)));
+    // each waiting room has its own light: some bright, some dimmed after the last flight, some cooler; and at night the shops glow from inside
+    float hall = floor(q.x / 29.2), dim = .45 + .75 * hash12(vec2(hall, 21.)); vec3 tone = mix(vec3(1., .82, .58), vec3(.86, .95, 1.), step(.66, hash12(vec2(hall, 8.))));
+    float open = step(q.y, 2.9) * step(.12, at7) * step(at7, .88) * step(.4, shop); vec3 goods = mix(vec3(.75, .5, .3), vec3(.5, .62, .7), hash12(vec2(floor(q.x * 1.7), floor(q.y * 2.2)))) * (.35 + .8 * hash12(vec2(floor(q.x * 3.1), floor(q.y * 2.2) + 3.)));
+    c = b2 * (day * .2 + tone * lit * .5 * dim * (.55 + .6 * smoothstep(0., H, q.y))) + goods * open * lit * .75 + mix(vec3(1., .75, .4), vec3(.5, .8, 1.), step(.6, shop)) * sign * (.16 + .7 * lit) * step(q.y, H - .5);
   }
   { // round columns down the middle of the hall
     float z = 6.6, k = z / max(r.z, .001); if (k < t) { vec2 s = p.xy + r.xy * k; float off = (fract(s.x / 9.1) - .5) * 9.1; if (abs(off) < .42 && s.y > 0. && s.y < H) c = vec3(.6, .58, .54) * (.45 + .55 * sqrt(1. - off * off / .18)) * (day * (.2 + .5 * exp(-z / 9.)) + warm * lit * .5); }

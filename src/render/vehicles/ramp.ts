@@ -44,10 +44,26 @@ export const powerUnit = (): BufferGeometry => built((s) => { s.box([-1.5, 1.5],
 export const towbar = (): BufferGeometry => built((s) => { s.box([-2.4, 2.4], [0.35, 0.47], [-0.06, 0.06], ORANGE); s.box([2.3, 2.7], [0.3, 0.52], [-0.28, 0.28], GREY); s.box([-2.7, -2.4], [0.36, 0.46], [-0.12, 0.12], HUB); wheels(s, [-0.3], 0.35, 0.2, 0.12); });
 export const cone = (): BufferGeometry => built((s) => { s.box([-0.2, 0.2], [0, 0.04], [-0.2, 0.2], TRIM); const n = 8, ring = (r: number, y: number, i: number): [number, number, number] => [Math.cos((i / n) * 2 * Math.PI) * r, y, -Math.sin((i / n) * 2 * Math.PI) * r]; for (const [r0, y0, r1, y1, t] of [[0.15, 0.04, 0.1, 0.3, ORANGE], [0.1, 0.3, 0.075, 0.45, WHITE], [0.075, 0.45, 0.025, 0.72, ORANGE]] as const) for (let i = 0; i < n; i++) s.quad(ring(r0, y0, i), ring(r0, y0, i + 1), ring(r1, y1, i + 1), ring(r1, y1, i), t); });
 export const chock = (): BufferGeometry => built((s) => { for (const x of [-0.75, 0.6]) s.box([x, x + 0.16], [0, 0.18], [-0.45, 0.45], YELLOW); });
-/** A standing worker. `arms`: 0 at the sides, 1 raised with wands. */
+type Ring = readonly [x: number, y: number, z: number, along: number, across: number];
+/** A rounded limb through rings listed from the bottom up, the last one closed. */
+function limb(s: Shape, rings: readonly Ring[], tone: string | null): void {
+  const n = 10, at = (r: Ring, i: number): [number, number, number] => { const a = (i / n) * 2 * Math.PI; return [r[0] + Math.cos(a) * r[3], r[1], r[2] + Math.sin(a) * r[4]]; };
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < n; i++) s.quad(at(rings[k]!, i), at(rings[k + 1]!, i), at(rings[k + 1]!, i + 1), at(rings[k]!, i + 1), tone);
+  const top = rings.at(-1)!; for (let i = 0; i < n; i++) s.triangle([top[0], top[1], top[2]], at(top, i + 1), at(top, i), tone);
+}
+/** A standing worker. `arms`: 0 at the sides, 1 raised with wands. The vest takes the crew's colour. */
 export const worker = (arms: 0 | 1, stride = 0): BufferGeometry => built((s) => {
-  for (const [z, f] of [[-0.1, stride], [0.1, -stride]] as const) { s.box([f - 0.08, f + 0.08], [0.08, 0.86], [z - 0.07, z + 0.07], NAVY); s.box([f - 0.09, f + 0.17], [0, 0.09], [z - 0.07, z + 0.07], TRIM); }
-  s.loft([{ x: 0.13, side: [[0.84, 0.15], [1.2, 0.2], [1.42, 0.19], [1.48, 0.08]] }, { x: -0.13, side: [[0.84, 0.15], [1.2, 0.2], [1.42, 0.19], [1.48, 0.08]] }], null); s.box([-0.135, 0.135], [1.08, 1.15], [-0.205, 0.205], '#d9dcdd');
-  s.box([-0.1, 0.1], [1.5, 1.74], [-0.08, 0.08], SKIN); s.box([-0.12, 0.13], [1.68, 1.8], [-0.1, 0.1], arms ? ORANGE : NAVY); s.box([-0.05, 0.05], [1.56, 1.68], [-0.13, 0.13], TRIM);
-  for (const z of [-0.26, 0.26]) if (arms) { s.box([-0.05, 0.05], [1.4, 1.95], [z - 0.05, z + 0.05], VEST); s.box([-0.025, 0.025], [1.95, 2.4], [z - 0.025, z + 0.025], '#ff5a1c'); } else s.box([-0.06 + stride * 0.4, 0.06 + stride * 0.4], [0.85, 1.42], [z - 0.05, z + 0.05], NAVY);
+  for (const [z, f] of [[-0.1, stride], [0.1, -stride]] as const) {
+    limb(s, [[f * 1.15, 0.07, z, 0.075, 0.07], [f * 0.55 + Math.abs(f) * 0.3, 0.47, z, 0.08, 0.075], [0, 0.92, z * 0.9, 0.1, 0.1]], NAVY); s.box([f * 1.15 - 0.09, f * 1.15 + 0.18], [0, 0.1], [z - 0.055, z + 0.055], TRIM);
+  }
+  limb(s, [[0, 0.82, 0, 0.125, 0.185], [0, 1.08, 0, 0.125, 0.175]], null); limb(s, [[0, 1.08, 0, 0.13, 0.18], [0, 1.15, 0, 0.132, 0.187]], '#d9dcdd');
+  limb(s, [[0, 1.15, 0, 0.13, 0.185], [0, 1.36, 0, 0.13, 0.205], [0, 1.45, 0, 0.105, 0.17], [0, 1.5, 0, 0.06, 0.07]], null);
+  limb(s, [[0, 1.48, 0, 0.05, 0.05], [0.01, 1.54, 0, 0.055, 0.052], [0.01, 1.6, 0, 0.09, 0.076], [0.01, 1.68, 0, 0.098, 0.08]], SKIN);
+  limb(s, [[0.01, 1.67, 0, 0.115, 0.1], [0, 1.74, 0, 0.108, 0.094], [0, 1.79, 0, 0.06, 0.055]], arms ? ORANGE : NAVY); s.box([0.09, 0.19], [1.665, 1.685], [-0.07, 0.07], arms ? ORANGE : NAVY); // helmet or cap, with its peak
+  for (const z of [-1, 1]) {
+    limb(s, [[0, 1.59, z * 0.095, 0.035, 0.022], [0, 1.67, z * 0.095, 0.035, 0.022]], TRIM); // ear defenders
+    const f = stride * z * 1.1;
+    if (arms) { limb(s, [[0, 1.36, z * 0.2, 0.055, 0.055], [0.03, 1.62, z * 0.34, 0.045, 0.045], [0.06, 1.92, z * 0.3, 0.04, 0.04]], VEST); limb(s, [[0.06, 1.92, z * 0.3, 0.025, 0.025], [0.1, 2.36, z * 0.27, 0.025, 0.025]], '#ff5a1c'); }
+    else { limb(s, [[f + 0.06, 0.8, z * 0.27, 0.04, 0.035], [f + 0.05, 0.88, z * 0.27, 0.042, 0.038]], SKIN); limb(s, [[f + 0.05, 0.87, z * 0.27, 0.045, 0.042], [f * 0.4, 1.12, z * 0.265, 0.05, 0.048], [0, 1.4, z * 0.2, 0.06, 0.055]], NAVY); }
+  }
 });

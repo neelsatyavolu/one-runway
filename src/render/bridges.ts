@@ -47,6 +47,9 @@ const TINT = /* glsl */ `
 function tunnel(high: number, wide: number, glass: boolean): BufferGeometry {
   const b = new Builder(), y = -high / 2; b.box(0, y, 0, 1, high, wide, SHELL);
   for (const s of [-1, 1]) { b.box(0, y - 0.22, s * (wide / 2 - 0.12), 1, 0.3, 0.24, STEEL); b.box(0, high / 2, s * (wide / 2 - 0.1), 1, 0.12, 0.2, STEEL); if (glass) b.box(0, y + high * 0.45, s * (wide / 2 + 0.005), 1, 0.7, 0.03, DARK); }
+  b.box(0, y - 0.03, 0, 1, 0.06, wide - 0.1, [0.13, 0.135, 0.14]); // the underside, in its own shade
+  for (const e of [-0.485, 0.485]) { b.box(e, y - 0.12, 0, 0.022, high + 0.3, wide + 0.26, STEEL); b.box(e * 0.95, y - 0.06, 0, 0.012, high + 0.18, wide + 0.14, DARK); } // the collars where one section slides in the next
+  if (glass && high > 2.8) { b.box(0, y - 0.2, wide / 2 + 0.16, 0.96, 0.08, 0.1, STEEL); const n = 56, sag = (i: number) => y - 0.2 - 0.6 * Math.abs(Math.sin((i / n) * Math.PI * 7)); for (let i = 0; i < n; i++) { const a = sag(i), c = sag(i + 1); b.box((i + 0.5) / n * 0.94 - 0.47, Math.min(a, c), wide / 2 + 0.16, 0.95 / n, Math.abs(a - c) + 0.05, 0.05, [0.03, 0.03, 0.035]); } } // cable hanging in loops from its rail
   return b.build();
 }
 /** Faces the plane's nose along +x; the plane is on the +z side. */
