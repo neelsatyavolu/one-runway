@@ -1,166 +1,115 @@
-// Terminals, hangars, the tower and the car parks, from their mapped outlines, and the jet bridges that reach
-// out to parked planes.
-import { InstancedMesh, BoxGeometry, CylinderGeometry, DynamicDrawUsage, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+// Terminals, hangars, the tower and the car parks, raised from their mapped outlines.
+import { Mesh, ShapeUtils, Vector2 } from 'three';
 import data from '../../data/ksan/terminals.json';
-import { type P2, lerp, clamp, pointToSegment } from '../sim/geom.ts';
-import { STANDS } from '../sim/network.ts';
-import type { Plane } from '../sim/plane.ts';
-import type { World } from '../sim/world.ts';
+import { type P2, lerp } from '../sim/geom.ts';
+import { type Outline, type Step, bars, facade, lid, skin, sweep } from './facade.ts';
 import { type Block, block } from './rig.ts';
-import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
 interface Shape { name: string; kind: string; p: [number, number][]; h?: string | null }
 const SHAPES = data as unknown as Shape[];
-const WHITE: RGB = [0.66, 0.66, 0.64], STONE: RGB = [0.5, 0.45, 0.37], ROOF: RGB = [0.56, 0.56, 0.54], GREY: RGB = [0.3, 0.31, 0.32];
-const heightOf = (s: Shape): number => (s.name === 'Terminal 1' ? 19 : s.name.startsWith('Terminal 2 W') ? 15 : s.name.startsWith('Terminal') ? 13 : Number(s.h) || 13);
+export const TERMINALS = SHAPES.filter((s) => s.kind === 'terminal');
+const WHITE: RGB = [0.7, 0.7, 0.68], CONCRETE: RGB = [0.5, 0.485, 0.45], STONE: RGB = [0.5, 0.45, 0.37], ROOF: RGB = [0.6, 0.6, 0.58], GREY: RGB = [0.3, 0.31, 0.32], WOOD: RGB = [0.46, 0.33, 0.2], METAL: RGB = [0.34, 0.36, 0.37], DARK: RGB = [0.03, 0.035, 0.04];
 
-const COLOR = /* glsl */ `
-  gPane = 0.;
-  float kind = floor(vColor.a * 10. + .5); // 1 terminal, 2 hangar, 3 car park, else plain
-  if (vSurf.x > -.5 && kind < 3.5 && kind > .5) {
-    float u = vSurf.x, v = vSurf.y;
-    if (kind < 1.5) {
-      float hall = step(4.9, v);
-      // the working level: doors, vents and stained panels; above it a wall of glass
-      vec2 g = hall > .5 ? vec2(u / 1.6, (v - 4.9) / 2.6) : vec2(u / 5.4, v / 4.9), f = fract(g), w = fwidth(g);
-      float fade = 1. - smoothstep(.3, .9, max(w.x, w.y)); float r = hash12(floor(g) + 5.);
-      float glass = hall > .5 ? step(.055, f.x) * step(.04, f.y) : step(.62, r) * step(.12, f.x) * step(f.x, .8) * step(f.y, .72);
-      glass = mix(hall > .5 ? .93 : .2, glass, fade);
-      vec3 low = diffuseColor.rgb * (.66 + .12 * r) * (1. - .2 * smoothstep(1.2, 0., v));
-      diffuseColor.rgb = hall > .5 ? vec3(.5) : low;
-      diffuseColor.rgb = mix(diffuseColor.rgb, hall > .5 ? vec3(.035, .062, .072) * (.8 + .4 * r) : vec3(.12, .12, .125), glass);
-      gPane = glass * hall;
-    } else if (kind < 2.5) { float rib = stripe(u, .9, 0., .12); diffuseColor.rgb *= 1. - .22 * rib; if (v < 11. && fract(u / 46.) > .16) { diffuseColor.rgb = vec3(.32, .34, .36) * (1. - .3 * stripe(v, 1.3, 0., .1)); } }
-    else { float deck = stripe(v + 3.1, 3.2, 0., 1.9); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03), deck * (.86 - .8 * stripe(u, 8.4, 0., .7))); }
-  } else if (vSurf.x < -.5 && kind < 3.5) {
-    vec2 p = vWorld.xz; float n = texture2D(uNoise, p / 33.).b - .5;
-    diffuseColor.rgb *= 1. + n * .25 - .13 * max(stripe(p.x + p.y, 12., 0., .12), stripe(p.x - p.y, 12., 0., .12));
-    if (kind > 2.5) { float bay = stripe(p.x, 2.7, 0., .12) * step(.35, fract(p.y / 17.)); diffuseColor.rgb = vec3(.23, .225, .21) * (1. + n * .3) + bay * .4; }
-  }
-`;
-function look(): MeshStandardMaterial {
-  return patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, envMapIntensity: 0.9 }), {
-    key: 'terminal', pars: 'float gPane = 0.;', color: COLOR,
-    surface: 'roughnessFactor = mix(roughnessFactor, .07, gPane); metalnessFactor = gPane * .5;',
-    emissive: `float kind = floor(vColor.a * 10. + .5); if (uDark > .01) {
-      if (kind < 1.5 && vSurf.x > -.5 && kind > .5) { float r = texture2D(uNoise, vec2(vSurf.x / 130., vSurf.y / 60.)).b * .8 + .2 * hash12(floor(vec2(vSurf.x / 1.6, (vSurf.y - 4.9) / 2.6))); totalEmissiveRadiance += vec3(1., .82, .58) * gPane * uDark * (.06 + .26 * r); if (vSurf.y < 4.9) totalEmissiveRadiance += vec3(1., .8, .5) * .05 * uDark; }
-      if (kind > 2.5 && kind < 3.5 && vSurf.x > -.5) totalEmissiveRadiance += vec3(1., .85, .6) * .16 * uDark * stripe(vSurf.y + 3.1, 3.2, 0., 1.7);
-      if (kind > 4.5 && kind < 5.5) totalEmissiveRadiance += vec3(.6, .8, .9) * .06 * uDark; }`,
-  });
-}
-const terminals = SHAPES.filter((s) => s.kind === 'terminal');
-const inside = (x: number, z: number, p: readonly P2[]): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i]!, b = p[j]!; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
+/** Terminal 1 is three blocks: the concourse, the clerestory along its spine and the ticketing hall in front. */
+const T1 = { roof: 15.2, spine: [[985, 296], [1500, 296], [1500, 317], [1306, 317], [1300, 336], [985, 336]] as P2[], spineTop: 20.4, hall: [[941, 322], [1194.6, 322], [1194.6, 368.9], [941, 368.9]] as P2[], hallTop: 21.5 };
+const heightOf = (s: Shape): number => (s.name === 'Terminal 1' ? T1.roof : s.name.startsWith('Terminal 2 W') ? 13.6 : s.name.startsWith('Terminal') ? 12.4 : Number(s.h) || 13);
+
+const inside = (x: number, z: number, p: Outline): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i]!, b = p[j]!; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 
 /** Outlines and roof heights, for the camera to stay out of. */
-export const solids = (): Block[] => SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + (s.name === 'Terminal 1' ? 7 : 1)));
+export const solids = (): Block[] => [
+  ...SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + 1.5)), block(T1.spine, T1.spineTop + 1.5), block(T1.hall, T1.hallTop + 2),
+];
+
+/** A roof that shades the wall: soffit out, a leaning edge, a parapet and the deck inside it. */
+function eaves(b: Builder, o: Outline, top: number, out: number, colour: RGB, under: RGB, floor: number, from = 0): void {
+  const edge = 0.35 + out * 0.16;
+  sweep(b, o, [from, top], [
+    { out, y: top + out * 0.06, skin: 'soffit', colour: under }, { out: out + 0.3, y: top + out * 0.06 + edge, skin: 'plain', colour },
+    { out: out - 0.25, y: top + out * 0.06 + edge, skin: 'plain', colour }, { out: out - 0.25, y: top + edge * 0.6, skin: 'plain', colour },
+  ], floor);
+  lid(b, outset(o, out - 0.25), top + edge * 0.6, ROOF);
+}
+const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+/** Air handlers with fans, ducts between them, skylights and vents. */
+function machinery(b: Builder, o: Outline, y: number, seed: number, tries: number, keepOut: readonly Outline[] = []): void {
+  const xs = o.map((p) => p[0]), zs = o.map((p) => p[1]), next = random(seed), taken: [number, number, number][] = [];
+  b.tag = skin('plain');
+  for (let k = 0; k < tries; k++) {
+    const x = lerp(Math.min(...xs), Math.max(...xs), next()), z = lerp(Math.min(...zs), Math.max(...zs), next()), w = 3 + next() * 4, kind = next();
+    const fits = [[-w, -w], [w, -w], [w, w], [-w, w]].every(([a, c]) => inside(x + a!, z + c!, o) && !keepOut.some((q) => inside(x + a!, z + c!, q))) && !taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + w + 2);
+    if (!fits) continue; taken.push([x, z, w]);
+    if (kind < 0.55) {
+      const high = 1.5 + next() * 1.1; b.box(x, y + 0.25, z, w * 1.6, high, w * 0.8, k % 3 ? [0.52, 0.53, 0.53] : [0.42, 0.44, 0.45]);
+      b.tag = skin('louvre'); b.box(x, y + 0.6, z, w * 1.62, high - 0.8, w * 0.82, METAL); b.tag = skin('plain');
+      for (const f of [-0.45, 0, 0.45]) b.tube(x + f * w, y + 0.25 + high, z, 0.55, 0.22, DARK, 0.6, 10);
+      if (next() < 0.7) { b.box(x + w * 1.4, y + 0.5, z, w * 1.2, 0.8, 0.9, [0.6, 0.6, 0.6]); b.box(x + w * 2, y, z, 0.9, 1.3, 0.9, [0.6, 0.6, 0.6]); }
+    } else if (kind < 0.8) { b.box(x, y, z, w * 1.5, 0.45, w * 0.7, WHITE); b.box(x, y + 0.45, z, w * 1.4, 0.12, w * 0.6, [0.1, 0.15, 0.17]); }
+    else for (let i = 0; i < 4; i++) b.tube(x + (next() - 0.5) * w, y, z + (next() - 0.5) * w, 0.2 + next() * 0.2, 0.8 + next(), [0.5, 0.5, 0.5], 0.3, 8);
+  }
+}
+
+function terminalOne(b: Builder, s: Shape): void {
+  const floor = 5.1, o = s.p;
+  sweep(b, o, [0, 0], [
+    { out: 0, y: 4.5, skin: 'base', colour: CONCRETE }, { out: 0.7, y: 4.5, skin: 'plain', colour: CONCRETE }, { out: 0.7, y: floor, skin: 'plain', colour: WHITE }, { out: 0, y: floor, skin: 'plain', colour: WHITE },
+    { out: 0, y: 12.2, skin: 'hall', colour: WHITE }, { out: 0, y: T1.roof, skin: 'panel', colour: WHITE },
+  ], floor);
+  bars(b, o, 6.08, 0.32, floor, T1.roof, 0.16, 0.65, [0.62, 0.63, 0.63], (_, z) => z < 340);
+  eaves(b, o, T1.roof, 3.6, WHITE, WOOD, floor);
+  machinery(b, o, T1.roof + 0.6, 11, 420, [outset(T1.spine, 5), outset(T1.hall, 5)]);
+  sweep(b, T1.spine, [0, T1.roof], [{ out: 0, y: 16.6, skin: 'panel', colour: WHITE }, { out: 0, y: T1.spineTop, skin: 'hall', colour: WHITE }], 16.6 - 5);
+  eaves(b, T1.spine, T1.spineTop, 2.6, WHITE, WHITE, 11.6);
+  machinery(b, T1.spine, T1.spineTop + 0.5, 23, 60);
+  // the ticketing hall: tall glass behind upright fins, under a deep timber-lined roof
+  const hall = T1.hall;
+  sweep(b, hall, [0, 0], [{ out: 0, y: 5.6, skin: 'lobby', colour: WHITE }], 0);
+  sweep(b, hall, [0, 5.6], [{ out: 0.9, y: 5.6, skin: 'plain', colour: WHITE }, { out: 0.9, y: 6.5, skin: 'plain', colour: WHITE }, { out: 0, y: 6.5, skin: 'plain', colour: WHITE }, { out: 0, y: T1.hallTop - 1.2, skin: 'lobby', colour: WHITE }, { out: 0, y: T1.hallTop, skin: 'panel', colour: WHITE }], 6.5);
+  bars(b, hall, 2.4, 0.6, 7, T1.hallTop, 0.14, 1.1, [0.45, 0.47, 0.48], (_, z, __, nz) => nz > 0.5 || z > 345);
+  eaves(b, hall, T1.hallTop, 6.4, WHITE, WOOD, 6.5);
+  machinery(b, hall, T1.hallTop + 0.9, 31, 90);
+}
+function terminalTwo(b: Builder, s: Shape, i: number): void {
+  const west = s.name.includes('West'), top = heightOf(s), floor = 4.9, wall = west ? WHITE : STONE;
+  const steps: Step[] = [{ out: 0, y: 4.4, skin: 'base', colour: west ? CONCRETE : STONE }, { out: 0.35, y: 4.4, skin: 'plain', colour: wall }, { out: 0.35, y: floor, skin: 'plain', colour: wall }, { out: 0, y: floor, skin: 'plain', colour: wall }];
+  steps.push(...(west ? [{ out: 0, y: 11.6, skin: 'hall', colour: wall }, { out: 0, y: top, skin: 'panel', colour: wall }] : [{ out: 0, y: 5.8, skin: 'panel', colour: wall }, { out: 0, y: 9.4, skin: 'hall', colour: wall }, { out: 0, y: top, skin: 'panel', colour: wall }]) as Step[]);
+  sweep(b, s.p, [0, 0], steps, floor);
+  eaves(b, s.p, top, west ? 1.5 : 0.7, WHITE, WHITE, floor);
+  machinery(b, s.p, top + 0.4, i + 41, 600);
+}
+function hangar(b: Builder, s: Shape): void {
+  const h = heightOf(s), big = Math.abs(ShapeUtils.area(s.p.map(([x, z]) => new Vector2(x, z)))) > 500;
+  sweep(b, s.p, [0, 0], [{ out: 0, y: h, skin: big ? 'hangar' : 'panel', colour: [0.56, 0.56, 0.53] }], 0);
+  eaves(b, s.p, h, 0.5, WHITE, WHITE, 0);
+}
+function carPark(b: Builder): void {
+  const o: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]];
+  sweep(b, o, [0, 0], [{ out: 0, y: 14.5, skin: 'deck', colour: [0.52, 0.5, 0.46] }, { out: -0.3, y: 14.5, skin: 'plain', colour: CONCRETE }, { out: -0.3, y: 13.4, skin: 'plain', colour: CONCRETE }], 0);
+  lid(b, outset(o, -0.3), 13.4, [0.25, 0.245, 0.23], 'park');
+  b.tag = skin('plain');
+  const cars: RGB[] = [[0.6, 0.6, 0.6], [0.03, 0.03, 0.035], [0.25, 0.26, 0.28], [0.35, 0.03, 0.03], [0.05, 0.09, 0.2], [0.7, 0.7, 0.68]];
+  for (let i = 0; i < 420; i++) { const x = 888 + Math.floor(((i * 0.61803) % 1) * 150) * 2.7, z = 517 + Math.floor(i % 5) * 17; if ((i * 7) % 10 < 7) { b.box(x, 13.4, z, 1.8, 0.8, 4.4, cars[i % 6]!); b.box(x, 14.2, z, 1.6, 0.6, 2.2, DARK); } }
+}
+/** The control tower stands apart so that it can step out of its own view. */
+function towerMesh(look: Mesh['material']): Mesh {
+  const c = new Builder(), [x, z] = [1497, -358], ring = (r: number, n = 8): P2[] => Array.from({ length: n }, (_, i) => [x + r * Math.cos(((i + 0.5) / n) * 2 * Math.PI), z + r * Math.sin(((i + 0.5) / n) * 2 * Math.PI)]);
+  const foot: P2[] = [[1462, -392], [1530, -392], [1530, -372], [1462, -372]];
+  sweep(c, foot, [0, 0], [{ out: 0, y: 1, skin: 'panel', colour: STONE }, { out: 0, y: 6.4, skin: 'office', colour: STONE }, { out: 0, y: 7.4, skin: 'panel', colour: STONE }], 1); eaves(c, foot, 7.4, 0.6, WHITE, WHITE, 0);
+  sweep(c, ring(5), [0, 0], [{ out: -0.7, y: 32, skin: 'panel', colour: [0.62, 0.59, 0.53] }, { out: 2.4, y: 35.5, skin: 'panel', colour: [0.52, 0.5, 0.46] }, { out: 2.4, y: 38, skin: 'office', colour: WHITE }, { out: 3.4, y: 38, skin: 'soffit', colour: WHITE }, { out: 3.4, y: 39, skin: 'plain', colour: WHITE }, { out: 1.1, y: 39, skin: 'plain', colour: GREY }, { out: 2.4, y: 43.2, skin: 'cab', colour: DARK }], 34);
+  bars(c, ring(6.7), 5.1, 0.1, 39, 43.2, 0.12, 0.2, WHITE);
+  eaves(c, ring(7.4), 43.2, 1, WHITE, WHITE, 0);
+  c.tag = skin('plain'); for (let i = 0; i < 24; i++) { const a = (i / 24) * 2 * Math.PI; c.tube(x + 8.2 * Math.cos(a), 39, z + 8.2 * Math.sin(a), 0.04, 1.1, GREY, 0.04, 4); }
+  c.tube(x, 44, z, 0.15, 9, GREY, 0.08, 5); c.tube(x + 3, 44, z + 2, 1.1, 1.4, WHITE, 0.6, 10); c.tube(x - 3, 44, z + 1, 0.08, 5, GREY, 0.05, 5); c.tube(x - 2, 44, z - 3, 0.5, 1.8, WHITE, 0.5, 8);
+  return new Mesh(c.build(), look);
+}
 
 export function terminalMesh(): { mesh: Mesh; tower: Mesh } {
-  const b = new Builder();
-  SHAPES.forEach((s, i) => {
-    if (s.kind === 'bridge') return;
-    const h = heightOf(s), t = s.kind === 'terminal';
-    b.tag = t ? 0.1 : 0.2;
-    b.prism(s.p, 0, h, t ? (s.name.includes('2') ? STONE : WHITE) : [0.5, 0.49, 0.45], ROOF, i);
-    b.tag = 0.6;
-    if (!t) return;
-    // a roof edge that shades the glass, and the machinery on top
-    b.prism(outset(s.p, s.name === 'Terminal 1' ? 2.4 : 1.1), h, h + 1.1, WHITE, ROOF, i);
-    const xs = s.p.map((p) => p[0]), zs = s.p.map((p) => p[1]);
-    let seed = i + 3; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let k = 0; k < 260; k++) {
-      const x = lerp(Math.min(...xs), Math.max(...xs), next()), z = lerp(Math.min(...zs), Math.max(...zs), next()), w = 3 + next() * 6;
-      if (![[-w, -w], [w, -w], [w, w], [-w, w]].every(([a, c]) => inside(x + a!, z + c!, s.p))) continue;
-      b.box(x, h + 1.1, z, w, 1.2 + next() * 2, w * 0.6, k % 3 ? [0.42, 0.43, 0.43] : GREY, next() < 0.5 ? 0 : Math.PI / 2);
-    }
-  });
-  // the raised roof along Terminal 1's hall
-  b.tag = 0.1; b.prism([[985, 300], [1495, 300], [1495, 352], [985, 352]], 19, 25, WHITE, ROOF, 9); b.tag = 0.6; b.prism(outset([[985, 300], [1495, 300], [1495, 352], [985, 352]], 3), 25, 26, WHITE, ROOF, 9);
-  // Terminal 1's car park, the approach road on its legs, and the rental and economy decks
-  b.tag = 0.3; b.prism([[880, 508], [1300, 508], [1300, 596], [880, 596]], 0, 14.5, [0.48, 0.46, 0.42], GREY, 3);
-  b.tag = 0.6;
-  const cars: RGB[] = [[0.6, 0.6, 0.6], [0.03, 0.03, 0.035], [0.25, 0.26, 0.28], [0.35, 0.03, 0.03], [0.05, 0.09, 0.2], [0.7, 0.7, 0.68]];
-  for (let i = 0; i < 420; i++) { const a = (i * 0.61803) % 1, c = Math.floor(i % 5); const x = 888 + Math.floor(a * 150) * 2.7, z = 517 + c * 17; if ((i * 7) % 10 < 7) { b.box(x, 14.5, z, 1.8, 0.8, 4.4, cars[i % 6]!); b.box(x, 15.3, z, 1.6, 0.6, 2.2, [0.03, 0.035, 0.04]); } }
-  const mesh = new Mesh(b.build(), look()); mesh.castShadow = mesh.receiveShadow = true;
-
-  // the control tower stands apart so that it can step out of its own view
-  const c = new Builder(), T: [number, number] = [1497, -358];
-  c.tag = 0.6; c.prism([[1462, -392], [1530, -392], [1530, -372], [1462, -372]], 0, 7, STONE, ROOF);
-  c.tube(T[0], 0, T[1], 5.4, 33, [0.62, 0.59, 0.53], 4.6, 8); c.tube(T[0], 33, T[1], 4.6, 5, [0.5, 0.48, 0.44], 8, 8); c.tube(T[0], 38, T[1], 8.2, 1.2, WHITE, 8.2, 8);
-  c.tag = 0.5; c.tube(T[0], 39.2, T[1], 6.4, 4, [0.03, 0.05, 0.06], 7.6, 8);
-  c.tag = 0.6; c.tube(T[0], 43.2, T[1], 8.3, 1, WHITE, 8, 8); c.tube(T[0], 44.2, T[1], 0.15, 9, GREY, 0.08, 5); c.tube(T[0] + 3, 44.2, T[1] + 2, 1.1, 1.4, WHITE, 0.6, 10);
-  const tower = new Mesh(c.build(), look()); tower.castShadow = tower.receiveShadow = true;
+  const b = new Builder(), look = facade();
+  SHAPES.forEach((s, i) => { if (s.kind === 'bridge') return; if (s.name === 'Terminal 1') terminalOne(b, s); else if (s.kind === 'terminal') terminalTwo(b, s, i); else hangar(b, s); });
+  carPark(b);
+  const mesh = new Mesh(b.build(), look), tower = towerMesh(look);
+  for (const m of [mesh, tower]) m.castShadow = m.receiveShadow = true;
   return { mesh, tower };
 }
-
-interface Bridge { stand: string; root: P2; floor: number; rest: P2; out: number }
-/** Metres from the nose gear back to the front door, and the door sill's height, by size. */
-const doorOf = (p: Plane): { back: number; side: number; sill: number } => {
-  const big = p.type.wake === 'heavy', small = p.type.id === 'e75l' || p.type.id.startsWith('bcs');
-  return { back: big ? 3.5 : small ? 0.6 : 0.9, side: big ? 2.9 : small ? 1.5 : 1.95, sill: big ? 4.6 : small ? 2.6 : 3.1 };
-};
-const FLOOR = 4.6;
-
-export class JetBridges {
-  readonly group = new Group();
-  private readonly list: Bridge[] = [];
-  private readonly parts: Record<'hub' | 'near' | 'far' | 'cab' | 'leg', InstancedMesh>;
-  private readonly m = new Matrix4(); private readonly q = new Quaternion(); private readonly s = new Vector3(); private readonly a = new Vector3(); private readonly up = new Vector3(0, 1, 0);
-
-  constructor() {
-    for (const s of Object.values(STANDS)) {
-      if (s.area !== 'T1' && s.area !== 'T2') continue;
-      const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], left: P2 = [d[1], -d[0]];
-      const want: P2 = [s.stop[0] + d[0] * 6 + left[0] * 21, s.stop[1] + d[1] * 6 + left[1] * 21];
-      let best: P2 | null = null, near = 60;
-      for (const t of terminals) for (let i = 0; i < t.p.length; i++) {
-        const a = t.p[i]!, b = t.p[(i + 1) % t.p.length]!, far = pointToSegment(want, a, b); if (far >= near) continue;
-        const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, k = clamp(((want[0] - a[0]) * (b[0] - a[0]) + (want[1] - a[1]) * (b[1] - a[1])) / (L2 || 1), 0, 1);
-        near = far; best = [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
-      }
-      if (!best) continue;
-      // the hub stands a little off the wall, toward the plane but clear of its wing
-      const L = Math.hypot(want[0] - best[0], want[1] - best[1]) || 1, off = Math.min(L * 0.5, 7);
-      const root: P2 = [best[0] + ((want[0] - best[0]) / L) * off, best[1] + ((want[1] - best[1]) / L) * off];
-      const rest: P2 = [s.stop[0] - d[0] * 1 + left[0] * 12.5, s.stop[1] - d[1] * 1 + left[1] * 12.5];
-      this.list.push({ stand: s.id, root, floor: FLOOR, rest, out: 0 });
-    }
-    const n = this.list.length, b = (long: number, high: number, wide: number) => new BoxGeometry(long, high, wide);
-    const tube = patch(new MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.6 }), { key: 'bridge', color: `if (vWorldN.y < .5) { float w = stripe(vWorld.x + vWorld.z, 1.5, 0., .09); diffuseColor.rgb *= 1. - .25 * w; }`, emissive: 'totalEmissiveRadiance += vec3(1., .85, .6) * .035 * uDark;' });
-    const dark = patch(new MeshStandardMaterial({ color: 0x55585a, roughness: 0.7 }), { key: 'plain' });
-    const make = (g: BoxGeometry | CylinderGeometry, m: MeshStandardMaterial) => { const i = new InstancedMesh(g, m, n); i.castShadow = i.receiveShadow = true; i.frustumCulled = false; i.instanceMatrix.setUsage(DynamicDrawUsage); this.group.add(i); return i; };
-    this.parts = { hub: make(new CylinderGeometry(2.3, 2.3, 3.4, 12), tube), near: make(b(1, 2.9, 3), tube), far: make(b(1, 2.5, 2.6), tube), cab: make(b(3.6, 3.1, 3.6), dark), leg: make(b(1, 1, 3.4), dark) };
-    // the way from the wall to each hub, and the hub's column
-    const f = new Builder();
-    this.list.forEach((k) => f.tube(k.root[0], 0, k.root[1], 0.55, k.floor, [0.4, 0.41, 0.42]));
-    const legs = new Mesh(f.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { key: 'plain-colour' })); legs.castShadow = true; this.group.add(legs);
-  }
-  private bar(mesh: InstancedMesh, i: number, a: Vector3, b: Vector3): void {
-    const L = a.distanceTo(b), d = this.s.copy(b).sub(a).normalize();
-    this.q.setFromUnitVectors(this.a.set(1, 0, 0), d);
-    // keep the tunnel upright: turn about the vertical, then tilt
-    const yaw = Math.atan2(-d.z, d.x), tilt = Math.asin(d.y);
-    this.q.setFromAxisAngle(this.up, yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), tilt));
-    this.m.compose(new Vector3().addVectors(a, b).multiplyScalar(0.5), this.q, new Vector3(L, 1, 1)); mesh.setMatrixAt(i, this.m);
-  }
-  update(world: World, dt: number): void {
-    const parked = new Map<string, Plane>();
-    for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
-    const root = new Vector3(), tip = new Vector3(), mid = new Vector3();
-    this.list.forEach((k, i) => {
-      const p = parked.get(k.stand), s = STANDS[k.stand]!, d: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
-      k.out = clamp(k.out + (p ? dt / 14 : -dt / 10), 0, 1);
-      const t = k.out * k.out * (3 - 2 * k.out), door = p ? doorOf(p) : { back: 0.9, side: 1.95, sill: 3.1 };
-      if (p) last.set(k.stand, door); const g = last.get(k.stand) ?? door;
-      const dx = s.stop[0] - d[0] * g.back + d[1] * (g.side + 1.7), dz = s.stop[1] - d[1] * g.back - d[0] * (g.side + 1.7);
-      root.set(k.root[0], k.floor + 1.5, k.root[1]); tip.set(lerp(k.rest[0], dx, t), lerp(4.6, g.sill + 1.35, t), lerp(k.rest[1], dz, t));
-      const L = root.distanceTo(tip); mid.lerpVectors(root, tip, Math.min(0.62, 14 / L + 0.2));
-      this.m.compose(new Vector3(k.root[0], k.floor + 1.5, k.root[1]), this.q.identity(), new Vector3(1, 1, 1)); this.parts.hub.setMatrixAt(i, this.m);
-      this.bar(this.parts.near, i, root, mid); this.bar(this.parts.far, i, new Vector3().lerpVectors(root, tip, 0.3), tip);
-      this.q.setFromAxisAngle(this.up, -s.heading); this.m.compose(tip, this.q, new Vector3(1, 1, 1)); this.parts.cab.setMatrixAt(i, this.m);
-      const foot = new Vector3().lerpVectors(root, tip, 0.8), h = foot.y - 1.2; this.q.setFromAxisAngle(this.up, Math.atan2(root.z - tip.z, tip.x - root.x)); this.m.compose(new Vector3(foot.x, h / 2, foot.z), this.q, new Vector3(1, h, 1)); this.parts.leg.setMatrixAt(i, this.m);
-    });
-    for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
-  }
-}
-const last = new Map<string, { back: number; side: number; sill: number }>();

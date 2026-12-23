@@ -17,7 +17,9 @@ import { shared } from './shared.ts';
 import { Cars, type Road, newRoads } from './cars.ts';
 import { type Things, cityMesh } from './buildings.ts';
 import { type Orbit, block } from './rig.ts';
-import { JetBridges, solids, terminalMesh } from './terminals.ts';
+import { apron } from './apron.ts';
+import { JetBridges } from './bridges.ts';
+import { solids, terminalMesh } from './terminals.ts';
 import { trees } from './trees.ts';
 import { Weather } from './weather.ts';
 
@@ -61,15 +63,15 @@ export class Airport implements View {
   }
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 11, 'Rolling out San Diego'); return v; });
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 12, 'Rolling out San Diego'); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
-    const [land, near, mid, far, mask, maskFar, field, , things, roads] = await Promise.all([
-      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => r.json() as Promise<Road[]>).catch((): Road[] => [])),
+    const [land, near, mid, far, mask, maskFar, field, detail, , things, roads] = await Promise.all([
+      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => r.json() as Promise<Road[]>).catch((): Road[] => [])),
     ]);
-    const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field });
+    const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, detail });
     const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
-    a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), ...marks(max), ...trees(things.trees, quality === 'low' ? 0.35 : 1));
+    a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), apron(), ...marks(max), ...trees(things.trees, quality === 'low' ? 0.35 : 1));
     a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1); a.scene.add(a.cars.mesh, newRoads(roads, onSite));
     a.lights = new AirfieldLights(a.scene, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     progress(1, 'Ready');

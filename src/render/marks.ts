@@ -63,9 +63,8 @@ export function marks(anisotropy: number): Mesh[] {
   }
   for (const s of Object.values(STANDS)) {
     const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
-    paint.flat([s.stop[0] + d[0] * 7.5, s.stop[1] + d[1] * 7.5], d, 7.2, 2.6, label(sheet, s.id, '#f0bd1a', '#17181b'));
-    const wall: P2 = [s.stop[0] + d[0] * 15 + d[1] * -5, s.stop[1] + d[1] * 15 + d[0] * 5];
-    if (s.area === 'T1' || s.area === 'T2') signs.stand(wall, [-d[0], -d[1]], 5.4, 5.6, 1.7, label(sheet, s.id, '#101113', '#f0bd1a'));
+    const back = s.area === 'T1' || s.area === 'T2' ? -40 : 7.5, side = back < 0 ? 5 : 0; // read by the crew turning in
+    paint.flat([s.stop[0] + d[0] * back - d[1] * side, s.stop[1] + d[1] * back + d[0] * side], d, 7.2, 2.6, label(sheet, s.id, '#f0bd1a', '#17181b'));
   }
   const map = new CanvasTexture(sheet.canvas); map.flipY = false; map.colorSpace = SRGBColorSpace; map.anisotropy = anisotropy;
   const flat = new Mesh(paint.build(), patch(new MeshStandardMaterial({ map, transparent: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, depthWrite: false }), { key: 'paint', color: 'float worn = texture2D(uNoise, vWorld.xz / 2.3).r; diffuseColor.a *= .72 + .34 * worn; diffuseColor.rgb *= .86;' }));

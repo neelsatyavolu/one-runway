@@ -6,3 +6,9 @@ of buildings. Checked with a real mouse, keys and two fingers in all five views,
 **Cards, tags, panels** (done 00:27). Options open beside the plane, every moving plane has a tag, off-screen planes that need you
 get a pointer, one folding list. Shifts played by mouse only at 1440, 1000 and 390 and by keyboard only: no errors, no overlapping
 tags in about 900 checks. Found and fixed: the card slid with the plane and was hard to click. Still wrong: nothing known.
+
+**Terminals and ground, first pass** (00:36). New wall kit: glass with a lit hall worked out behind it, frames, fins, deep roof edges,
+roof machinery. Terminal 1 is three blocks (concourse, clerestory, ticketing hall) judged against press photos; Terminal 2 has its
+own palette. New jet bridges with hub, sliding tunnels, cab, bellows, lift, stair, gate number. Ground has photographed grain (Poly
+Haven, CC0), slabs, replaced slabs, joints. Every taxiway and gate line is painted on the exact line planes follow: the old ones
+never drew at all. 50 tests pass, a mouse-only shift scores 1720 against 1300, frames 3 ms.

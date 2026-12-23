@@ -51,6 +51,13 @@ export class Builder {
     for (const [a, b, c] of ShapeUtils.triangulateShape(pts, [])) this.ix.push(base + a!, base + c!, base + b!);
     return this;
   }
+  /** A flat face over an outline given anticlockwise in x, z. */
+  face(outline: readonly (readonly [number, number])[], y: number, colour: RGB): this {
+    const base = this.p.length / 3;
+    for (const [x, z] of outline) { this.p.push(x, y, z); this.n.push(0, 1, 0); this.c.push(...colour); this.u.push(x, z); this.tags.push(this.tag); }
+    for (const [a, b, c] of ShapeUtils.triangulateShape(outline.map(([x, z]) => new Vector2(x, z)), [])) this.ix.push(base + a!, base + c!, base + b!);
+    return this;
+  }
   build(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.n), 3));

@@ -1,7 +1,7 @@
 // The ground, the bay and the airfield's pavement: one mesh and one shader, so no layer can flicker
 // against another. Aerial pictures colour the city; the airfield is drawn from distance maps, which
 // keep paint and edges sharp from any height.
-import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Texture, Vector4 } from 'three';
+import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { RUNWAY } from '../sim/network.ts';
 import { patch } from './shared.ts';
 
@@ -15,16 +15,24 @@ export async function picture(url: string, colour: boolean, anisotropy = 8): Pro
   const t = new Texture(await createImageBitmap(await reply.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   t.flipY = false; t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
   t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = anisotropy; t.needsUpdate = true;
+  if (url.includes('detail')) t.wrapS = t.wrapT = RepeatWrapping;
   t.onUpdate = () => { (t.image as ImageBitmap | null)?.close?.(); };
   return t;
 }
 
 const PARS = /* glsl */ `
-uniform sampler2D uNear, uMid, uFar, uMask, uMaskFar, uField;
+uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField;
 uniform vec4 uNearR, uMidR, uFarR, uFieldR;
 vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
 float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
-float gWater; float gPave; float gGloss;
+float gWater; float gPave; float gGloss; vec3 gGrain;
+/** Fine grain of asphalt, concrete and soil, about 1 on average; two turned samples hide the repeat. */
+vec3 grain(vec2 p) {
+  float pick = smoothstep(.42, .58, texture2D(uNoise, p / 23.).b);
+  vec3 a = texture2D(uDetail, p / 3.6).rgb, b = texture2D(uDetail, mat2(.8, .6, -.6, .8) * p / 4.3 + .37).rgb;
+  vec3 wide = texture2D(uDetail, mat2(.6, -.8, .8, .6) * p / 19.).rgb;
+  return mix(a, b, pick) * 1.4 + wide * .6;
+}
 float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
 /** Rubber laid down by touchdowns at both ends, and streaks along the wheels' tracks. */
 float rubber(vec2 p) {
@@ -70,10 +78,12 @@ const COLOR = /* glsl */ `
   if (inNear > 0.) c = mix(c, textureGrad(uNear, un, dx / uNearR.zw, dy / uNearR.zw).rgb, inNear);
   float sea = mix((texture2D(uMaskFar, inside(p, uFarR)).r - .502) * 640., (texture2D(uMask, um).r - .502) * 127., inMid);
   // the picture is coarse close up: break it with grit
+  gGrain = grain(p);
   float n1 = texture2D(uNoise, p / 3.1).r - .5, n2 = texture2D(uNoise, p.yx / 23. + .3).b - .5, n3 = texture2D(uNoise, p / 170.).g - .5;
   c *= 1. + n1 * .42 * shown(.12) + n2 * .22;
   { float dry = texture2D(uNoise, p / 7.3).b, tuft = texture2D(uNoise, p / .9).r; float close = shown(.1);
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
+  c *= mix(1., gGrain.b, .8);
   gGloss = 0.; gPave = 0.;
   if (inField > 0.) {
     vec4 f = textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw);
@@ -83,37 +93,45 @@ const COLOR = /* glsl */ `
     // beside the pavement: dark asphalt islands with green painted margins, as San Diego has them
     float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. ? 1. : step(-14.5, edge));
     if (movement > 0. && pave < 1.) {
-      vec3 tar = vec3(.052, .055, .057) * (1. + n2 * .5 + n3 * .6 + n1 * .5 * shown(.1));
-      vec3 green = vec3(.052, .165, .098) * (1. + n2 * .5 + n1 * .35);
+      vec3 tar = vec3(.062, .064, .065) * (1. + n2 * .4 + n3 * .6) * gGrain.r;
+      vec3 green = vec3(.05, .15, .092) * (1. + n2 * .5) * mix(1., gGrain.r, .8);
+      green = mix(green, tar * 1.5, smoothstep(.5, .75, texture2D(uNoise, p / 9.).b + n1 * .3) * .5);
       float band = smoothstep(-8.2, -7.8, edge) * (.72 + .5 * n3);
       vec3 isle = mix(tar, green, clamp(band, 0., 1.));
       c = mix(c, isle, movement * max(smoothstep(-9., -8.2, edge), 1. - smoothstep(112., 120., abs(p.y))));
     }
     // the new Terminal 1 opened after the picture was taken: cover the building site
     float site = smoothstep(516., 530., p.x + (p.y - 150.) * -.16) * (1. - smoothstep(2080., 2120., p.x)) * smoothstep(126., 132., p.y) * (1. - smoothstep(500., 520., p.y));
-    { vec3 cover = vec3(.10, .10, .102) * (1. + n2 * .35 + n1 * .4 * shown(.1));
+    { vec3 cover = vec3(.10, .10, .102) * (1. + n2 * .35) * gGrain.r;
+      cover = mix(cover, vec3(.285, .277, .255) * gGrain.g * (1. + n3 * .2), smoothstep(262., 263., p.y) * (1. - smoothstep(371., 372., p.y)));
       vec3 planted = mix(vec3(.115, .098, .068), vec3(.05, .075, .03), smoothstep(.42, .6, texture2D(uNoise, p / 57.).g)) * (1. + n2 * .5 + n1 * .5);
       c = mix(c, mix(cover, planted, smoothstep(372., 380., p.y) * smoothstep(-2., -4., edge)), site * .94); }
+    // the strip between Terminal 2 and its ramp, where the picture shows walls leaning over
+    if (p.x < 640. && p.y > 196. && p.y < 600. && pave < 1.) c = mix(c, vec3(.27, .262, .242) * gGrain.g * (1. + n2 * .3), smoothstep(-17., -11., edge) * .96);
     if (pave > 0.) {
       float runway = clamp(rw / max(fwidth(rw), .05) + .5, 0., 1.);
       // concrete on the aprons, asphalt where planes roll
       float slab = max(smoothstep(131., 133., p.y), max(smoothstep(-150., -152., p.y), (1. - smoothstep(520., 523., p.x)) * smoothstep(84., 86., p.y)));
       vec2 q = p / 7.62, cell = floor(q);
       float own = hash12(cell);
-      vec3 concrete = vec3(.335, .322, .292) * (1. + (own - .5) * .13 * shown(5.) + n2 * .2 + n3 * .22 + n1 * .16 * shown(.1));
-      float joint = max(stripe(p.x, 7.62, 0., .07), stripe(p.y, 7.62, 0., .07));
-      concrete *= 1. - joint * .42;
+      vec3 concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .13 * shown(9.) + n2 * .16 + n3 * .2) * gGrain.g;
+      concrete = mix(concrete, concrete * vec3(1.1, 1.09, 1.07), step(.955, own) * shown(9.)); // slabs replaced later
+      vec2 inSlab = (abs(fract(q) - .5)) * 7.62; float rim = max(inSlab.x, inSlab.y);
+      concrete *= 1. - .1 * smoothstep(3.2, 3.8, rim) * (.5 + n2) * shown(1.5);
+      float joint = max(stripe(p.x + .04, 7.62, 0., .08), stripe(p.y + .04, 7.62, 0., .08));
+      concrete *= 1. - joint * .6;
       float stain = smoothstep(.62, .86, texture2D(uNoise, p / 11. + n3).b * .7 + texture2D(uNoise, p / 47.).b * .42);
       concrete *= 1. - stain * .2;
       concrete *= 1. - .34 * exp(-pow(gate / 1.6, 2.)) * smoothstep(.35, .7, texture2D(uNoise, p / 9.).b + .2); // oil under parked noses
-      vec3 asphalt = vec3(.128, .126, .122) * (1. + n2 * .24 + n3 * .35 + n1 * .34 * shown(.1));
+      vec3 asphalt = vec3(.118, .117, .114) * (1. + n2 * .2 + n3 * .35) * gGrain.r;
+      asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.); // paving seams
       float crack = 1. - smoothstep(0., .012, abs(texture2D(uNoise, p / 61.).b - .5));
       asphalt *= 1. - crack * .28 * shown(1.);
       asphalt *= 1. - .2 * exp(-pow((abs(taxi) - 0.) / 3., 2.)); // where the wheels go
       vec3 k = mix(asphalt, concrete, slab);
       if (runway > 0.) {
         float lane = floor((p.y + 200.) / 7.62);
-        vec3 r = vec3(.098, .097, .097) * (1. + (hash12(vec2(lane, 3.)) - .5) * .16 + n2 * .2 + n1 * .32 * shown(.1));
+        vec3 r = vec3(.098, .097, .097) * (1. + (hash12(vec2(lane, 3.)) - .5) * .16 + n2 * .2) * gGrain.r;
         r *= 1. - .12 * stripe(p.x, .038, 0., .007) * shown(.03); // grooves
         float rub = rubber(p);
         r = mix(r, vec3(.024), min(rub, 1.) * .8);
@@ -121,13 +139,9 @@ const COLOR = /* glsl */ `
         r = mix(r, vec3(.74, .74, .71), paint);
         k = mix(k, r, runway);
       }
-      // taxi lines, yellow on a black border where the ground is pale
+      // centrelines are laid over this by apron.ts; the edges are painted here
       float offRunway = 1. - runway;
-      float centre = min(taxi, gate), wide = taxi < gate ? .16 : .11;
-      float border = (1. - smoothstep(wide + .1, wide + .3, centre)) * slab * .55 * shown(.5);
-      k = mix(k, vec3(.03), border * offRunway);
       vec3 yellow = vec3(.72, .47, .045) * (.9 + .4 * n1);
-      k = mix(k, yellow, line(centre, wide) * .93 * (1. - runway * .55));
       // double yellow edge beside the taxiways
       float side = max(line(edge - 1.4, .09), line(edge - 1.75, .09)) * offRunway * step(abs(p.y), 134.) * step(33., abs(p.y));
       k = mix(k, yellow, side * .9);
@@ -163,7 +177,7 @@ const NORMAL = /* glsl */ `
     normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz), gWater));
   } else {
     float near = 1. - smoothstep(12., 90., away);
-    if (near > 0.) { float h = texture2D(uNoise, vWorld.xz / 1.3).r; normal = normalize(normal + vec3(dFdx(h), dFdy(h), 0.) * .7 * near); }
+    if (near > 0.) { float h = dot(gGrain, vec3(.33)); normal = normalize(normal + vec3(dFdx(h), dFdy(h), 0.) * .7 * near); }
   }
 `;
 const EMISSIVE = /* glsl */ `
@@ -178,7 +192,7 @@ const EMISSIVE = /* glsl */ `
   }
 `;
 
-export interface LandTextures { near: Texture; mid: Texture; far: Texture; mask: Texture; maskFar: Texture; field: Texture }
+export interface LandTextures { near: Texture; mid: Texture; far: Texture; mask: Texture; maskFar: Texture; field: Texture; detail: Texture }
 
 export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; height(x: number, z: number): number } {
   const [nx, nz] = new Int32Array(file, 0, 2) as unknown as [number, number];
@@ -192,7 +206,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
   g.computeVertexNormals();
   const material = patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
     key: 'land', pars: PARS, color: COLOR, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
-    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
+    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
   });
   const mesh = new Mesh(g, material); mesh.receiveShadow = true;
   const find = (v: Float32Array, a: number) => { let lo = 0, hi = v.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (v[m]! <= a) lo = m; else hi = m - 1; } return lo; };
