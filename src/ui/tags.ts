@@ -1,5 +1,6 @@
 // Names over the planes, lines down to them, brackets round the chosen one, and pointers to any that are off the screen.
 import type { Game } from '../game.ts';
+import { KT } from '../sim/aircraft.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { View } from '../view.ts';
 import { choose } from './choose.ts';
@@ -7,7 +8,7 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import { type Box, type Label, clearOf, holds, nearestOn, onEdge, placeLabels } from './layout.ts';
 
-interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; w: number; key: string; dx: number; dy: number; at: number }
+interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; speed: HTMLElement; w: number; key: string; dx: number; dy: number; at: number }
 const NS = 'http://www.w3.org/2000/svg';
 const line = (name: string) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', name); return p; };
 
@@ -24,8 +25,9 @@ export class Tags {
   /** What a tag says: more when it matters, less from far away. */
   private words(p: Plane, near: number, hot: boolean): string {
     const d = describe(p);
-    if (d.wants) return d.figure && d.figure.includes(':') ? `${d.state} ${d.figure}` : d.state;
     if (p.phase === 'final' || p.phase === 'pattern') return d.figure;
+    if (p.phase === 'roll' || p.phase === 'rollout') return near > 1500 && !hot ? '' : d.state;
+    if (d.wants) return d.figure && d.figure.includes(':') ? `${d.state} ${d.figure}` : d.state;
     if ((near > 1500 || p.phase === 'gate') && !hot) return '';
     if (p.phase === 'taxiOut' && d.side === '' && d.figure) return `${d.state === 'Taxiing' ? 'To' : `${d.state},`} ${d.figure}`;
     return d.state;
@@ -41,8 +43,9 @@ export class Tags {
       if (!seen) { if (d.wants && p.id !== chosen) away.push({ p, x: s.x, y: s.y }); continue; }
       if (p.id === chosen && card) continue; // its card says it all
       if ((this.hidden && !d.wants && p.id !== this.hover && p.id !== chosen) || (still && p.id !== this.hover && p.id !== chosen)) continue;
-      const t = this.tag(p), more = this.words(p, s.near, p.id === this.hover), key = `${more}`;
-      if (key !== t.key || !t.w) { t.key = key; text(t.more, more); t.root.hidden = false; t.w = 0; }
+      const t = this.tag(p), more = this.words(p, s.near, p.id === this.hover), speed = `${Math.round(p.v / KT)} kt`, key = `${more} ${speed}`.replace(/\d/g, '0');
+      text(t.more, more); text(t.speed, speed);
+      if (key !== t.key || !t.w) { t.key = key; t.root.hidden = false; t.w = 0; }
       cls(t.root, 'dep', !p.arrival); cls(t.root, 'wants', d.wants); cls(t.root, 'sel', p.id === chosen); cls(t.root, 'bad', hot.has(p.id));
       wanted.add(p.id); if (!t.w) t.w = Math.ceil(t.root.offsetWidth) || 80;
       labels.push({ id: p.id, x: s.x, y: s.y, w: t.w, h: 24, lift: Math.min(60, 16 + s.size * 0.16) });
@@ -77,8 +80,8 @@ export class Tags {
   }
   private tag(p: Plane): Tag {
     let t = this.tags.get(p.id); if (t) return t;
-    const name = h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), more = h('span');
-    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, this.view, p.id), ondblclick: () => this.view.setCamera('follow', p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more), name, more, w: 0, key: '', dx: 0, dy: 0, at: 0 };
+    const name = h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), more = h('span'), speed = h('span.kt');
+    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more, speed), name, more, speed, w: 0, key: '', dx: 0, dy: 0, at: 0 };
     this.tags.set(p.id, t); this.box.append(t.root); return t;
   }
   /** Buttons on the edge for planes that need an answer and cannot be seen. */

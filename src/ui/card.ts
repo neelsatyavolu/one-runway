@@ -21,13 +21,13 @@ export class Card {
   private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly note = h('p.note', { role: 'status' }); private readonly advice = h('p.note.advice', { role: 'status' });
   private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
   private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 348, h: 200 };
-  private route: readonly P2[] = []; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
+  private route: readonly P2[] = []; private way: { of: object; points: readonly P2[] } | null = null; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
   private readonly game: Game; private readonly view: View;
 
   constructor(game: Game, view: View) {
     this.game = game; this.view = view;
     this.show.onclick = () => { if (game.selected) view.show(game.selected); };
-    this.follow.onclick = () => { if (game.selected) if (view.mode === 'follow' && view.release) view.release(); else view.setCamera('follow', game.selected); };
+    this.follow.onclick = () => { if (game.selected) if (view.following === game.selected) view.release?.(); else view.setCamera('follow', game.selected); };
     this.root.append(h('header', {}, h('div', {}, this.name, this.type), h('button.close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => game.select(null) }, '×'), this.state, this.figure, this.speed),
       this.advice, this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
     this.root.onpointerenter = (e) => { this.over = e.pointerType === 'mouse'; }; this.root.onpointerleave = () => { this.over = false; };
@@ -46,7 +46,7 @@ export class Card {
     text(this.name, `${p.arrival ? '▼' : '▲'} ${p.id}`); text(this.type, p.type.name); text(this.state, d.side ? `${d.state}, ${d.side.replace(/^(Not cleared|Cleared|No route)$/, (s) => s.toLowerCase())}` : d.state); text(this.figure, d.figure);
     text(this.speed, [p.city && `${p.arrival ? 'From' : 'To'} ${p.city}`, !STANDING.has(p.phase) && `${Math.round(p.v / KT)} kt`].filter(Boolean).join(' · '));
     cls(this.root, 'dep', !p.arrival); cls(this.root, 'wants', d.wants);
-    text(this.follow, this.view.mode === 'follow' ? 'Stop following' : 'Follow');
+    text(this.follow, this.view.following === p.id ? 'Stop following' : 'Follow');
   }
   /** `instead`: it is not safe to go now, so takeoff may not look like the thing to press; perhaps something else does. */
   private commands(instead: string | null): void {
@@ -69,10 +69,10 @@ export class Card {
     if (m) this.menu.querySelectorAll<HTMLElement>(':scope > button').forEach((b, i) => cls(b, 'on', i === m.on));
     if (m?.items.length) { this.route = m.items[m.on]!.points; this.view.setRoutes(this.route, m.items.filter((_, i) => i !== m.on).map((i) => i.points)); return; }
     this.route = [];
-    if (p.drive && !p.drive.reverse && p.routed && ['taxiIn', 'taxiOut'].includes(p.phase)) {
-      const d = p.drive, ahead: P2[] = [];
-      for (let q = d.s; q < d.path.length; q += 12) { const a = d.path.at(q); ahead.push([a.x, a.z]); }
-      this.view.setRoutes(null, ahead.length > 1 ? [ahead] : []);
+    if (p.drive && !p.drive.reverse && p.routed && ['taxiIn', 'taxiOut', 'crossing'].includes(p.phase)) {
+      const d = p.drive;
+      if (this.way?.of !== d) { const all: P2[] = []; for (let q = 0; q < d.path.length; q += 12) { const a = d.path.at(q); all.push([a.x, a.z]); } const z = d.path.at(d.path.length); all.push([z.x, z.z]); this.way = { of: d, points: all }; }
+      this.view.setRoutes(this.way.points, [], d.s + p.type.nose + 2);
     } else this.view.setRoutes(null, []);
   }
   private say(now: number, fit: Fit | null): void {
@@ -84,7 +84,7 @@ export class Card {
   private place(now: number, p: Plane, free: Box, taken: readonly Box[], sheet: boolean): void {
     // while the camera is on its way there, the card already waits where the plane will be
     const s = this.view.landing?.(p.id) ?? this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);
-    this.show.hidden = seen; this.beside = seen && !sheet; cls(this.root, 'low', sheet); this.root.style.maxHeight = sheet ? '' : `${Math.max(160, free.h)}px`; this.free = sheet ? { ...free, h: Math.max(120, free.h - this.size.h) } : free;
+    this.show.hidden = seen || p.alt > 1; this.beside = seen && !sheet; cls(this.root, 'low', sheet); this.root.style.maxHeight = sheet ? '' : `${Math.max(160, free.h)}px`; this.free = sheet ? { ...free, h: Math.max(120, free.h - this.size.h) } : free;
     if (sheet) { this.root.style.transform = ''; this.box = { x: 0, y: free.y + free.h - this.size.h, w: innerWidth, h: this.size.h }; return; }
     const kept = this.rest && { ...this.rest, ...this.size };
     // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it

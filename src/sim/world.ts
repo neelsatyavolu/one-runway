@@ -300,6 +300,12 @@ export class World {
     return this.runwayLeft(connector) > (takeoffRun(p.type, p.mass, this.headwind, 1) + 350) * 1.15;
   }
 
+  /** The shortest runway on offer that this type leaves from with room to spare, on the reduced power crews prefer. */
+  suggested(p: Plane, offered: readonly Choice[]): string | null {
+    const need = takeoffRun(p.type, p.mass, this.headwind) * 1.15 + 350, left = (c: Choice) => this.runwayLeft(c.target.slice(2));
+    return offered.filter((c) => left(c) > need).sort((a, b) => left(a) - left(b))[0]?.target ?? null;
+  }
+
   /** Would this route leave everyone able to finish? */
   routeBlocked(p: Plane, route: Route): string | null {
     const mine = routeBlocks(route).map((b) => b.id);

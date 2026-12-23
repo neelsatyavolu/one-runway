@@ -50,6 +50,8 @@ export class Cameras {
   /** The followed plane's heading, a little late: the plane turns first and the camera comes round after it. */
   private trail: number | null = null;
   private plane: string | null = null;
+  /** Where the player was before following a plane, to go back to. */
+  private back: { mode: CameraMode; goal: Orbit; end: '27' | '09' } | null = null;
   private lift = 0; private blocks: readonly Block[] = [];
   private readonly keys = new Set<Held>(); private quick = false;
   private readonly fingers = new Map<number, [number, number]>();
@@ -117,13 +119,17 @@ export class Cameras {
   }
   private free(): void {
     if (this.mode === 'follow') this.goal = this.now = grounded(this.now);
-    this.mode = 'free'; this.plane = null; this.from = null;
+    this.mode = 'free'; this.plane = this.back = null; this.from = null;
   }
-  /** Stops following; the view glides to a halt where it is. */
+  /** Stops following and flies back to the view from before. */
   release(): void {
     if (this.mode !== 'follow') return;
-    this.free(); this.leave(); this.goal = held({ ...this.goal, x: this.now.x + this.drift0.x * 0.3, z: this.now.z + this.drift0.z * 0.3 });
+    const b = this.back; if (!b) { this.free(); return; }
+    this.leave(); this.keys.clear(); this.mode = b.mode; this.plane = this.back = null;
+    // the runway may have been turned round meanwhile
+    this.goal = b.end !== this.end && (b.mode === 'runway' || b.mode === 'field') ? start(b.mode, this.end) : b.goal;
   }
+  get following(): string | null { return this.mode === 'follow' ? this.plane : null; }
   private pan(was: [number, number], at: [number, number]): void {
     const o = this.goal, a = this.ground(...was), b = this.ground(...at), most = o.far * 0.09 + 3;
     // the ground stays under the pointer; near the horizon that would race, so it is held back
@@ -141,9 +147,8 @@ export class Cameras {
     const at = this.ground(x, y); if (!at) return;
     this.free(); this.leave(); this.goal = held({ ...this.goal, x: at.x, y: 2, z: at.z, far: Math.min(this.goal.far * 0.45, 190), tilt: clamp(this.goal.tilt, 0.14, 0.42) });
   }
-  /** Goes to a plane: over the ground without leaving the height the player chose, or alongside one that flies. */
-  show(p: { id: string; x: number; z: number; alt: number }): void {
-    if (p.alt > 1) { this.set('follow', p.id); return; }
+  /** Goes to a place on the ground without leaving the height the player chose. */
+  show(p: { x: number; z: number }): void {
     this.free(); this.leave(); this.goal = held({ ...this.goal, x: p.x, z: p.z, y: 2, far: clamp(this.goal.far, 120, 700) });
   }
   /** Backs away until all of these ground points are in sight, inside the part of the screen no panel covers. */
@@ -185,10 +190,10 @@ export class Cameras {
     if (mode === 'free' || (mode === 'follow' && !plane)) return;
     if (mode === 'follow' && this.mode === 'follow' && plane === this.plane) return;
     this.leave(); this.keys.clear();
+    if (mode !== 'follow') this.back = null; else if (this.mode !== 'follow') this.back = { mode: this.mode, goal: this.goal, end: this.end };
     if (mode === 'follow') { if (this.mode !== 'follow') this.goal = { x: 0, y: 0, z: 0, far: 95, yaw: 2.5, tilt: 0.2, fov: 45 }; this.fresh = true; } else this.goal = start(mode, this.end);
     this.mode = mode; this.plane = mode === 'follow' ? plane : null; this.trail = null;
   }
-  follow(id: string | null): void { if (this.mode === 'follow' && id && id !== this.plane) this.set('follow', id); }
   /** The view as it stands, to keep; and back to one that was kept. */
   get kept(): Orbit { return this.now; }
   recall(o: Orbit): void { this.free(); this.leave(); this.goal = held(o); }
@@ -197,7 +202,7 @@ export class Cameras {
   private aim(world: World, dt: number): Orbit {
     if (this.mode !== 'follow') return this.goal;
     const p = this.plane && world.plane(this.plane);
-    if (!p) { this.goal = this.now; this.mode = 'free'; this.plane = null; return this.goal; }
+    if (!p) { this.release(); return this.goal; } // it has flown away
     // at a gate the terminal is in front of the plane: look from the ramp, behind it
     if (this.fresh) { this.fresh = false; if (['gate', 'parked', 'push'].includes(p.phase) && Math.abs(wrap(this.goal.yaw)) > Math.PI / 2) this.goal = { ...this.goal, yaw: 0.62, tilt: 0.26 }; }
     const back = p.type.length * 0.4;

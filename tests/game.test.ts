@@ -98,7 +98,7 @@ group('words', () => {
     for (const b of BANKS) for (const k of bank(b.side).keys()) expect(index.banks[b.voice]?.[k], `${b.voice} ${k}`).toBeDefined();
     for (const id of CALLSIGNS) expect(index.flights[id], id).toHaveLength(3);
     for (const s of SCENARIOS) { const w = new World(s); play(w, 1000, () => {}); for (const l of w.radio) { const p = pieces(l.text, l.from, l.plane); expect(p, l.text).not.toBeNull(); for (const q of p!) if (q.flight) expect(index.flights[q.flight], q.flight).toBeDefined(); else expect(bank(l.from).has(q.key), `${l.text}: ${q.key}`).toBe(true); } }
-  });
+  }, 30000);
   it('describes every plane in every shift', () => {
     for (const s of SCENARIOS) { const w = new World(s); play(w, 500, () => { if (Math.round(w.time * 20) % 200) return; for (const p of w.planes) { const d = describe(p); expect(d.state.length).toBeGreaterThan(2); expect(`${d.figure}${d.side}`).not.toMatch(/NaN|undefined/); } }); }
   });

@@ -84,17 +84,19 @@ export class MiniMap {
     const { f, c } = pane, rank = (p: Plane) => (p.id === selected ? 3 : p.id === this.hover || hot.has(p.id) ? 2 : STILL.has(p.phase) ? 0 : 1);
     if (pane === this.field) this.looking(c, f);
     pane.spots = planes.map((p) => { const [x, y] = toMap(f, p.x, p.z); return { p, x, y }; }).filter((s) => inside(f, s.x, s.y)).sort((a, b) => rank(a.p) - rank(b.p));
-    for (const { p } of pane.spots) if (rank(p)) this.way(c, f, wayAhead(p), hot.has(p.id) ? C.bad : p.arrival ? C.in : C.out, p.id === selected || p.id === this.hover, pane === this.sky);
+    for (const { p } of pane.spots) if (rank(p)) this.way(c, f, wayAhead(p), hot.has(p.id) ? C.bad : p.arrival ? C.in : C.out, p.id === selected || p.id === this.hover, pane === this.sky, !!selected);
     if (trying.length) this.way(c, f, trying, C.paint, true, false);
     for (const s of pane.spots) this.plane(c, s, s.p.id === selected, hot.has(s.p.id));
     this.names(pane, selected, hot);
   }
   /** The way still to go, brighter for the chosen plane, ending in a dot. */
-  private way(c: CanvasRenderingContext2D, f: Frame, way: readonly P2[], colour: string, on: boolean, dashed: boolean): void {
+  private way(c: CanvasRenderingContext2D, f: Frame, way: readonly P2[], colour: string, on: boolean, dashed: boolean, quiet = false): void {
     if (way.length < 2) return;
-    c.strokeStyle = c.fillStyle = colour; c.globalAlpha = on ? 1 : 0.5; c.lineWidth = on ? 2.2 : 1.3; c.lineJoin = 'round'; c.setLineDash(dashed && !on ? [4, 3] : []);
-    c.beginPath(); way.forEach(([x, z], i) => { const [u, v] = toMap(f, x, z); if (i) c.lineTo(u, v); else c.moveTo(u, v); }); c.stroke(); c.setLineDash([]);
-    const [u, v] = toMap(f, ...way[way.length - 1]!); c.beginPath(); c.arc(u, v, on ? 3 : 2, 0, 7); c.fill(); c.globalAlpha = 1;
+    c.strokeStyle = c.fillStyle = colour; c.globalAlpha = on ? 1 : quiet ? 0.28 : 0.5; c.lineWidth = on ? 3.4 : 1.3; c.lineJoin = 'round'; c.setLineDash(dashed && !on ? [4, 3] : []);
+    c.beginPath(); way.forEach(([x, z], i) => { const [u, v] = toMap(f, x, z); if (i) c.lineTo(u, v); else c.moveTo(u, v); });
+    if (on) { c.strokeStyle = C.desk; c.lineWidth = 6.5; c.stroke(); c.strokeStyle = colour; c.lineWidth = 3.4; }
+    c.stroke(); c.setLineDash([]);
+    const [u, v] = toMap(f, ...way[way.length - 1]!); c.beginPath(); c.arc(u, v, on ? 4.5 : 2, 0, 7); c.fill(); c.globalAlpha = 1;
   }
   private ground(c: CanvasRenderingContext2D, f: Frame): void {
     const shape = new Path2D();

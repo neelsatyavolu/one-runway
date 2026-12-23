@@ -121,9 +121,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .mark { stroke: var(--ink); stroke-width: 2; fill: none; } .mark.soft { stroke-opacity: .65; }
 .tag { touch-action: none; position: absolute; left: 0; top: 0; height: 24px; padding: 0 8px; background: var(--desk); font: 600 12px/24px var(--code); font-variation-settings: 'wdth' 75; white-space: nowrap; pointer-events: auto; border-radius: 2px; will-change: transform; }
 .tag b { font: inherit; } .tag i, .pointer i { font-style: normal; color: var(--arrival); margin-right: 5px; } .tag.dep i { color: var(--departure); }
-.tag span { font: 500 13px/24px var(--words); color: var(--ink-soft); margin-left: 7px; } .tag span:empty { display: none; }
+.tag span { font: 500 13px/24px var(--words); color: var(--ink-soft); margin-left: 7px; } .tag span:empty { display: none; } .tag span { font-variant-numeric: tabular-nums; } .tag .kt { display: inline-block; min-width: 38px; text-align: right; color: var(--ink); }
 .tag:hover { background: var(--glass-lift); z-index: 4; }
-.tag.wants { background: var(--arrival); color: var(--desk); z-index: 2; } .tag.wants.dep { background: var(--departure); } .tag.wants span { color: var(--desk); font-weight: 600; } .tag.wants i { color: var(--desk); }
+.tag.wants { background: var(--arrival); color: var(--desk); z-index: 2; } .tag.wants.dep { background: var(--departure); } .tag.wants span, .tag.sel.sel .kt { color: var(--desk); font-weight: 600; } .tag.wants i { color: var(--desk); }
 .tag.sel.sel { background: var(--ink); color: var(--desk); z-index: 3; } .tag.sel.sel span, .tag.sel.sel i { color: var(--desk); }
 .tag.bad { box-shadow: 0 0 0 2px var(--conflict); }
 .pointer { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; background: var(--arrival); color: var(--desk); border-radius: 2px; font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: auto; z-index: 2; } .pointer.dep { background: var(--departure); }

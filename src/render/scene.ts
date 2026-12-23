@@ -129,7 +129,7 @@ export class Airport implements View {
     if (innerWidth <= 560) this.camera.setViewOffset(innerWidth, innerHeight, 0, Math.round(innerHeight * 0.15), innerWidth, innerHeight); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
-  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes.set(on, others, this.camera.position.distanceTo(this.cameras.focus)); }
+  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[], from = 0): void { this.routes.set(on, others, from); }
 
   draw(game: Shown, dt: number): void {
     const w = game.seen, c = this.camera;
@@ -137,7 +137,7 @@ export class Airport implements View {
     if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setScenario(w.scenario, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
-    this.cameras.follow(game.selected); if (!game.selected && this.chosen) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
+    if (!game.selected && this.chosen) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
     this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
@@ -184,10 +184,11 @@ export class Airport implements View {
   setCamera(mode: CameraMode, plane: string | null = null): void { this.cameras.set(mode, plane); }
   goTo(x: number, y: number): void { this.cameras.goTo(x, y); }
   frame(points: readonly P2[], free: Box): void { this.cameras.frame(points, free); }
-  look(x: number, z: number): void { this.cameras.show({ id: '', x, z, alt: 0 }); }
+  look(x: number, z: number): void { this.cameras.show({ x, z }); }
   private chosen: string | null = null;
   release(): void { this.cameras.release(); }
-  show(id: string): void { const p = this.world?.plane(id); if (p) this.cameras.show(p); }
+  get following(): string | null { return this.cameras.following; }
+  show(id: string): void { const p = this.world?.plane(id); if (p && p.alt <= 1) this.cameras.show(p); }
   /** Where the player's ears are, for the sound. */
   get ear(): { x: number; y: number; z: number; rx: number; rz: number; inside: boolean } {
     const e = this.camera.matrixWorld.elements, p = this.camera.position;

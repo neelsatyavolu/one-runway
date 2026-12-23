@@ -1,8 +1,8 @@
 // The list of planes on the left: those waiting for an answer first, then arrivals, then departures.
 import type { Game } from '../game.ts';
 import { milesOut } from '../sim/approach.ts';
-import type { Plane } from '../sim/plane.ts';
 import type { View } from '../view.ts';
+import type { Plane } from '../sim/plane.ts';
 import { choose } from './choose.ts';
 import { describe, inBay } from './describe.ts';
 import { cls, h, text } from './dom.ts';
@@ -20,12 +20,11 @@ const urgency = (p: Plane): number => (p.phase === 'final' ? 1e6 - milesOut(p) :
 
 export class Board {
   readonly root = h('section.board', { 'aria-label': 'Planes' });
-  folded: boolean;
+  folded: boolean; private readonly view: View;
   private readonly fold = h('button.fold', { type: 'button' }); private readonly body = h('div.rows');
   private readonly groups: Record<Group, { root: HTMLElement; rows: HTMLElement; count: HTMLElement }>;
   private readonly strips = new Map<string, Strip>();
-  private readonly game: Game; private readonly view: View;
-
+  private readonly game: Game; 
   constructor(game: Game, view: View, folded: boolean, kept: (folded: boolean) => void) {
     this.game = game; this.view = view; this.folded = folded;
     const make = (g: Group) => { const count = h('span.code'), rows = h('div'), root = h('div', { className: `group ${g}` }, h('h2', {}, NAMES[g], count), rows); this.body.append(root); return { root, rows, count }; };
@@ -62,8 +61,8 @@ export class Board {
   private make(p: Plane): Strip {
     const s: Strip = { root: h('button.strip', { type: 'button', tabIndex: -1, 'data-plane': p.id }), num: h('span.num.code'), state: h('span.state'), side: h('span.side') };
     s.root.append(h('span', {}, h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), h('small', {}, p.type.icao)), s.num, s.state, s.side);
-    // on a small screen the open list would lie over the plane it takes you to
-    s.root.onclick = () => { choose(this.game, this.view, p.id); if (innerWidth <= 560 && !this.folded) { this.folded = true; this.draw(new Set()); } }; s.root.ondblclick = () => this.view.show(p.id);
+    // a row in the list means: take me there. On a small screen the open list would lie over the plane it takes you to
+    s.root.onclick = () => { choose(this.game, p.id); this.view.setCamera('follow', p.id); if (innerWidth <= 560 && !this.folded) { this.folded = true; this.draw(new Set()); } };
     this.strips.set(p.id, s); return s;
   }
 }

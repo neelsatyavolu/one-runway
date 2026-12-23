@@ -21,16 +21,19 @@ export interface View {
   readonly kept?: Orbit;
   recall?(o: Orbit): void;
   pick(x: number, y: number): string | null;
-  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void;
+  /** Taxi routes: one bright, from `from` metres along it, and others faint. */
+  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[], from?: number): void;
   resize(): void;
   /** Flies to the ground under a point of the screen, or turns to a plane. */
   goTo(x: number, y: number): void;
+  /** Goes to a plane on the ground; for one in the air there is following. */
   show(id: string): void;
   /** Flies to a place on the ground, in metres. */
   look(x: number, z: number): void;
   frame(points: readonly P2[], free: Box): void;
-  /** Lets go of a followed plane and stays where it is. */
+  /** Stops following and goes back to the view from before. */
   release?(): void;
+  readonly following?: string | null;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;
   dispose(): void;

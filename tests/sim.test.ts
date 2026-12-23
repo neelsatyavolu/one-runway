@@ -198,6 +198,12 @@ describe('leaving', () => {
       expect(run(w, () => [p, q].every((x) => x.phase === 'climb' || !w.planes.includes(x)), 300), String(first)).toBe(true); expect(w.crash).toBeNull();
     }
   });
+  it('suggests the shortest runway that is comfortably enough for the type', () => {
+    for (const [type, stand, at] of [['e75l', '112', 'H:B4'], ['b38m', '112', 'H:B2'], ['b789', '48', null]] as const) {
+      const { w, p } = withDeparture(type, stand, { wind: 0 }); p.mass = p.type.takeoffMass; run(w, () => p.phase === 'ready');
+      expect(w.suggested(p, w.taxiChoices(p)), type).toBe(at); // null: the full length, which comes first anyway
+    }
+  });
   it('does not offer a short runway to a heavy plane', () => {
     const { w, p } = withDeparture('b789', '48');
     run(w, () => p.phase === 'ready');

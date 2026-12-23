@@ -56,8 +56,8 @@ A bay is only as tall as its strips. An empty bay folds to its title and "No arr
 │   On approach         138 kt    │   state in plain words
 └─────────────────────────────────┘
 ```
-Clicking a strip selects the plane, and clicking the plane selects the strip. Clicking an arrival still in the air, anywhere, also
-flies the camera to it and follows it; for planes on the ground the view stays put. Strips stand in one column on the left:
+Clicking a strip selects the plane, and clicking the plane selects the strip. Clicking a
+plane or its tag leaves the camera alone; Follow, or its row in the list, flies along with it, and stopping flies back to the view from before. Strips stand in one column on the left:
 **Needs you** first (a plane landing without a clearance, then the longest wait), then arrivals, then departures. The
 column folds down to Needs you alone, and starts folded on narrow screens. Nothing flashes.
 

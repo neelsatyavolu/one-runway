@@ -36,10 +36,10 @@ export class Hud {
 
   constructor(game: Game, view: View, act: HudActions) {
     this.game = game;
-    this.ribbon = new Ribbon((id) => choose(game, view, id));
+    this.ribbon = new Ribbon((id) => choose(game, id));
     this.board = new Board(game, view, store.settings().folded ?? innerWidth <= NARROW, (folded) => store.change({ folded }));
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
-    this.mini = new MiniMap(view, (id) => choose(game, view, id), !(store.settings().mini ?? innerWidth > 560), (folded) => { store.change({ mini: !folded }); this.measure(); });
+    this.mini = new MiniMap(view, (id) => choose(game, id), !(store.settings().mini ?? innerWidth > 560), (folded) => { store.change({ mini: !folded }); this.measure(); });
     this.speed.onclick = () => game.nextSpeed();
     this.pauseButton.onclick = act.pause;
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
