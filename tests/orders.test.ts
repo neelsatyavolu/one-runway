@@ -37,6 +37,12 @@ describe('orders given late', () => {
       run(w, () => p.phase === 'rollout'); expect(p.exit).toBe(v ? a : b);
     }
   });
+  it('a plane on the runway does not wait for its exit behind one still in the air', () => {
+    const { w, p } = landing('112'); run(w, () => p.phase === 'rollout'); const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400), line = `n:H:${p.exit!}`; w.addArrival(q, 1, 8000);
+    q.phase = 'final'; q.cleared = true; q.exit = p.exit; q.air!.s = q.air!.threshold - 2000;
+    expect(w.kept(line, p.id)).toBeUndefined(); expect(w.kept(line, 'SWA999')).toBe(p.id);
+    p.exit = null; expect(w.kept(line, 'SWA999')).toBe(q.id); // the one in the air still keeps it free of everybody else
+  });
   it('a route picked on final is kept, with its exit, though the pilot would have liked another', () => {
     const { w, p } = landing('112'); run(w, () => p.phase === 'final'); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id);
     const was = p.exit!; w.usualExit = () => (was === 'B7' ? 'B9' : 'B7');

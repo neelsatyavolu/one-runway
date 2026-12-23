@@ -3,6 +3,7 @@
 import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
 import { BASE, flown, flyIn, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
+import { headOn } from './headon.ts';
 import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
@@ -151,12 +152,15 @@ export class World {
     return p.drive ? [claimOf(p)] : [];
   });
 
+  /** On the runway, or about to be. */
+  private landing(p: Plane): boolean { return (p.phase === 'final' && p.cleared && p.air!.threshold - p.air!.s < 3400) || p.phase === 'flare' || p.phase === 'rollout'; }
   /** Ground just off the runway stays free for a plane about to leave it. */
   kept = (block: string, id: string): string | undefined => {
+    const asks = this.plane(id), down = asks?.phase === 'rollout' ? asks.touchdown ?? 0 : null;
     for (const p of this.planes) {
       if (p.id === id || !p.exit) continue;
-      const soon = (p.phase === 'final' && p.cleared && p.air!.threshold - p.air!.s < 3400) || p.phase === 'flare' || p.phase === 'rollout';
-      if (!soon) continue;
+      if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
+      if (!this.landing(p)) continue;
       // one that has had to stop there keeps the whole of its way: nobody new sets out across it
       const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null, { near, way } = stuck ? { near: claimOf(p).ahead, way: claimOf(p).ahead } : this.exitBlocks(p);
       // whoever already stands on its way to the gate has to be let out first
@@ -366,6 +370,9 @@ export class World {
     if (first) { p.blockedBy = first.id; return; }
     const after: Claim = { id: p.id, held: new Set(plan.blocks), ahead: routeBlocks(plan.route).map((b) => b.id).filter((b) => !plan.blocks.includes(b)) };
     if (!this.blocks.safe([...this.claims(), after], p.id, plan.blocks)) { p.blockedBy = 'traffic'; return; }
+    // nor does anybody back out into the only way in of a plane that is landing: it would have to wait for them on the runway
+    const met = this.planes.find((q) => { if (!q.exit || !this.landing(q)) return false; const { near, way } = this.exitBlocks(q); return headOn(after, { id: q.id, held: new Set(near), ahead: way.filter((b) => !near.includes(b)) }); });
+    if (met) { p.blockedBy = met.id; return; }
     for (const b of plan.blocks) { this.blocks.take(b, p.id); p.held.add(b); }
     p.blockedBy = null;
     p.drive = makeDrive(plan.way, plan.options);
