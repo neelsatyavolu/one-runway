@@ -130,6 +130,7 @@ const COLOR = /* glsl */ `
     e = mix(e, tar, lot); e = mix(e, vec3(.42, .41, .385), line(max(k.x, k.y) - .1, .16)); c = mix(c, e, in_); }
   if (p.x > 1160. && p.x < 2100. && p.y > -400. && p.y < -110.) { // round the tower: dry grass over pale earth, a paved yard, worn tracks
     float yard = smoothstep(1180., 1215., p.x + n2 * 12.) * (1. - smoothstep(2040., 2085., p.x + n2 * 20.)) * smoothstep(-352., -330., p.y + n2 * 8. + smoothstep(1560., 1640., p.x) * 34.) * (1. - smoothstep(-205., -200., p.y - 80. * (1. - smoothstep(1420., 1430., p.x))));
+    yard *= 1. - .75 * smoothstep(.8, 2.2, max(fwidth(p.x), fwidth(p.y))); // from high up the picture is sharp enough, and has no edge
     if (yard > 0.) {
       float straw = smoothstep(.38, .62, texture2D(uNoise, p / 37.).g + n1 * .1), tuft = texture2D(uNoise, p / 3.1).r;
       vec3 e = mix(vec3(.30, .245, .175), vec3(.265, .215, .115) * (.75 + .5 * tuft), straw) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
@@ -254,7 +255,7 @@ const NORMAL = /* glsl */ `
   float grainAt = dot(gGrain, vec3(.33)); vec3 bump = vec3(dFdx(grainAt), dFdy(grainAt), 0.); // outside the branch, where derivatives are defined
   if (gWater > .01) {
     vec2 q = vWorld.xz; float t = uTime;
-    vec2 e = vec2(.012, 0.);
+    
     #define W(v) (texture2D(uNoise, (v) / 47. + vec2(t * .011, t * .006)).b * 1.3 + texture2D(uNoise, (v).yx / 13. - vec2(t * .021, t * .013)).b * .5 + texture2D(uNoise, (v) / 211. + t * .002).g * 1.6)
     float h0 = W(q), hx = W(q + vec2(.8, 0.)), hz = W(q + vec2(0., .8));
     float amp = .55 / (1. + away / 900.);
