@@ -43,3 +43,9 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - **Quality settings** at 2560x1440: Low 5.3-6.4 ms, Medium 6.4-8.3, High 4.0-6.9 a frame, on a busy Mac (the order is noise; all are far under 16.7).
 - **Surroundings:** 142 km of real roads are now surfaces with lane lines (they were smears in the photo); photo boats are gone from the bay; dark roofs are solar panels; cracks and landing lights corrected.
 - **Open Shift** had no end and a target nobody could judge. It now ends at the third close call, and traffic, sky and hour can be picked. The plain controller lasts 16-58 min on Steady (middle score about 2,500, target 3,000), about 25 min on Rush, over an hour on Light. Best scores are kept per traffic level.
+
+## Terminal 2, tower yard, fuller gates (01:30 to 01:45)
+- Terminal 2's parking plaza (300 m, about 900 spaces) was missing; built from the photo's outline with the open car park beside it.
+- The tower has a paved forecourt, entrance and car park; leaves are projected from three sides; night field readable; tower view framed closer.
+- 32 to 34 planes at the gates in the busy shifts (was 23 to 28), 24 in First Light. Seeds re-picked; mouse-only scores 1420/1300, 1780/1400, 1540/1450 against targets, 0 missed clicks. Last Call's target is now 1900.
+- The build ships the aircraft licence texts and sources, as the GPL asks.
