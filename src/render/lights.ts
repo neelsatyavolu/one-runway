@@ -6,6 +6,7 @@ import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { Craft, V3 } from './fleet.ts';
 import { LANDSIDE_LAMPS } from './landside.ts';
+import { LAMP_HEIGHT, type StreetLamp } from './streets.ts';
 import { patch, shared } from './shared.ts';
 import { Builder } from './solids.ts';
 
@@ -74,7 +75,7 @@ export const MASTS: readonly V3[] = [
 
 export class AirfieldLights {
   private readonly still = new Lamps(4200); private readonly moving = new Lamps(1400);
-  constructor(scene: Scene, masts: readonly { x: number; y: number; z: number }[]) {
+  constructor(scene: Scene, streets: readonly StreetLamp[], masts: readonly { x: number; y: number; z: number }[]) {
     const s = this.still, L = RUNWAY.length, t27 = RUNWAY.thresholds['27'], t09 = RUNWAY.thresholds['09'];
     s.begin();
     for (let x = 0; x <= L; x += 60) for (const z of [-32, 32]) {
@@ -99,7 +100,9 @@ export class AirfieldLights {
     for (let x = 960; x < 1190; x += 11.5) s.put([x, 10.2, 409], [4, 3.3, 2.3], 0.5, 0, 0, undefined, 0);
     for (const m of masts) s.put([m.x, m.y, m.z], RED, 1.4, 1, (m.x * 0.013) % 1, undefined, 0.25);
     s.end();
-    scene.add(s.points, this.moving.points);
+    const far = new Lamps(streets.length); far.begin();
+    streets.forEach((l, i) => far.put([l.x + l.ax * 2.3, l.y + LAMP_HEIGHT - 0.25, l.z + l.az * 2.3], i % 7 === 0 ? [3.4, 3.2, 2.8] : l.fast ? [4.6, 2.9, 1.2] : [4.2, 3, 1.6], 0.8, 0, 0, undefined, 0)); far.end();
+    scene.add(far.points, s.points, this.moving.points);
     pools();
   }
   update(world: World, crafts: ReadonlyMap<string, Craft>, pixels: number, ratio: number): void {

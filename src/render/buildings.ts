@@ -37,6 +37,8 @@ const COLOR = /* glsl */ `
 `;
 const plot = (p: readonly [number, number][]): number => Math.abs(p.reduce((n, [x, z], i) => { const [a, b] = p[(i + 1) % p.length]!; return n + x * b - a * z; }, 0)) / 2;
 const TILES: readonly RGB[] = [[0.3, 0.13, 0.075], [0.2, 0.17, 0.145], [0.34, 0.17, 0.1], [0.26, 0.245, 0.23], [0.16, 0.15, 0.145]];
+/** A tank rather than a house: nothing square about it. */
+const round = (p: readonly [number, number][], area: number): boolean => p.length > 7 && (4 * Math.PI * area) / p.reduce((n, q, i) => n + Math.hypot(q[0] - p[(i + 1) % p.length]![0], q[1] - p[(i + 1) % p.length]![1]), 0) ** 2 > 0.93;
 /** Four walls under a hipped roof. */
 function house(b: Builder, p: readonly [number, number][], y0: number, y1: number, wall: RGB, n: number): void {
   const eave = y1 - 1.6, tile = TILES[n % TILES.length]!; b.prism(p, y0, eave, wall, tile, n % 97);
@@ -55,7 +57,7 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
     const wall: RGB = t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
     const area = plot(pts), kind = t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
-    b.tag = kind + 0.01;
+    b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
     if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i); return; }
     b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97);
     // a plant room or a crown, so towers do not end in a bare slab

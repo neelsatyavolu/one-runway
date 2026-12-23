@@ -27,7 +27,7 @@ export function describe(p: Plane): Line {
     case 'parked': return line('At the gate', p.stand);
     case 'gate': return line(p.due < 1e8 ? 'Waiting to push' : 'Boarding', p.stand);
     case 'push': return line('Pushing back', p.stand);
-    case 'ready': return line('Wants to taxi', waited, `Gate ${p.stand}`, p.delay < 0 && !p.routed);
+    case 'ready': return line(p.delay < 0 ? 'Wants to taxi' : 'Starting engines', waited, `Gate ${p.stand}`, p.delay < 0 && !p.routed);
     case 'taxiOut': return line(p.holdPosition ? 'Holding' : p.blockedBy && p.v < 0.3 ? 'In line' : 'Taxiing', p.drive?.nodes.at(-1)?.id.slice(2) ?? '');
     case 'holding': return line('Ready to go', waited, p.drive?.nodes.at(-1)?.id.slice(2) ?? '', true);
     case 'entering': return line(p.takeoff ? 'Rolling on' : 'Lining up', '', p.takeoff ? 'Cleared' : '', false, p.takeoff);

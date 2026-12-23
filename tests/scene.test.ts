@@ -4,6 +4,7 @@ import { Game } from '../src/game.ts';
 import { park } from '../src/render/cars.ts';
 import { openRoof, underRoofs } from '../src/render/landside.ts';
 import { type Road, midline, offRoads } from '../src/render/roads.ts';
+import { streetLamps } from '../src/render/streets.ts';
 import { STORED } from '../src/render/stored.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
 import { SCENARIOS } from '../src/sim/scenario.ts';
@@ -21,6 +22,11 @@ group('roads', () => {
       let near = Infinity; for (let i = 0; i + 5 < r.p.length; i += 3) { const [ax, az, bx, bz] = [r.p[i]!, r.p[i + 1]!, r.p[i + 3]!, r.p[i + 4]!], L = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L)); near = Math.min(near, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)); }
       expect(near).toBeLessThan(14);
     }
+  });
+  it('lights every street once, with lamps beside the lanes and none crowded together', () => {
+    const lamps = streetLamps(roads, () => 0, (x) => x < 0); expect(lamps.length).toBeGreaterThan(3000); expect(lamps.length).toBeLessThan(7000); expect(lamps.every((l) => l.x >= 0)).toBe(true);
+    const near = lamps.slice(0, 400); for (const a of near) for (const b of near) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(22.9);
+    const [one] = streetLamps([{ p: [0, 0, 0, 200, 0, 0], n: 1, one: false, v: 9 }], () => 5, () => false); expect(one!.y).toBe(5); expect(Math.abs(one!.z)).toBeGreaterThan(3.5); expect(Math.sign(one!.az)).toBe(-Math.sign(one!.z));
   });
   it('knows where a road runs', () => {
     const clear = offRoads([{ p: [0, 0, 0, 100, 0, 0], n: 1, one: false, v: 9 }], () => true, 2);

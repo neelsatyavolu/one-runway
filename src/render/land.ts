@@ -21,8 +21,8 @@ export async function picture(url: string, colour: boolean, anisotropy = 8): Pro
 }
 
 const PARS = /* glsl */ `
-uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField;
-uniform vec4 uNearR, uMidR, uFarR, uFieldR;
+uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uStreets;
+uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
 vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
 float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
 float gWater; float gPave; float gGloss; vec3 gGrain;
@@ -217,8 +217,15 @@ const EMISSIVE = /* glsl */ `
     float lum = dot(diffuseColor.rgb, vec3(.33)); vec2 cell = floor(vWorld.xz / 34.);
     vec2 at = (cell + .2 + .6 * vec2(hash12(cell + 3.), hash12(cell + 9.))) * 34.;
     float px = max(fwidth(vWorld.x), fwidth(vWorld.z)), r = max(3.2, px * .7);
-    float lamp = step(.45, hash12(cell)) * exp(-pow(length(vWorld.xz - at) / r, 2.)) * smoothstep(.12, .2, lum) * (3.2 / r) * (3.2 / r + .25);
+    vec2 ls = (vWorld.xz - uStreetsR.xy) / uStreetsR.zw; float mapped = step(0., min(min(ls.x, ls.y), min(1. - ls.x, 1. - ls.y))), street = texture2D(uStreets, ls).r * mapped;
+    // off the mapped streets a few porch and yard lamps, none on the parade ground
+    float some = mix(.45, .72, mapped) + step(60., vWorld.x) * step(vWorld.x, 1330.) * step(-800., vWorld.z) * step(vWorld.z, -330.);
+    float lamp = step(some, hash12(cell)) * exp(-pow(length(vWorld.xz - at) / r, 2.)) * smoothstep(.12, .2, lum) * (3.2 / r) * (3.2 / r + .25);
     float outside = 1. - smoothstep(-40., 0., min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z)));
+    // from close by a lamp lights a wide patch of ground; from far off it is a point
+    float by = 1. - smoothstep(.12, .6, px), patchy = step(some, hash12(cell)) * smoothstep(.12, .2, lum) / (1. + pow(length(vWorld.xz - at) / 6.5, 2.)) * smoothstep(17., 8., length(vWorld.xz - at));
+    lamp *= 1. - by; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .44) * patchy * by * uDark * outside * 1.1;
+    totalEmissiveRadiance += (diffuseColor.rgb + .02) * vec3(1., .72, .42) * street * street * 1.5 * uDark;
     totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * .10) * uDark * outside;
   }
 `;
