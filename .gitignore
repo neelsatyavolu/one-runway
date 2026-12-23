@@ -4,3 +4,4 @@ shots
 *.part
 .DS_Store
 data/ksan/raw/homes.json
+data/ksan/raw/streets.json
