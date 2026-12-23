@@ -8,7 +8,7 @@ import { Blocks } from '../src/sim/blocks.ts';
 import { takeoffRun } from '../src/sim/flight.ts';
 import { Path } from '../src/sim/geom.ts';
 import { CONNECTORS, RUNWAY, STANDS } from '../src/sim/network.ts';
-import { SCENARIOS, type Scenario } from '../src/sim/scenario.ts';
+import { SCENARIOS, type Scenario, OPEN, isOpenShift, openShift } from '../src/sim/scenario.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
 import { STEP, World } from '../src/sim/world.ts';
 
@@ -182,4 +182,21 @@ describe('whole shifts', () => {
     }
     expect(n).toBeGreaterThan(20);
   });
+});
+
+describe('an open shift', () => {
+  it('ends at the third close call, not before', () => {
+    const w = new World(empty({ lives: 3 })), warn = (w as unknown as { warn(k: string, p: string[], t: string, n: number): void }).warn.bind(w);
+    warn('conflict', ['A', 'B'], 'x', -80); warn('conflict', ['A', 'B'], 'the same pair again', -80); warn('wake', ['A', 'C'], 'x', -40); expect(w.over).toBeNull();
+    warn('conflict', ['B', 'C'], 'x', -80); expect(w.over).toBe('relieved');
+  });
+  it('never ends that way in a timed shift', () => {
+    const w = new World(empty()), warn = (w as unknown as { warn(k: string, p: string[], t: string, n: number): void }).warn.bind(w);
+    for (let i = 0; i < 9; i++) warn('conflict', [`A${i}`, 'B'], 'x', -80); expect(w.over).toBeNull();
+  });
+  it('follows the picks', () => {
+    const rush = openShift({ traffic: 'rush', sky: 'fog', hour: 'night' }), light = openShift({ traffic: 'light', sky: 'clear', hour: 'morning' });
+    expect(rush.arrivals[0]).toBeLessThan(light.arrivals[0]); expect(rush.fog).toBeGreaterThan(light.fog); expect(rush.slot).not.toBe(light.slot); expect(openShift(OPEN).slot).toBe('open-shift');
+  });
+  it('refuses a damaged saved pick', () => { for (const bad of [null, 3, {}, { ...OPEN, sky: 'toString' }]) expect(isOpenShift(bad)).toBe(false); expect(isOpenShift(OPEN)).toBe(true); });
 });

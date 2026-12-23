@@ -20,7 +20,7 @@ export class Hud {
   private readonly clock = h('span.clock.code');
   private readonly weather = h('span.weather');
   private readonly runway = h('span.rwy.code');
-  private readonly score = h('span.score.code');
+  private readonly score = h('span.score.code'); private readonly calls = h('span.calls.code');
   private readonly speed = h('button', { type: 'button', title: 'Speed (, and .)' });
   private readonly pauseButton = h('button', { type: 'button', title: 'Pause (Space)' }, 'Pause');
   private readonly alert = h('div.alert', { role: 'alert', hidden: true });
@@ -41,7 +41,7 @@ export class Hud {
     this.pauseButton.onclick = act.pause;
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': 'false' }, 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
-    this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.score);
+    this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.score);
     this.root.replaceChildren(this.board.root, this.points, this.radio, this.card.root, this.top, this.alert, h('div.ribbon', {}, this.ribbon.canvas));
     const s = game.world.scenario;
     this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end}0° ${s.wind} kt`));
@@ -93,6 +93,7 @@ export class Hud {
     if (g.demo) return;
     const hot = new Set(w.alerts.flatMap((a) => a.planes)), s = Math.floor(w.clock) % 86400;
     text(this.clock, `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`);
+    const lives = w.scenario.lives, n = w.stats.conflicts; this.calls.hidden = !lives; if (lives) { text(this.calls, innerWidth <= 560 ? `${n}/${lives}` : `${n}/${lives} close calls`); this.calls.title = `The shift ends at ${lives} close calls`; cls(this.calls, 'last', n >= lives - 1); }
     text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${w.end}`); text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.measure(); }

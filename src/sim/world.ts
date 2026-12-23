@@ -43,7 +43,7 @@ export class World {
   score = 0;
   end: RunwayEnd;
   alerts: Alert[] = [];
-  over: 'crash' | 'done' | null = null;
+  over: 'crash' | 'relieved' | 'done' | null = null;
   crash: { x: number; z: number; planes: string[] } | null = null;
   headwind: number;
   stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
@@ -117,6 +117,7 @@ export class World {
     this.warned.set(key, this.time);
     if (kind === 'conflict' || kind === 'wake') this.stats.conflicts++;
     this.note(kind, planes, text, points);
+    if (!this.over && this.stats.conflicts >= (this.scenario.lives ?? Infinity)) this.over = 'relieved';
   }
   enter(p: Plane, phase: Phase): void {
     p.timeline[p.phase] = (p.timeline[p.phase] ?? 0) + this.time - p.since;

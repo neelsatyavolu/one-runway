@@ -1,6 +1,6 @@
 // Title, pause and end-of-shift screens.
 import type { Game } from '../game.ts';
-import { SCENARIOS, type Scenario } from '../sim/scenario.ts';
+import { HOUR, type OpenShift, SCENARIOS, SKY, type Scenario, TRAFFIC, openShift } from '../sim/scenario.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
 import { type Settings, best } from '../store.ts';
@@ -15,13 +15,21 @@ const credits = `Not affiliated with, or endorsed by, any airline, San Diego Int
 
 export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
+  const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
+  const row = (s: Scenario) => h('button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes} min` : s.line), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''));
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
       h('p.lead', {}, 'San Diego has a single runway and a plane every ninety seconds. You have the tower.'),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
-      ...SCENARIOS.map((s) => h('button.shift', { type: 'button', onclick: () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes} min` : s.line), h('span.best.code', {}, best(s.id) ? String(best(s.id)) : ''))),
+      ...SCENARIOS.map(row), own,
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
+}
+/** What an open shift is made of. The best score belongs to the traffic, so it changes with it. */
+function ownRows(now: OpenShift, change: (o: OpenShift) => void): HTMLElement[] {
+  let o = now; const top = h('span.code', {}), show = () => { const n = best(openShift(o).slot!); top.textContent = n ? String(n) : 'none yet'; };
+  const pick = <K extends keyof OpenShift>(name: string, key: K, all: Record<OpenShift[K], { name: string }>) => h('label', {}, name, h('select', { onchange: (e: Event) => { o = { ...o, [key]: (e.target as HTMLSelectElement).value }; change(o); show(); } }, ...(Object.keys(all) as OpenShift[K][]).map((k) => h('option', { value: k, selected: k === o[key] }, all[k].name))));
+  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top)];
 }
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
   const slider = (name: string, key: 'volume' | 'voice') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
@@ -43,8 +51,8 @@ export function results(game: Game, record: boolean, again: () => void, leave: (
   const w = game.world, s = w.stats, crash = w.over === 'crash';
   const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time - w.opened)) * 3600;
   const fig = (name: string, value: string, big = false) => h('div', { className: big ? 'big' : '' }, h('dt', {}, name), h('dd.code', {}, value));
-  const headline = crash ? 'Two planes met' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
-  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? '' : `${w.scenario.target} points makes a good shift.`}`;
+  const headline = crash ? 'Two planes met' : w.over === 'relieved' && w.score < w.scenario.target ? 'Three close calls' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
+  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? '' : `${w.scenario.target} points makes a good shift.`}`;
   const notable = w.events.filter((e) => e.points <= -50 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
   const first = h('button.cmd.main', { type: 'button', onclick: again }, 'Play again');
   box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),

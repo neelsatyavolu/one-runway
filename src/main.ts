@@ -61,7 +61,7 @@ function pause(): void {
 }
 function finish(): void {
   ended = true; reach(false);
-  const record = store.record(game.world.scenario.id, game.world.score);
+  const record = store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
   results(record);
 }
 const results = (record: boolean) => screens.results(game, record, () => begin(playing), title, watch);
