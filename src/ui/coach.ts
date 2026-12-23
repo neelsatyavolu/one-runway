@@ -40,6 +40,8 @@ export class Coach {
     const g = this.game, t = g.world.time;
     if (this.now) {
       const { lesson, plane, since } = this.now;
+      // a landing lasts seconds and a gap comes again: the plane at the runway can wait for its lesson
+      if (lesson.id === 'go' && this.left.has('exit') && lessons.find((l) => l.id === 'exit')!.when(g)) { this.now = null; return; }
       if (lesson.done(g, plane) || lesson.id === 'squeeze' && t - since > 14 || t - since > 75) { this.left.delete(lesson.id); this.now = null; this.root.hidden = true; this.quietUntil = t + 1.2; if (!this.left.size) this.stop(); return; }
       text(this.body, said(lesson, plane));
     } else if (t >= this.quietUntil && !(small() && g.menu)) for (const l of lessons) {

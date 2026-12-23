@@ -145,6 +145,6 @@ if (query.has('test')) Object.assign(window, { one: {
   get game() { return game; }, get view() { return view; },
   skip(seconds: number, auto = true) {
     const pilot = new Autopilot(game.world);
-    for (let i = 0; i < seconds / STEP && !game.world.over; i++) { game.world.step(); if (auto) pilot.step(); }
+    for (let i = 0; i < seconds / STEP && !game.world.over; i++) { game.world.step(); game.tape.take(game.world); if (auto) pilot.step(); }
   },
 } });
