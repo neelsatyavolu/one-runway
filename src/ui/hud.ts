@@ -4,6 +4,7 @@ import type { View } from '../view.ts';
 import * as store from '../store.ts';
 import { Board } from './board.ts';
 import { Card } from './card.ts';
+import { choose } from './choose.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
@@ -34,7 +35,7 @@ export class Hud {
 
   constructor(game: Game, view: View, act: HudActions) {
     this.game = game;
-    this.ribbon = new Ribbon((id) => game.select(id));
+    this.ribbon = new Ribbon((id) => choose(game, view, id));
     this.board = new Board(game, view, store.settings().folded ?? innerWidth <= NARROW, (folded) => store.change({ folded }));
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
     this.speed.onclick = () => game.nextSpeed();

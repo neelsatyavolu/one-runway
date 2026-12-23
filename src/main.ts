@@ -10,6 +10,7 @@ import { STEP } from './sim/world.ts';
 import { MapView } from './render/map2d.ts';
 import { SCENARIOS, type Scenario, scenarioOf } from './sim/scenario.ts';
 import * as store from './store.ts';
+import { choose, settling } from './ui/choose.ts';
 import { Hud } from './ui/hud.ts';
 import { placeFor } from './ui/viewbar.ts';
 import * as screens from './ui/screens.ts';
@@ -104,12 +105,12 @@ for (const e of ['pointerup', 'pointercancel'] as const) addEventListener(e, (p)
 document.getElementById('labels')!.addEventListener('click', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) e.stopPropagation(); }, true);
 stage.addEventListener('pointerup', (e) => {
   // the end of a drag, a pinch, a right-click or a press that began on a card is no choice
-  if (!game || game.demo || e.button !== 0 || several || !onStage || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  if (!game || game.demo || e.button !== 0 || several || !onStage || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || settling()) return;
   const id = view.pick(e.clientX, e.clientY);
-  if (id) game.select(id); else if (game.menu) game.menu = null; else game.select(null);
+  if (id) choose(game, view, id); else if (game.menu) game.menu = null; else game.select(null);
 });
 stage.addEventListener('dblclick', (e) => {
-  if (!game || game.demo || (ended && !replay)) return;
+  if (!game || game.demo || (ended && !replay) || settling()) return;
   const id = view.pick(e.clientX, e.clientY);
   if (id) view.setCamera('follow', id); else view.goTo(e.clientX, e.clientY);
 });

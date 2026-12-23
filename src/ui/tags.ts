@@ -2,6 +2,7 @@
 import type { Game } from '../game.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { View } from '../view.ts';
+import { choose } from './choose.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import { type Box, type Label, clearOf, holds, nearestOn, onEdge, placeLabels } from './layout.ts';
@@ -71,7 +72,7 @@ export class Tags {
   private tag(p: Plane): Tag {
     let t = this.tags.get(p.id); if (t) return t;
     const name = h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), more = h('span');
-    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => this.game.select(p.id), ondblclick: () => this.view.setCamera('follow', p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more), name, more, w: 0, key: '' };
+    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, this.view, p.id), ondblclick: () => this.view.setCamera('follow', p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more), name, more, w: 0, key: '' };
     this.tags.set(p.id, t); this.box.append(t.root); return t;
   }
   /** Buttons on the edge for planes that need an answer and cannot be seen. */

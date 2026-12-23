@@ -119,7 +119,7 @@ export class Cameras {
   }
   /** Goes to a plane: over the ground without leaving the height the player chose, or alongside one that flies. */
   show(p: { id: string; x: number; z: number; alt: number }): void {
-    if (p.alt > 20) { this.set('follow', p.id); return; }
+    if (p.alt > 1) { this.set('follow', p.id); return; }
     this.free(); this.leave(); this.goal = held({ ...this.goal, x: p.x, z: p.z, y: 2, far: clamp(this.goal.far, 120, 700) });
   }
   /** Backs away until all of these ground points are in sight, inside the part of the screen no panel covers. */

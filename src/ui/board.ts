@@ -3,6 +3,7 @@ import type { Game } from '../game.ts';
 import { milesOut } from '../sim/approach.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { View } from '../view.ts';
+import { choose } from './choose.ts';
 import { describe, inBay } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 
@@ -61,7 +62,7 @@ export class Board {
   private make(p: Plane): Strip {
     const s: Strip = { root: h('button.strip', { type: 'button', tabIndex: -1, 'data-plane': p.id }), num: h('span.num.code'), state: h('span.state'), side: h('span.side') };
     s.root.append(h('span', {}, h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), h('small', {}, p.type.icao)), s.num, s.state, s.side);
-    s.root.onclick = () => this.game.select(p.id); s.root.ondblclick = () => this.view.show(p.id);
+    s.root.onclick = () => choose(this.game, this.view, p.id); s.root.ondblclick = () => this.view.show(p.id);
     this.strips.set(p.id, s); return s;
   }
 }
