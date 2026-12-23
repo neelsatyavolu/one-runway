@@ -55,6 +55,11 @@ function house(b: Builder, p: readonly [number, number][], y0: number, y1: numbe
 }
 const centre = (p: readonly number[]): [number, number] => { let x = 0, z = 0; for (let k = 0; k < p.length; k += 2) { x += p[k]!; z += p[k + 1]!; } return [(x * 2) / p.length, (z * 2) / p.length]; };
 const HANGARS = SHAPES.filter((s) => s.kind === 'hangar').map((s) => centre(s.p.flat()));
+/** Buildings and trees set down on the land as it is drawn, which was levelled round the airfield after they were mapped. */
+export function seated(t: Things, height: (x: number, z: number) => number): Things {
+  const buildings = t.buildings.map((b) => { let y = 0; for (let k = 0; k < b.p.length; k += 2) y += height(b.p[k]!, b.p[k + 1]!); return { ...b, y: (y * 2) / b.p.length }; });
+  return { ...t, buildings, trees: t.trees.map((v, i) => (i % 3 === 1 ? height(t.trees[i - 1]!, t.trees[i + 1]!) : v)) };
+}
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
