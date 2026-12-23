@@ -176,7 +176,7 @@ export class Cameras {
     this.steer(Math.min(dt, 0.1));
     let aim = this.aim(world);
     if (this.mode === 'free') this.goal = aim = { ...aim, y: aim.y + (Math.max(0, height(aim.x, aim.z)) + 2 - aim.y) * Math.min(1, dt * 3) };
-    if (this.idle) { this.drift += dt; aim = { ...aim, yaw: aim.yaw + (this.mode === 'follow' ? this.drift * 0.03 : Math.sin(this.drift / 26) * 0.3) }; }
+    if (this.idle) { this.drift += dt; aim = { ...aim, yaw: aim.yaw + (this.mode === 'follow' ? this.drift * 0.03 : Math.sin(this.drift / 20) * 0.1) }; }
     if (this.from && this.moved < 1) {
       this.moved = Math.min(1, this.moved + dt / MOVE);
       const t = this.moved * this.moved * (3 - 2 * this.moved);

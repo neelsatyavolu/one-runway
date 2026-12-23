@@ -96,3 +96,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - The opening view's ground, the runway's east end and the landing-light glow cleaned up; fuller trees to the west. (to 03:54)
 - Tyre tracks and drips on the gate stands. (to 03:56)
 - Outside review of the last hour: 9 findings worth acting on, all fixed with tests (two planes lining up could lock each other out or touch wings; 'Runway is yours' with a stopped plane on it; a crossing racing a takeoff; a held plane told to cross; a changed route losing its hold line). Random orders: 1 crash in 486 shifts. (to 04:23)
+- New title picture, just after sunset with the ramp lights on; 'Start here' on First Light until a score exists. (to 04:25)

@@ -44,10 +44,10 @@ function begin(scenario: Scenario, demo = false): void {
   screens.clearScreen();
   if (scenario.id === 'first-light' && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
 }
-/** Behind the title: Terminal 1's gates at the end of the afternoon. */
-const TITLE_VIEW = { x: 1452, y: 5, z: 222, far: 200, yaw: 2.78, tilt: 0.15, fov: 40 };
+/** Behind the title: Terminal 1's gates just after sunset. */
+const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };
 function title(): void {
-  begin({ ...SCENARIOS[1]!, start: 17.72 * 3600, minutes: 1e6 }, true);
+  begin({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 }, true);
   view.recall?.(TITLE_VIEW);
   screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title));
 }

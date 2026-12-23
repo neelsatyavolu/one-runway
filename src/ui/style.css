@@ -129,6 +129,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .title .fine button, .title .fine a { color: var(--ink); text-decoration: underline; }
 .shifts h2 { margin: 0; padding: 10px 14px; background: var(--desk); font: 600 16px var(--tight); color: var(--ink-soft); }
 .shifts button.shift { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 12px 16px; margin-top: 2px; background: var(--glass); border-radius: 2px; position: relative; transition: background .15s; }
+.shifts button.shift.begin { background: var(--ink); color: var(--desk); } .shift.begin span, .shift.begin .best { color: var(--desk); } .shifts button.shift.begin:hover { background: #fff; }
 .shifts button.shift:hover { background: var(--glass-lift); }
 .shift b { font: 600 20px/24px var(--tight); } .shift span { grid-column: 1; font-size: 14px; color: var(--ink-soft); } .shift .best { grid-row: 1 / 3; grid-column: 2; align-self: center; text-align: right; font-size: 14px; color: var(--ink-soft); }
 .settings { background: var(--desk); margin-top: 2px; padding: 12px 16px; font-size: 14px; display: grid; gap: 10px; }
@@ -163,12 +164,12 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { min-width: 0; padding: 0 9px; }
   .views .own { position: static; } .mine { top: 92px; right: 8px; }
   .board { top: 96px; left: 8px; } .alert { top: 96px; } .points { top: 92px; right: 8px; } .radio { left: 8px; width: 80vw; }
-  .title { grid-template-columns: 1fr; align-content: end; gap: 16px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
+  .title::before { background: linear-gradient(#162322e0, #16232260 45%, #16232200); } .title { grid-template-columns: 1fr; align-content: end; gap: 16px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
 }
 @media (max-width: 560px) {
   :root { --strip-w: 190px; }
   .top { gap: 0 8px; } .top .rwy { display: none; } .top .tools { gap: 0; } .top .score { min-width: 4ch; }
-  .alert { white-space: normal; width: calc(100vw - 16px); text-align: center; } .coach { bottom: 84px; font-size: 14px; } .title h1 { font-size: 56px; } .title .lead { font-size: 16px; } .sheet { padding: 20px 16px; } .shift .best { display: none; }
+  .alert { white-space: normal; width: calc(100vw - 16px); text-align: center; } .coach { bottom: 84px; font-size: 14px; } .title h1 { font-size: 56px; } .title .lead { font-size: 16px; } .sheet { padding: 20px 16px; } .shift:not(.begin) .best { display: none; }
   .card.low { top: auto; left: 0; right: 0; bottom: 76px; width: auto; border-radius: 4px 4px 0 0; max-height: 58vh; overflow: auto; transform: none; padding: 10px; }
   .points { top: auto; bottom: 122px; right: auto; left: 8px; } /* above the radio: at the top it hid who needs you */
   .radio > :not(:last-child) { display: none; } .board .strip .side { display: none; }
