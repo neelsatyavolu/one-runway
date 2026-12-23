@@ -8,4 +8,4 @@ await p.evaluate(`one.skip(${at})`); await p.addStyleTag({ content: '#hud,#label
 for (const [i, v] of views.entries()) { const w = v.split(','), pl = isNaN(+w[0]) ? await p.evaluate(`(()=>{for(let i=0;i<400;i++){const q=one.game.world.planes.find(p=>p.phase==='${w[0]}'&&(p.v>2||p.phase==='lined'));if(q)return [q.x,3,q.z,q.h];one.skip(1)}return [0,0,0,0]})()`) : null;
   const [x, y, z, far, yaw, tilt, fov = 45] = pl ? [pl[0], 3, pl[2], +w[1], pl[3] + +w[2], +w[3]] : w.map(Number); await p.evaluate(`one.view.cameras.recall(${JSON.stringify({ x, y, z, far, yaw, tilt, fov })})`); await p.waitForTimeout(1700); const f = `shots/look/${i}.png`; await p.screenshot({ path: f }); files.push(f); }
 console.log(await p.evaluate('JSON.stringify({ calls: one.view.renderer.info.render.calls, tri: one.view.renderer.info.render.triangles })')); await b.close();
-execFileSync('/private/tmp/claude-503/s/785177185377/scratchpad/py/bin/python', ['tools/sheet.py', out, '2', ...files]);
+execFileSync(process.env.PYTHON ?? 'python3', ['tools/sheet.py', out, '2', ...files]);
