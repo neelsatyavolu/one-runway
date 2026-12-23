@@ -65,6 +65,8 @@ export class Autopilot {
     if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).length ? 52 : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
     const first = queue[0];
     if (!first || crosser) return;
+    // nobody lands here: the next one waits on the runway itself for its gap
+    if (!w.flow.arrive.some((e) => lineOf(e) === line)) { if (busy.every((q) => q.phase === 'roll')) give(w, first, 'lineup'); return; }
     const heavy = first.type.wake === 'heavy' ? 14 : 0;
     // while a landing plane is still slowing down, the next departure can already line up behind it
     const landing = busy.length === 1 && busy[0]!.phase === 'rollout' && busy[0]!.v < 60;

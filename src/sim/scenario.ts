@@ -1,11 +1,12 @@
-import type { RunwayEnd } from './network.ts';
+import { CODE } from './airport.ts';
 
 export interface Scenario {
   id: string; name: string; line: string;
   seed: number;
   start: number; // seconds since midnight
   minutes: number;
-  runway: RunwayEnd;
+  /** Which way the airport works at the start: one of the network's flows. */
+  runway: string;
   wind: number; // knots down the runway in use
   gust: number; // 0..1
   /** Seconds between arrivals and between departures becoming ready, at the start and the end. */
@@ -31,7 +32,7 @@ export interface Scenario {
 
 const at = (h: number, m = 0) => h * 3600 + m * 60;
 
-export const SCENARIOS: readonly Scenario[] = [
+const KSAN: readonly Scenario[] = [
   { id: 'first-light', name: 'First Light', line: 'A quiet morning to learn the ropes', seed: 4, start: at(7, 5), minutes: 10, runway: '27', wind: 5, gust: 0.1, arrivals: [120, 100], departures: [120, 100], parked: 30, queue: 3, heavies: 0.05, fog: 0.05, cloud: 0.25, curfew: null, assist: true, switchAt: null, target: 550 },
   { id: 'bay-breeze', name: 'Bay Breeze', line: 'A steady afternoon at full stretch', seed: 16, start: at(15, 10), minutes: 15, runway: '27', wind: 11, gust: 0.35, arrivals: [125, 98], departures: [118, 92], parked: 34, queue: 6, heavies: 0.12, fog: 0, cloud: 0.35, curfew: null, assist: false, switchAt: null, target: 1300 },
   { id: 'marine-layer', name: 'Marine Layer', line: 'Fog hides the final as the big jets come in from Europe and Hawaii', seed: 50, start: at(15, 40), minutes: 15, runway: '27', wind: 4, gust: 0.05, arrivals: [150, 122], departures: [140, 112], parked: 32, queue: 5, heavies: 0.3, fog: 0.85, cloud: 0.9, curfew: null, assist: false, switchAt: null, target: 1250 },
@@ -39,6 +40,15 @@ export const SCENARIOS: readonly Scenario[] = [
   { id: 'last-call', name: 'Last Call', line: 'Get everyone out before the 23:30 curfew', seed: 49, start: at(23, 8), minutes: 22, runway: '27', wind: 6, gust: 0.15, arrivals: [190, 240], departures: [70, 60], parked: 34, queue: 8, heavies: 0.2, fog: 0.05, cloud: 0.2, curfew: at(23, 30), assist: false, switchAt: null, target: 1700 },
   { id: 'open-shift', name: 'Open Shift', line: 'Real flights at their real times, for as long as you like', seed: 0, start: at(17, 0), minutes: Infinity, runway: '27', wind: 9, gust: 0.3, arrivals: [140, 95], departures: [135, 92], parked: 34, queue: 7, heavies: 0.15, fog: 0, cloud: 0.4, curfew: null, assist: false, switchAt: null, target: 3000, lives: 3 },
 ];
+/** San Francisco: pairs land on the 28s and departures cross in front of them from the 1s. */
+const KSFO: readonly Scenario[] = [
+  { id: 'sfo-golden-hour', name: 'Golden Gate', line: 'A gentle start: pairs land on 28L and 28R, departures cross between them', seed: 7, start: at(13, 20), minutes: 12, runway: 'west', wind: 9, gust: 0.15, arrivals: [115, 100], departures: [95, 80], parked: 46, queue: 5, heavies: 0.05, fog: 0, cloud: 0.2, curfew: null, assist: true, switchAt: null, target: 900 },
+  { id: 'sfo-rush', name: 'Morning Rush', line: 'Fifty departures an hour, all of them through the crossing', seed: 11, start: at(9, 30), minutes: 15, runway: 'west', wind: 12, gust: 0.3, arrivals: [92, 78], departures: [72, 60], parked: 60, queue: 9, heavies: 0.08, fog: 0, cloud: 0.3, curfew: null, assist: false, switchAt: null, target: 1900 },
+  { id: 'sfo-karl', name: 'Karl', line: 'The fog rolls over the hills and closes one arrival runway', seed: 23, start: at(17, 30), minutes: 15, runway: 'fog', wind: 14, gust: 0.2, arrivals: [125, 108], departures: [90, 74], parked: 50, queue: 7, heavies: 0.12, fog: 0.85, cloud: 0.95, curfew: null, assist: false, switchAt: null, target: 1500 },
+  { id: 'sfo-long-haul', name: 'Long Haul', line: 'The evening bank to Asia and Europe, heavy after heavy', seed: 31, start: at(12, 5), minutes: 16, runway: 'west', wind: 10, gust: 0.25, arrivals: [115, 98], departures: [92, 78], parked: 56, queue: 8, heavies: 0.4, fog: 0, cloud: 0.4, curfew: null, assist: false, switchAt: null, target: 1600 },
+  { id: 'open-shift', name: 'Open Shift', line: 'Real flights at their real times, for as long as you like', seed: 0, start: at(17, 0), minutes: Infinity, runway: 'west', wind: 11, gust: 0.3, arrivals: [100, 80], departures: [84, 66], parked: 56, queue: 10, heavies: 0.12, fog: 0, cloud: 0.3, curfew: null, assist: false, switchAt: null, target: 4500, lives: 3 },
+];
+export const SCENARIOS: readonly Scenario[] = CODE === 'ksfo' ? KSFO : KSAN;
 export const scenarioOf = (id: string): Scenario => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[1]!;
 
 /** What the player picks for an open shift, and what each pick means. */

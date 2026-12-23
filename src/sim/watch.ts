@@ -1,7 +1,7 @@
 // The rules of the air and the runway, checked four times a second.
 import { NM, wakeMiles } from './aircraft.ts';
 import { milesOut } from './approach.ts';
-import { type RunwayEnd, beside, crossings, lineOf } from './network.ts';
+import { type RunwayEnd, beside, crossings, lineOf, onLine } from './network.ts';
 import { willCross } from './crossing.ts';
 import { AIRBORNE, type Plane } from './plane.ts';
 import type { Alert, World } from './world.ts';
@@ -10,7 +10,7 @@ import type { Alert, World } from './world.ts';
 export function watch(w: World): Alert[] {
   const alerts = w.flow.arrive.flatMap((end) => wayDown(w, end));
   // loose traffic in the air: go-arounds and departures
-  const up = w.planes.filter((p) => AIRBORNE.has(p.phase) && p.alt > 5), onLines = (a: Plane, b: Plane) => beside(lineOf(a.rwy), lineOf(b.rwy)) && [a, b].every((p) => Math.abs(w.across(p)) < 90); // side by side, each on its own centreline
+  const up = w.planes.filter((p) => AIRBORNE.has(p.phase) && p.alt > 5), onLines = (a: Plane, b: Plane) => beside(lineOf(a.rwy), lineOf(b.rwy)) && [[a, b], [b, a]].every(([p, q]) => w.across(p!) * Math.sign(onLine(lineOf(p!.rwy), ...lineOf(q!.rwy).origin)[1]) < 90); // side by side, neither over towards the other
   for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) {
     const a = up[i]!, b = up[j]!;
     const flat = Math.hypot(a.x - b.x, a.z - b.z);

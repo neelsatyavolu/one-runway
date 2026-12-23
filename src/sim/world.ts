@@ -303,10 +303,10 @@ export class World {
   }
   departureChoices(p: Plane, from: string, heading: number): Choice[] {
     const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, out: Choice[] = [];
-    for (const [i, s] of this.flow.spots.filter((q) => !q.from || q.from === side).entries()) {
+    for (const [i, s] of this.flow.spots.filter((q) => (!q.from || q.from === side) && (!q.big || p.type.wake === 'heavy')).entries()) {
       const crossing = !!s.crossing;
       if (!crossing && !this.longEnough(p, s.at)) continue;
-      const label = crossing ? `${s.at} · full length` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
+      const label = crossing ? `${many ? `${s.end} at ` : ''}${s.at} · full length` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
       out.push(...choices({ from, heading, to: holdNode(s.at), span: p.type.span, crossing }, label, crossing || i === 0 && !many ? 2 : 1));
     }
     return out.slice(0, 4);

@@ -1,4 +1,5 @@
 // One shift being played: the world, what is selected, the speed, and the player's commands.
+import { CODE } from './sim/airport.ts';
 import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
 import { Autopilot } from './sim/autopilot.ts';
 import type { P2 } from './sim/geom.ts';
@@ -14,7 +15,7 @@ export type MenuKind = 'exits' | 'routes';
 export interface MenuItem { id: string; title: string; detail: string; figure: string; blocked: string | null; route: Route | null; points: P2[] }
 export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: number }
 
-const HANDOVER = 200; // seconds
+const HANDOVER = CODE === 'ksfo' ? 420 : 200; // seconds; the taxi ways at San Francisco are long
 const SPEEDS = [1, 2, 4] as const;
 
 /** The first way that is open, or the first of all when none is. */
@@ -35,7 +36,7 @@ export class Game {
   onReply: (r: Reply) => void = () => {};
 
   constructor(scenario: Scenario, demo = false, seed?: number) {
-    this.world = demo || scenario.assist ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed);
+    this.world = (demo || scenario.assist) && CODE === 'ksan' ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed);
     this.demo = demo ? new Autopilot(this.world) : null;
     this.eased = new Eased(this.world); this.eased.show(1);
   }

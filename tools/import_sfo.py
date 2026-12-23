@@ -4,12 +4,20 @@ import json, math, os, sys
 os.environ['AIRPORT'] = 'ksfo'; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from osm_frame import Frame
 SRC, OUT = sys.argv[1], os.path.join(HERE, '..', 'data', 'ksfo', 'raw'); os.makedirs(OUT, exist_ok=True); f = Frame([])
+def rings(parts):
+    parts = list(parts)
+    while parts:
+        g = parts.pop()
+        while g[0] != g[-1]:
+            i = next((i for i, q in enumerate(parts) if g[-1] in (q[0], q[-1])), None)
+            if i is None: break
+            q = parts.pop(i); g = g + (q[1:] if q[0] == g[-1] else q[-2::-1])
+        if len(g) > 3 and g[0] == g[-1]: yield g
 def read(n):
     for e in json.load(open(f'{SRC}/{n}.json'))['elements']:
-        if e['type'] == 'relation':  # its outer rings, each as a way
-            for m in e.get('members', []):
-                g = [p for p in m.get('geometry') or [] if p]
-                if m.get('role') == 'outer' and len(g) > 3 and g[0] == g[-1]: yield {'type': 'way', 'id': m['ref'], 'geometry': g, 'tags': e.get('tags', {})}
+        if e['type'] == 'relation':  # its outer rings, each as a way; a ring can come in several pieces
+            parts = [g for g in ([p for p in m.get('geometry') or [] if p] for m in e.get('members', []) if m.get('role') == 'outer') if len(g) > 1]
+            for i, g in enumerate(rings(parts)): yield {'type': 'way', 'id': f"r{e['id']}-{i}", 'geometry': g, 'tags': e.get('tags', {})}
         else: yield {k: e[k] for k in ('type', 'id', 'geometry', 'tags', 'lat', 'lon') if k in e}
 def mid(e):
     if 'lat' in e: return f(e['lat'], e['lon'])

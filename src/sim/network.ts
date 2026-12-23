@@ -8,7 +8,7 @@ export type RunwayEnd = string;
 /** A runway from its low end to its high one. `u` points along it; `v`, across it, is u turned a quarter from x towards z. */
 export interface Line { id: string; low: RunwayEnd; high: RunwayEnd; origin: P2; u: P2; length: number; width: number; thresholds: Readonly<Record<RunwayEnd, number>>; glide: Readonly<Record<RunwayEnd, number>> }
 /** Where departures join: the connector and the end they leave from. `from`: only for stands on that side of the first runway. */
-export interface Spot { at: string; end: RunwayEnd; from?: 1 | -1; crossing?: boolean }
+export interface Spot { at: string; end: RunwayEnd; from?: 1 | -1; crossing?: boolean; /** Offered to wide jets only. */ big?: boolean }
 /** Which way the airport works: who lands where, who leaves from where, and what it turns into when the wind does. */
 export interface Flow { arrive: readonly RunwayEnd[]; depart: readonly RunwayEnd[]; spots: readonly Spot[]; turnsTo?: string; leave?: Readonly<Record<RunwayEnd, readonly number[]>>; sides?: Readonly<Record<RunwayEnd, 1 | -1>> }
 export interface Edge { index: number; a: string; b: string; via: string; span: number; points: P2[]; length: number }
