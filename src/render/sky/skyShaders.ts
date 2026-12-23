@@ -121,7 +121,7 @@ void main() {
     c = mix(c, gold * held, low_sun);
   }
   // after dark: the sky's own deep blue, and the city's light thrown back low down
-  c += uNight * (1.0 + 0.3 * low) + uGlow * exp(-max(d.y, 0.0) * 9.0);
+  c += uNight * (1.0 + 0.3 * low) + uGlow * exp(-max(d.y, 0.0) * 9.0) * (0.72 + 0.62 * dot(normalize(d.xz + 1e-5), vec2(0.89, 0.46))); // brightest over downtown, faint over the ocean
   // a layer of cloud: brightest overhead
   vec3 deck = uOvercastColour * (0.78 + 0.32 * clamp(d.y, 0.0, 1.0));
   c = mix(c, deck, uOvercast * 0.96);

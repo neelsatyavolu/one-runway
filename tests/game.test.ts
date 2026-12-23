@@ -3,7 +3,7 @@ import { describe as group, expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { BANKS, bank, CALLSIGNS, callsign, grouped, pieces } from '../src/audio/phrases.ts';
 import { mix, period } from '../src/audio/samples.ts';
-import { places } from '../src/audio/sound.ts';
+import { awake, places } from '../src/audio/sound.ts';
 import voices from '../public/voices/index.json';
 import { Game } from '../src/game.ts';
 import { Replay } from '../src/replay.ts';
@@ -129,6 +129,7 @@ group('found in review', () => {
 
 group('what a place sounds like', () => {
   const at = (x: number, y: number, z: number, inside = false) => places({ x, y, z, rx: 1, rz: 0, inside }, 0);
+  it('has gulls by day only', () => { expect([5, 7, 12, 18, 20, 24, 31].map((h) => awake(h * 3600))).toEqual([false, true, true, true, false, false, true]); });
   it('has traffic by the road, water by the bay and wind up high', () => {
     expect(at(1300, 4, 440).road).toBeGreaterThan(5 * at(1300, 4, 0).road); expect(at(500, 3, 700).water).toBeGreaterThan(5 * at(500, 3, 0).water); expect(at(1300, 300, 0).wind).toBeGreaterThan(2 * at(1300, 3, 0).wind);
   });

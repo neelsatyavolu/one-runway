@@ -15,6 +15,8 @@ export function places(ear: Ear, humming: number): Record<Bed, number> {
   const near = (d: number, by: number) => 1 / (1 + (Math.hypot(d, Math.max(0, ear.y)) / by) ** 2), shore = Math.max(0, Math.min(660 - ear.z, ear.x + 230)), hush = ear.inside ? 0.25 : 1;
   return { wind: hush * (0.25 + Math.min(1, ear.y / 220) * 0.75), road: hush * near(Math.min(Math.abs(ear.z - 440), Math.abs(ear.z + 720)), 70), water: hush * near(shore, 90), ramp: hush * humming, field: hush * near(Math.max(0, Math.abs(ear.z) - 250) + Math.max(0, -ear.x, ear.x - 2865), 500) };
 }
+/** Gulls are about from first light until dusk. `clock` in seconds after midnight. */
+export const awake = (clock: number): boolean => { const h = (clock / 3600) % 24; return h > 6.3 && h < 18.8; };
 /** A script is at the controls: the voice would come out of the computer's own speakers. */
 const TESTED = !!globalThis.navigator?.webdriver || new URLSearchParams(globalThis.location?.search ?? '').has('test');
 
@@ -67,7 +69,7 @@ export class Sound {
     const want = places(ear, Math.min(1.2, humming)), swell = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1); this.lay();
     for (const k of Object.keys(BEDS) as Bed[]) this.beds[k]?.gain.setTargetAtTime(quiet ? 0 : want[k] * BEDS[k].level * 1.2 * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
     if (!quiet) this.back(want.ramp, t);
-    if (!quiet && want.water > 0.12 && t > this.gulls) { this.gulls = t + 14 + Math.random() * 30; this.shot('gulls', want.water * (0.12 + Math.random() * 0.16), this.master, 0.92 + Math.random() * 0.16, Math.random() * 1.4 - 0.7); }
+    if (!quiet && want.water > 0.12 && t > this.gulls && awake(world.clock)) { this.gulls = t + 14 + Math.random() * 30; this.shot('gulls', want.water * (0.12 + Math.random() * 0.16), this.master, 0.92 + Math.random() * 0.16, Math.random() * 1.4 - 0.7); }
   }
   /** A truck backing up somewhere on the ramp. */
   private back(near: number, t: number): void { if (near > 0.2 && t > this.beeps) { this.beeps = t + 25 + Math.random() * 45; this.shot('beep', Math.min(1, near) * (0.02 + Math.random() * 0.03), this.glass, 0.94 + Math.random() * 0.1, Math.random() * 1.4 - 0.7); } }
