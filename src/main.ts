@@ -44,8 +44,11 @@ function begin(scenario: Scenario, demo = false): void {
   screens.clearScreen();
   if (scenario.id === 'first-light' && !query.has('test')) coach = new Coach(game, view, () => { coach = null; });
 }
+/** Behind the title: Terminal 1's gates at the end of the afternoon. */
+const TITLE_VIEW = { x: 1452, y: 5, z: 222, far: 200, yaw: 2.78, tilt: 0.15, fov: 40 };
 function title(): void {
-  begin({ ...SCENARIOS[1]!, minutes: 1e6 }, true);
+  begin({ ...SCENARIOS[1]!, start: 17.72 * 3600, minutes: 1e6 }, true);
+  view.recall?.(TITLE_VIEW);
   screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title));
 }
 /** While a sheet is up, the keyboard stays out of the controls behind it. */

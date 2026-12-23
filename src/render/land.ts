@@ -103,11 +103,17 @@ const COLOR = /* glsl */ `
   if (inField > 0.) {
     vec4 f = textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw);
     float edge = (f.r * 255. - 128.) / 8., taxi = f.g * 6., gate = f.b * 6.;
+    if (p.y > 118. && p.y < 186. && p.x > 700.) { // the islands on the ramp: averaging the distance rounds their corners
+      float sum = 0.; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; sum += textureLod(uField, uf + vec2(cos(a), sin(a)) * 11. / uFieldR.zw, 0.).r; }
+      edge = mix(edge, (sum / 6. * 255. - 128.) / 8., smoothstep(118., 124., p.y) * (1. - smoothstep(180., 186., p.y))); }
     edge = max(edge, min(33. - abs(p.x - 1933.), 9. - abs(p.y - 36.))); // B4 stops short of the runway in the map
     float rw = min(30.5 - abs(p.y), min(p.x, ${RUNWAY.length.toFixed(1)} - p.x));
     float pave = clamp(edge / max(fwidth(edge), .08) + .5, 0., 1.);
     // beside the pavement: dark asphalt islands with green painted margins, as San Diego has them
-    float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. ? 1. : step(-14.5, edge));
+    float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. || abs(p.y) < 104. ? 1. : step(-14.5, edge));
+    if (p.x > 2380. && pave < 1. && p.y > 90. && p.y < 250. || p.x > 2300. && pave < 1. && p.y < -100. && p.y > -330.) { // plain earth where the picture has painted edges of its own
+      vec3 earth = mix(vec3(.31, .25, .18), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
+      c = mix(c, earth, smoothstep(-15.8, -13.5, edge) * step(p.x, 2900.)); }
     if (movement > 0. && pave < 1.) {
       vec3 tar = vec3(.062, .064, .065) * (1. + n2 * .4 + n3 * .6) * gGrain.r;
       vec3 green = vec3(.05, .15, .092) * (1. + n2 * .5) * mix(1., gGrain.r, .8);

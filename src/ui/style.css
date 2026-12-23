@@ -121,6 +121,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 /* screens */
 .title, .results, .paused { pointer-events: auto; position: absolute; inset: 0; }
 .title { display: grid; grid-template-columns: minmax(300px, 1fr) 420px; align-items: end; gap: 48px; padding: 48px; }
+.title::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(70% 75% at 0% 100%, #162322d0, #16232280 45%, #16232200 100%); }
 .title h1 { margin: 0; font: 600 clamp(56px, 9vw, 128px)/.88 var(--tight); letter-spacing: -.03em; text-shadow: 0 1px 24px #16232266; }
 .title .lead { max-width: 34ch; margin: 18px 0 0; font-size: 20px; line-height: 1.35; padding: 10px 14px; background: #162322d9; }
 .title .fine { margin: 12px 0 0; padding: 6px 14px; background: #162322d9; font-size: 12px; color: var(--ink-soft); max-width: 64ch; }

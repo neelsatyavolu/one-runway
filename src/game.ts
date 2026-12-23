@@ -104,10 +104,13 @@ export class Game {
         figure: `${Math.round((r?.length ?? 0) / 0.3048 / 100) / 10}k ft`, blocked: null, route: r, points: [...path, c.hold, ...(r ? routePoints(r).slice(1) : [])],
       };
     });
-    return w.taxiChoices(p).map((c: Choice) => {
+    const all = w.taxiChoices(p);
+    return all.map((c: Choice) => {
+      // two ways to the same place are told apart by the taxiway only one of them uses
+      const same = all.filter((o) => o !== c && o.label === c.label), own = c.route.via.find((v) => same.length && same.every((o) => !o.route.via.includes(v)));
       const early = p.arrival && p.phase !== 'taxiIn';
       return {
-        id: c.id, title: c.label, detail: `${c.route.via.length ? `via ${c.route.via.join(', ')}` : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
+        id: c.id, title: own ? `${c.label}, by ${own}` : c.label, detail: `${c.route.via.length ? `via ${c.route.via.join(', ')}` : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
         figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
       };
     });

@@ -86,10 +86,11 @@ export class AirfieldLights {
     for (let i = 0; i < 4; i++) { const step = [3.1, 3.35, 3.65, 3.95][i]!; s.put([t27 - 330, 1, 46 + i * 9], WHITE, 1.0, 4, step, [1, 0.08, 0], 0.7); s.put([t09 + 330, 1, -46 - i * 9], WHITE, 1.0, 4, step - 0.35, [-1, 0.08, 0], 0.7); }
     for (const z of [-40, 40]) s.put([t27 + 8, 1, z], [12, 12, 13], 1.3, 2, 0, [1, 0.1, 0], 0.5);
     for (let k = 1; k <= 11; k++) { const x = t09 - k * 61; for (let z = -6; z <= 6; z += 3) s.put([x, x < -90 ? 3 : 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); if (k > 7) s.put([x, 3.4, 0], [10, 10, 11], 1.1, 2, -k * 0.018, [-1, 0.06, 0], 0.3); if (k === 5) for (const z of [-26, -23, -20, -17, 17, 20, 23, 26]) s.put([x, 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); }
-    // blue along every edge of the taxiways
+    // blue along every edge of the taxiways, not where two mapped pieces of pavement meet
+    const pieces = airfield.pavement as number[][][], paved = (x: number, z: number) => pieces.some((q) => { let odd = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const a = q[i]!, b = q[j]!; if (a[1]! > z !== b[1]! > z && x < ((b[0]! - a[0]!) * (z - a[1]!)) / (b[1]! - a[1]!) + a[0]!) odd = !odd; } return odd; });
     for (const poly of airfield.pavement as number[][][]) { let run = 0; for (let i = 0; i < poly.length; i++) {
-      const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue;
-      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }
+      const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue; const nx = (-(b[1]! - a[1]!) / len) * 3, nz = ((b[0]! - a[0]!) / len) * 3;
+      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200 && !(paved(x + nx, z + nz) && paved(x - nx, z - nz))) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }
       run = (run + len) % 26;
     } }
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) s.put([c.hold[0] + side * (15 + k), 0.7, c.hold[1]], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5);
