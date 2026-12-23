@@ -64,10 +64,12 @@ function pause(): void {
 }
 function finish(): void {
   ended = true; reach(false); document.body.classList.add('ended');
-  best = store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
+  best = !game.world.scenario.extended && store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
   results(best);
 }
-const results = (record: boolean) => screens.results(game, record, () => begin(playing), title, game.tape.to > game.tape.from + 5 ? watch : null);
+/** Plays on from where the shift ended. */
+function keepOn(): void { game.world.keepOn(); game.paused = false; ended = false; reach(true); document.body.classList.remove('ended'); screens.clearScreen(); }
+const results = (record: boolean) => screens.results(game, record, keepOn, () => begin(playing), title, game.tape.to > game.tape.from + 5 ? watch : null);
 function watch(at: number): void {
   const r = replay = new Replay(game, game.tape, at);
   document.body.classList.add('replaying'); view.setRoutes(null, []);

@@ -7,7 +7,7 @@ const look = async (n) => console.log(n, await p.evaluate(`(gc(), { heap: (perfo
 await look('title');
 for (let n = 0; n < 12; n++) { const i = n % 6; // twice round: the second should add little
   await p.locator('.shift').nth(i).click(); await p.waitForTimeout(300);
-  for (let k = 0; k < 8; k++) { await p.evaluate(`one.skip(${i === 5 ? 200 : 90})`); await p.waitForTimeout(150); }
+  for (let k = 0; k < 8; k++) { await p.evaluate(`one.skip(${i === 1 ? 200 : 90})`); await p.waitForTimeout(150); }
   await look(`round ${n < 6 ? 1 : 2} shift ${i}`);
   // the shift may end by itself at any moment, so go by what is on the screen
   if (await p.evaluate('!one.game.world.over')) await p.keyboard.press('Space');

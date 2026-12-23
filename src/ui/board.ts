@@ -50,7 +50,7 @@ export class Board {
     }
     for (const [id, s] of this.strips) if (!seen.has(id)) { s.root.remove(); this.strips.delete(id); }
     const more = lists.in.length + lists.out.length;
-    text(this.fold, !list.length ? 'No planes yet' : this.folded ? `Show all planes (${more + lists.need.length})` : 'Fold list'); this.fold.setAttribute('aria-expanded', String(!this.folded));
+    text(this.fold, !list.length ? 'No planes moving' : this.folded ? `Show all planes (${more + lists.need.length})` : 'Fold list'); this.fold.setAttribute('aria-expanded', String(!this.folded));
   }
   private write(s: Strip, p: Plane, hot: ReadonlySet<string>): void {
     const d = describe(p);

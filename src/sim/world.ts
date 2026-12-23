@@ -40,7 +40,7 @@ export class World {
   readonly radio: RadioLine[] = [];
   readonly uses: RunwayUse[] = [];
   readonly traffic: Traffic;
-  readonly scenario: Scenario;
+  scenario: Scenario;
   time = 0;
   /** Shift time at which the player took over; what came before does not count. */
   opened = 0;
@@ -71,6 +71,15 @@ export class World {
     this.stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
     for (const p of this.planes) p.waiting = 0;
   }
+  /** Carries on after the end, without a clock and by the timetable. Two planes that met are towed away. */
+  keepOn(): void {
+    for (const id of this.crash?.planes ?? []) { const i = this.planes.findIndex((p) => p.id === id); this.blocks.releaseAll(id); this.pushed.delete(id); if (i >= 0) this.planes.splice(i, 1); }
+    this.crash = null; this.over = null; this.alerts = [];
+    this.scenario = { ...this.scenario, minutes: Infinity, curfew: null, lives: undefined, asScheduled: true, extended: true };
+    this.traffic.resume();
+  }
+  /** Seconds until something happens, when nobody is moving; otherwise 0. */
+  get quiet(): number { return this.scenario.asScheduled && this.turning === null && this.planes.every((p) => p.phase === 'parked' || p.phase === 'gate' && p.due > 1e8) ? Math.max(0, this.traffic.quietFor) : 0; }
   /** Clock time in seconds since midnight. */
   get clock(): number { return this.scenario.start + this.time - this.opened; }
   plane(id: string): Plane | undefined { return this.planes.find((p) => p.id === id); }

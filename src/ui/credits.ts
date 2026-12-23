@@ -24,4 +24,5 @@ FLIGHTS
 Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from the airport's public flight board of December 23, 2026. Cargo and private flights are made up.
 
 SOUND
-Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard. Every other sound is made by the game as it runs.`;
+Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard.
+Engines, tyres and surroundings are field recordings from Freesound, all in the public domain (CC0), by BonnyOrbit (jet at the stand), orange.line.sound (takeoff, Washington National), Drummered64 (Airbus A330s, Dresden and Prague), clif_creates (Los Angeles airport, harbor), visionear (freeway), Kinoton (wind), Soup_UnderScore (room), audible-edge (tires) and Lydmakeren (gulls). Alerts and buttons are made by the game.`;

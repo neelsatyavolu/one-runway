@@ -49,6 +49,10 @@ Node 22 or later. There is no server: `dist/` works from any static host. Add `?
 
 GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their authors, sources and conversion scripts are in `licences/aircraft`. Ground grain is from Poly Haven, CC0. Map data © OpenStreetMap contributors, ODbL. Airline names and liveries belong to their owners.
 
+## Sounds
+
+`tools/sounds.py` cuts the loops in `public/sounds` from CC0 field recordings on Freesound; its table says which part of which recording each one is.
+
 ## Flights and voices
 
 `tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). A test fails when a line has no recording.

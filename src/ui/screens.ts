@@ -16,20 +16,21 @@ const credits = `Not affiliated with, or endorsed by, any airline, San Diego Int
 export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
-  const fresh = !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
+  const fresh = !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
+  const order = (s: Scenario) => (s.id === 'first-light' ? 0 : s.id === 'open-shift' ? 1 : 2); // the endless one straight after the lesson
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
       h('p.lead', {}, `San Diego has one runway and a plane every ninety seconds. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the runway clear.`),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
-      ...SCENARIOS.map(row), own,
+      ...[...SCENARIOS].sort((a, b) => order(a) - order(b)).flatMap((s) => (s.id === 'open-shift' ? [row(s), own] : [row(s)])),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
 }
 /** What an open shift is made of. The best score belongs to the traffic, so it changes with it. */
 function ownRows(now: OpenShift, change: (o: OpenShift) => void): HTMLElement[] {
   let o = now; const top = h('span.code', {}), show = () => { const n = best(openShift(o).slot!); top.textContent = n ? String(n) : 'none yet'; };
   const pick = <K extends keyof OpenShift>(name: string, key: K, all: Record<OpenShift[K], { name: string }>) => h('label', {}, name, h('select', { onchange: (e: Event) => { o = { ...o, [key]: (e.target as HTMLSelectElement).value }; change(o); show(); } }, ...(Object.keys(all) as OpenShift[K][]).map((k) => h('option', { value: k, selected: k === o[key] }, all[k].name))));
-  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top)];
+  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top), h('p.fine', {}, 'As scheduled never ends by itself. The others end at your third close call.')];
 }
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
   const slider = (name: string, key: 'volume' | 'voice') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
@@ -47,20 +48,20 @@ export function paused(settings: Settings, change: (s: Partial<Settings>) => voi
   b.focus();
 }
 
-export function results(game: Game, record: boolean, again: () => void, leave: () => void, replay: ((at: number) => void) | null): void {
+export function results(game: Game, record: boolean, on: () => void, again: () => void, leave: () => void, replay: ((at: number) => void) | null): void {
   const w = game.world, s = w.stats, crash = w.over === 'crash';
   const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time - w.opened)) * 3600;
   const fig = (name: string, value: string, big = false) => h('div', { className: big ? 'big' : '' }, h('dt', {}, name), h('dd.code', {}, value));
-  const headline = crash ? 'Two planes met' : w.over === 'relieved' ? 'Three close calls' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
-  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${w.score >= w.scenario.target ? (w.over === 'relieved' ? 'Still a good shift.' : '') : `${w.scenario.target} points makes a good shift.`}`;
+  const endless = !Number.isFinite(w.scenario.minutes), headline = crash ? 'Two planes met' : w.over === 'relieved' ? 'Three close calls' : endless ? 'Shift over' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
+  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${endless && w.over === 'done' ? '' : w.score >= w.scenario.target ? (w.over === 'relieved' ? 'Still a good shift.' : '') : `${w.scenario.target} points makes a good shift.`}`;
   const notable = w.events.filter((e) => e.points <= -50 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
-  const first = h('button.cmd.main', { type: 'button', onclick: again }, 'Play again');
+  const first = h('button.cmd.main', { type: 'button', onclick: on }, 'Keep playing');
   box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),
     h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Lost to waiting', String(-w.events.reduce((n, e) => n + (e.kind === 'late' ? e.points : 0), 0))), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
     h('div.long', { tabIndex: 0, 'aria-label': 'The whole shift on the runway' }, unrolled(w, replay)),
     replay ? h('p.tip', {}, `Red marks cost points, green ones earned a bonus. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the strip, or a moment below, to watch it again.`) : null,
     h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at - w.opened)), replay ? h('button', { type: 'button', title: 'Watch it again', onclick: () => replay(e.at - 12) }, e.text) : e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
-    h('div.row', {}, first, replay ? h('button.cmd', { type: 'button', onclick: () => replay(w.opened) }, 'Watch the shift') : null, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
+    h('div.row', {}, first, h('button.cmd', { type: 'button', onclick: again }, 'Start over'), replay ? h('button.cmd', { type: 'button', onclick: () => replay(w.opened) }, 'Watch the shift') : null, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
   first.focus({ preventScroll: true });
 }
 

@@ -119,6 +119,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .ended :is(.alert, .points, .radio, #labels) { display: none; }
 @media (pointer: coarse), (max-width: 560px) { .cmd kbd, .menu kbd { display: none; } .menu > button { grid-template-columns: 1fr auto; } } /* no keys to press */
 .mark { stroke: var(--ink); stroke-width: 2; fill: none; } .mark.soft { stroke-opacity: .65; }
+.quiet { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); min-height: 44px; padding: 0 16px; background: var(--ink); color: var(--desk); font: 600 15px/20px var(--tight); border-radius: 2px; pointer-events: auto; } .quiet:hover { background: #fff; }
 .tag { touch-action: none; position: absolute; left: 0; top: 0; height: 24px; padding: 0 8px; background: var(--desk); font: 600 12px/24px var(--code); font-variation-settings: 'wdth' 75; white-space: nowrap; pointer-events: auto; border-radius: 2px; will-change: transform; }
 .tag b { font: inherit; } .tag i, .pointer i { font-style: normal; color: var(--arrival); margin-right: 5px; } .tag.dep i { color: var(--departure); }
 .tag span { font: 500 13px/24px var(--words); color: var(--ink-soft); margin-left: 7px; } .tag span:empty { display: none; } .tag span { font-variant-numeric: tabular-nums; } .tag .kt { display: inline-block; min-width: 38px; text-align: right; color: var(--ink); }
@@ -164,7 +165,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .replaying #hud, .replaying #labels { display: none; }
 .replay { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; background: var(--desk); pointer-events: auto; } .replay .clock { padding-right: 10px; font-size: 20px; } .replay .grow { flex: 1; }
 .results .tip { margin: 6px 0 14px; font-size: 14px; }
-.fine .link { text-decoration: underline; min-height: 24px; }
+.settings .fine.fine { margin: 0; padding: 0; background: none; } .fine .link { text-decoration: underline; min-height: 24px; }
 
 @media (max-width: 1240px) {
   :root { --strip-w: 216px; }
@@ -175,7 +176,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; }
   .views .own { position: static; } .mine { top: 92px; right: 8px; }
-  .board { top: 96px; left: 8px; } .alert { top: 96px; } .points { top: 92px; right: 8px; } .radio { left: 8px; width: 80vw; }
+  .board { top: 96px; left: 8px; } .alert { top: 96px; } .quiet { top: 136px; white-space: nowrap; } .points { top: 92px; right: 8px; } .radio { left: 8px; width: 80vw; }
   .title::before { background: linear-gradient(#162322e0, #16232260 45%, #16232200); } .title { grid-template-columns: 1fr; align-content: safe end; gap: 14px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
 }
 @media (max-width: 560px) {

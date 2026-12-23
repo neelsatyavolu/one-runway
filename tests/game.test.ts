@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe as group, expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { BANKS, bank, CALLSIGNS, callsign, grouped, pieces } from '../src/audio/phrases.ts';
+import { mix } from '../src/audio/samples.ts';
 import { places } from '../src/audio/sound.ts';
 import voices from '../public/voices/index.json';
 import { Game } from '../src/game.ts';
@@ -11,9 +12,9 @@ import { TYPES } from '../src/sim/aircraft.ts';
 import { Autopilot } from '../src/sim/autopilot.ts';
 import { advised, fitNow, slots } from '../src/sim/forecast.ts';
 import { STANDS } from '../src/sim/network.ts';
-import { SCENARIOS, scenarioOf } from '../src/sim/scenario.ts';
+import { OPEN, SCENARIOS, openShift, scenarioOf } from '../src/sim/scenario.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
-import { World } from '../src/sim/world.ts';
+import { STEP, World } from '../src/sim/world.ts';
 import { describe, inBay } from '../src/ui/describe.ts';
 
 const play = (w: World, seconds: number, each: () => void = () => {}) => { const a = new Autopilot(w), end = w.time + seconds; while (w.time < end && !w.over) { w.step(); each(); a.step(); } };
@@ -154,4 +155,27 @@ group('what the card advises', () => {
     }
     expect(blamed).toEqual([]);
   }, 60_000);
+});
+
+group('engines', () => {
+  it('whine ahead of the plane, roar behind it, and idle on the ground', () => {
+    const at = (n: number, toward: number, gliding = false) => mix({ n, toward, gliding });
+    expect(at(1, -1).front).toBeGreaterThan(0.95); expect(at(1, -1).rear).toBeLessThan(0.05); expect(at(1, 1).rear).toBeGreaterThan(0.95);
+    expect(at(0.2, 0).idle).toBeGreaterThan(0.95); expect(at(1, 0).idle).toBeLessThan(0.05); expect(at(0.3, -1, true).glide).toBeGreaterThan(0.95);
+    for (let n = 0; n <= 1; n += 0.05) for (const t of [-1, 0, 1]) { const m = at(n, t), power = Object.values(m).reduce((a, g) => a + g * g, 0); expect(power).toBeGreaterThan(0.45); expect(power).toBeLessThan(1.05); } // no hole while spooling
+  });
+});
+
+group('playing on', () => {
+  it('goes on after a crash, by the timetable, without the wreck', () => {
+    const w = new World({ ...scenarioOf('bay-breeze'), seed: 3 }); play(w, 300, () => {}); const [a, b] = w.planes.filter((p) => p.phase === 'gate');
+    w.crash = { x: 0, z: 0, planes: [a!.id, b!.id] }; w.over = 'crash'; w.keepOn();
+    expect(w.over).toBeNull(); expect(w.plane(a!.id)).toBeUndefined(); expect(w.scenario.minutes).toBe(Infinity);
+    const before = w.stats.landed + w.stats.departed; const pilot = new Autopilot(w); for (let i = 0; i < 2400 / STEP; i++) { w.step(); pilot.step(); } expect(w.stats.landed + w.stats.departed - before).toBeGreaterThan(18);
+  }, 30000);
+  it('never runs dry: a real day goes quiet at night and fills up again in the morning', () => {
+    const w = new World(openShift({ ...OPEN, hour: 'night' }), 2), pilot = new Autopilot(w); const by: number[] = []; let last = 0, quiet = 0;
+    for (let i = 1; i <= 12 * 3600 / STEP; i++) { w.step(); if (!w.quiet) pilot.step(); else quiet += STEP; if (w.over) w.keepOn(); if (i % (3600 / STEP) === 0) { const n = w.stats.landed + w.stats.departed; by.push(n - last); last = n; } }
+    expect(by[0]).toBeGreaterThan(30); expect(by[7]).toBe(0); expect(by[11]).toBeGreaterThan(20); expect(quiet).toBeGreaterThan(4 * 3600);
+  }, 90000);
 });

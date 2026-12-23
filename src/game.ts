@@ -49,8 +49,16 @@ export class Game {
       w.handOver(); return w;
     }
   }
+  /** Running ahead through hours in which nothing flies. */
+  skipping = false;
+  private skip(): void {
+    const until = performance.now() + 10;
+    while (this.skipping && performance.now() < until) for (let i = 0; i < 20; i++) { if (this.world.over || this.world.quiet < 20) { this.skipping = false; break; } this.world.step(); this.tape.take(this.world); }
+    this.eased.keep(); this.eased.show(1);
+  }
   tick(dt: number): void {
     if (this.paused || this.world.over) return;
+    if (this.skipping) { this.skip(); return; }
     this.rest += Math.min(dt, 0.1) * this.speed;
     while (this.rest >= STEP) {
       this.rest -= STEP;

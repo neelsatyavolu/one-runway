@@ -26,6 +26,7 @@ export class Hud {
   private readonly speed = h('button', { type: 'button', title: 'Speed (, and .)' });
   private readonly pauseButton = h('button', { type: 'button', title: 'Pause (Space)' }, 'Pause');
   private readonly alert = h('div.alert', { role: 'alert', hidden: true });
+  private readonly quiet = h('button.quiet', { type: 'button', hidden: true });
   private readonly radio = h('div.radio', { 'aria-live': 'polite' });
   private readonly points = h('div.points');
   private readonly top: HTMLElement;
@@ -41,11 +42,11 @@ export class Hud {
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
     this.mini = new MiniMap(view, (id) => choose(game, id), !(store.settings().mini ?? innerWidth > 560), (folded) => { store.change({ mini: !folded }); this.measure(); });
     this.speed.onclick = () => game.nextSpeed();
-    this.pauseButton.onclick = act.pause;
+    this.pauseButton.onclick = act.pause; this.quiet.onclick = () => { game.skipping = !game.skipping; };
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.score);
-    this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, h('div.ribbon', {}, this.ribbon.canvas));
+    this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, h('div.ribbon', {}, this.ribbon.canvas));
     const s = game.world.scenario;
     this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end}0° ${s.wind} kt`));
     this.root.hidden = this.labels.hidden = game.demo !== null;
@@ -117,7 +118,7 @@ export class Hud {
     const top = this.top.offsetHeight + 8, list = this.board.root.getBoundingClientRect(), wide = innerWidth > NARROW && !this.board.folded;
     const x = wide ? list.right + 10 : 8;
     this.free = { x, y: top, w: innerWidth - x - 8, h: innerHeight - top - RIBBON - 8 };
-    const boxes = [...(wide ? [] : [this.board.root]), this.radio, this.points, this.alert, this.mini.root, ...this.root.querySelectorAll<HTMLElement>('.coach')];
+    const boxes = [...(wide ? [] : [this.board.root]), this.radio, this.points, this.alert, this.quiet, this.mini.root, ...this.root.querySelectorAll<HTMLElement>('.coach')];
     this.fixed = boxes.filter((e) => !e.hidden && e.offsetHeight > 0).map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
   }
 
@@ -125,6 +126,9 @@ export class Hud {
     const a = this.game.world.alerts.find((x) => x.severe) ?? this.game.world.alerts[0];
     if (this.alert.hidden !== !a) this.alert.hidden = !a;
     if (a) { text(this.alert, a.text); cls(this.alert, 'soft', !a.severe); }
+    const g = this.game, wait = g.world.quiet, on = g.skipping || wait > 120, at = Math.ceil((g.world.clock + wait) / 60) % 1440;
+    if (this.quiet.hidden === on) this.quiet.hidden = !on;
+    if (on) text(this.quiet, g.skipping ? 'Skipping ahead' : `Quiet until ${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}. Skip ahead`);
   }
   private drawRadio(now: number): void {
     const { radio } = this.game.world;

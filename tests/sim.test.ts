@@ -278,7 +278,7 @@ describe('an open shift', () => {
   });
   it('follows the picks', () => {
     const rush = openShift({ traffic: 'rush', sky: 'fog', hour: 'night' }), light = openShift({ traffic: 'light', sky: 'clear', hour: 'morning' });
-    expect(rush.arrivals[0]).toBeLessThan(light.arrivals[0]); expect(rush.fog).toBeGreaterThan(light.fog); expect(rush.slot).not.toBe(light.slot); expect(openShift(OPEN).slot).toBe('open-shift');
+    expect(rush.arrivals[0]).toBeLessThan(light.arrivals[0]); expect(rush.fog).toBeGreaterThan(light.fog); expect(rush.slot).not.toBe(light.slot); expect(openShift({ ...OPEN, traffic: 'steady' }).slot).toBe('open-shift'); expect(openShift(OPEN).lives).toBeUndefined(); expect(rush.lives).toBe(3);
   });
   it('counts one incident that breaks two rules as one close call, and nothing after the end', () => {
     const w = new World(empty({ lives: 1 })), warn = (w as unknown as { warn(k: string, p: string[], t: string, n: number): void }).warn.bind(w), two = new World(empty({ lives: 3 })), both = (two as unknown as { warn: typeof warn }).warn.bind(two);
