@@ -108,6 +108,10 @@ const COLOR = /* glsl */ `
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
       c = mix(c, tar, lot); }
+  if (p.x > 700. && p.x < 1500. && p.y > 490. && p.y < 700.) { // inside the ramps to the car park and on to Harbor Drive: the same dry planting as before the terminal
+    float in_ = smoothstep(705., 738., p.x + n2 * 20.) * (1. - smoothstep(1440., 1480., p.x)) * smoothstep(498., 512., p.y + n2 * 4.) * (1. - smoothstep(816., 819., p.y + (p.x - 230.) * .289));
+    float bed = texture2D(uNoise, p / 41.).g + n1 * .06, stone = texture2D(uNoise, p / .7).r;
+    vec3 e = mix(vec3(.3, .235, .165), vec3(.36, .3, .23), smoothstep(.4, .62, bed)) * mix(1., gGrain.b, .8) * (1. + n2 * .2) * mix(1., .82 + .36 * stone, shown(.2)); c = mix(c, e, in_); }
   if (p.x > -215. && p.x < 740. && p.y > 470. && p.y < 850.) { // from Terminal 2's kerb to Harbor Drive: a paved forecourt, then dry planting round the plaza and the ramps
     float in_ = mix(smoothstep(146., 158., p.x + n2 * 10.), smoothstep(-212., -200., p.x), 1. - smoothstep(661., 664., p.y + min(p.x, 155.) * .11)) * (1. - smoothstep(715., 738., p.x + n2 * 20.)) * smoothstep(586., 588., p.y + (p.x - 230.) * .3 + 110. * (1. - smoothstep(150., 165., p.x))) * (1. - smoothstep(816., 819., p.y + (p.x - 230.) * .289));
     if (in_ > 0.) {
