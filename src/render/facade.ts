@@ -72,8 +72,8 @@ vec3 hallBehind(vec2 at, vec3 r, float H, float deep, float bay, vec3 day, float
     if (r.y > 0.) { float w = fwidth(q.x) + fwidth(q.z); float lamp = stripe(q.z, 4.2, 0., .32) * step(.22, fract(q.x / 6.)) * (1. - smoothstep(1.5, 5., w)); c = vec3(.62, .6, .56) * (day * (.18 + .5 * fall) + warm * lit * .34) + warm * lamp * (1.1 * lit + .5); }
     else { vec3 floorC = mix(vec3(.46, .43, .38), vec3(.3, .32, .34), step(3.4, q.z) * step(q.z, 9.)); c = floorC * (day * (.2 + .7 * fall) + warm * lit * .42); }
   } else {
-    float shop = hash12(vec2(floor(q.x / 7.3), 4.)); float sign = step(3., q.y) * step(q.y, 3.9) * step(.25, shop);
-    vec3 b2 = mix(back, vec3(.2, .2, .21), step(.7, shop)); c = b2 * (day * .2 + warm * lit * .55) + mix(vec3(1., .75, .4), vec3(.5, .8, 1.), step(.6, shop)) * sign * (.35 + .5 * lit) * step(q.y, H - .5);
+    float shop = hash12(vec2(floor(q.x / 7.3), 4.)); float at7 = fract(q.x / 7.3); float sign = step(3.1, q.y) * step(q.y, 3.7) * step(.45, shop) * step(.25, at7) * step(at7, .25 + .4 * shop);
+    vec3 b2 = mix(back, vec3(.2, .2, .21), step(.7, shop)); c = b2 * (day * .2 + warm * lit * .55) + mix(vec3(1., .75, .4), vec3(.5, .8, 1.), step(.6, shop)) * sign * (.16 + .7 * lit) * step(q.y, H - .5);
   }
   // seats and people stand on three planes inside
   for (int i = 0; i < 3; i++) {

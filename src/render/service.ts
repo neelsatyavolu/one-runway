@@ -1,70 +1,92 @@
-// Ramp vehicles that come and go with the planes, and the boats in the harbour.
-import { type BufferGeometry, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+// The life of the ramp: crews and vehicles that gather round a plane at its gate and leave before it does,
+// the tug that pushes it, equipment waiting by the wall, and baggage trains on the service road.
+import { Group } from 'three';
+import { STANDS } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
-import { patch } from './shared.ts';
-import { Builder, type RGB } from './solids.ts';
+import { SERVICE_ROADS } from './apron.ts';
+import { airsideBus, beltLoader, cateringTruck, fuelTruck } from './vehicles/airfieldModels.ts';
+import { Set3, tint } from './vehicles/fleet.ts';
+import { bagTractor, cart, chock, cone, container, powerUnit, pushTug, towbar, worker } from './vehicles/ramp.ts';
 
-const WHITE: RGB = [0.72, 0.72, 0.7], DARK: RGB = [0.03, 0.035, 0.04], GREY: RGB = [0.2, 0.21, 0.22], YELLOW: RGB = [0.75, 0.48, 0.05];
-const wheels = (b: Builder, long: number, wide: number, r = 0.42) => { for (const x of [-long, long]) for (const z of [-wide, wide]) b.wheel(x, z, r, 0.3); };
-/** Each faces +x with its middle at the origin. */
-const KINDS: Record<string, () => BufferGeometry> = {
-  tug: () => { const b = new Builder(); b.box(0, 0.45, 0, 6.4, 0.95, 2.7, WHITE); b.box(1.7, 1.4, 0, 1.7, 0.8, 2.3, DARK); b.box(1.7, 2.2, 0, 1.8, 0.1, 2.4, YELLOW); b.box(4.6, 0.55, 0, 3, 0.18, 0.18, YELLOW); wheels(b, 2, 1.15, 0.6); return b.build(); },
-  belt: () => { const b = new Builder(); b.box(0, 0.45, 0, 6, 0.7, 1.9, WHITE); b.box(-1.6, 1.15, -0.5, 1.3, 0.9, 0.8, DARK); const m = new Matrix4().makeRotationZ(0.26).setPosition(0.9, 1.75, 0.35); b.add(new Builder().box(0, 0, 0, 8, 0.25, 0.9, DARK).build(), GREY, m); wheels(b, 2, 0.85); return b.build(); },
-  carts: () => { const b = new Builder(); b.box(5.6, 0.4, 0, 2.6, 0.8, 1.5, WHITE); b.box(5.2, 1.2, 0, 0.9, 0.7, 1.3, DARK); b.wheel(6.4, 0.6, 0.35, 0.25); b.wheel(6.4, -0.6, 0.35, 0.25); const bags: RGB[] = [[0.05, 0.06, 0.1], [0.35, 0.05, 0.05], [0.1, 0.11, 0.12], [0.08, 0.16, 0.24]];
-    for (let k = 0; k < 3; k++) { const x = 2.4 - k * 3.6; b.box(x, 0.5, 0, 3, 0.15, 1.6, GREY); b.box(x, 2.1, 0, 3, 0.08, 1.7, WHITE); for (const s of [-1.45, 1.45]) b.box(x + s, 0.6, 0, 0.08, 1.5, 1.6, GREY); for (let i = 0; i < 6; i++) b.box(x - 1.1 + (i % 3) * 1.05, 0.65 + (i > 2 ? 0.5 : 0), 0, 0.8, 0.45, 1.3, bags[(i + k) % 4]!); b.wheel(x - 1, 0.7, 0.3, 0.2); b.wheel(x + 1, 0.7, 0.3, 0.2); b.wheel(x - 1, -0.7, 0.3, 0.2); b.wheel(x + 1, -0.7, 0.3, 0.2); }
-    return b.build(); },
-  fuel: () => { const b = new Builder(); b.box(0, 0.6, 0, 8.6, 0.4, 2.3, GREY); b.box(3.3, 0.9, 0, 1.9, 1.7, 2.3, WHITE); b.box(3.5, 1.75, 0, 1.7, 0.7, 2.35, DARK); b.box(-1, 1, 0, 5.8, 1.5, 2.2, WHITE); b.box(-1, 1.5, 0, 5.85, 0.35, 2.25, [0.04, 0.16, 0.36]); wheels(b, 2.9, 1, 0.5); return b.build(); },
-  food: () => { const b = new Builder(); b.box(0, 0.6, 0, 7.6, 0.35, 2.2, GREY); b.box(3, 0.9, 0, 1.6, 1.6, 2.2, WHITE); b.box(3.2, 1.7, 0, 1.4, 0.7, 2.25, DARK); b.box(-1, 2.1, 0, 5.4, 2.3, 2.3, WHITE); for (const x of [-2.6, 0.6]) b.box(x, 0.9, 0, 0.3, 1.3, 1.8, GREY); wheels(b, 2.6, 0.95, 0.48); return b.build(); },
+const MAKE = {
+  tug: pushTug, belt: () => beltLoader().body, tractor: bagTractor, full: () => cart(1), mixed: () => cart(4), empty: () => cart(0), box: container, fuel: () => fuelTruck().body, food: () => cateringTruck().body, bus: () => airsideBus().body,
+  power: powerUnit, bar: towbar, cone, chock, stand: () => worker(0), walk: () => worker(0, 0.16), signal: () => worker(1),
 };
-/** Place beside a plane: forward of the nose gear, right of it, heading offset; x and z in shares of the plane's size. */
-type Spot = (p: Plane) => [number, number, number];
-const AT: Record<string, Spot> = {
-  belt: (p) => [-p.type.length * 0.6, 6.6, -Math.PI / 2], carts: (p) => [-p.type.length * 0.55, 13, 0.12], fuel: (p) => [-p.type.length * 0.33, p.type.span * 0.33, Math.PI], food: () => [-1, 7.2, -Math.PI / 2],
-};
+type Kind = keyof typeof MAKE;
+const MOST: Partial<Record<Kind, number>> = { cone: 420, stand: 200, walk: 160, full: 160, mixed: 160, empty: 160, chock: 60, box: 90 };
+const VEST = [tint(0xc6e02a), tint(0xe8641c), tint(0xd8e63a)] as const, FLEETS = [tint(0xdcdad2), tint(0x2b4c9b), tint(0xd6a90f), tint(0x8d9094)] as const;
+const ease = (k: number) => k * k * (3 - 2 * k);
+/** A steady number from a name, so each gate keeps its own habits. */
+const seedOf = (id: string): number => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
 
 export class Service {
-  readonly group = new Group(); private readonly sets = new Map<string, InstancedMesh>(); private readonly here = new Map<string, number>();
-  constructor() {
-    const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), { key: 'plain-colour' });
-    for (const [k, make] of Object.entries(KINDS)) { const s = new InstancedMesh(make(), m, 48); s.castShadow = s.receiveShadow = true; s.frustumCulled = false; s.count = 0; s.instanceMatrix.setUsage(DynamicDrawUsage); this.sets.set(k, s); this.group.add(s); }
-  }
-  update(world: World, dt: number): void {
-    const n = new Map<string, number>(), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1);
-    const put = (kind: string, p: Plane, f: number, r: number, turn: number) => {
-      const i = n.get(kind) ?? 0, set = this.sets.get(kind)!; if (i >= 48) return; n.set(kind, i + 1);
-      const c = Math.cos(p.h), s = Math.sin(p.h);
-      set.setMatrixAt(i, m.compose(new Vector3(p.x + c * f - s * r, 0, p.z + s * f + c * r), q.setFromAxisAngle(up, -(p.h + turn)), one));
-    };
-    for (const p of world.planes) {
-      if (p.phase === 'push') { put('tug', p, 5.6, 0, Math.PI); continue; }
-      const soon = p.phase === 'gate' && p.due < 1e8 ? p.due - world.time : 1e9, stands = p.phase === 'gate' && soon > 6 || p.phase === 'parked' && world.time - p.since > 18;
-      const k = Math.min(1, Math.max(0, (this.here.get(p.id) ?? (p.born < 5 ? 1 : 0)) + (stands ? dt / 16 : -dt / 9))); this.here.set(p.id, k);
-      if (p.phase === 'gate' && soon < 45) put('tug', p, 5.6 + Math.max(0, soon - 15) * 0.5, 0, Math.PI);
-      if (!k || p.phase !== 'gate' && p.phase !== 'parked' || !p.type.jetway) continue;
-      const out = (1 - k) * (1 - k) * 34;
-      for (const [kind, spot] of Object.entries(AT)) { if (kind === 'food' && p.id.charCodeAt(p.id.length - 1) % 2) continue; const [f, r, t] = spot(p); put(kind, p, f, r + out, t); }
-    }
-    for (const [k, s] of this.sets) { s.count = n.get(k) ?? 0; s.instanceMatrix.needsUpdate = true; }
-  }
-}
+  readonly group = new Group();
+  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50)])) as Record<Kind, Set3>;
+  private readonly here = new Map<string, number>(); private time = 0;
+  constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); }
 
-function hull(b: Builder, sail: boolean): BufferGeometry {
-  b.prism([[5.5, 0], [2.5, 1.7], [-5, 1.6], [-5, -1.6], [2.5, -1.7]], -0.2, 1.1, WHITE, [0.45, 0.36, 0.24]);
-  if (sail) { b.box(-0.5, 1.1, 0, 3.6, 0.7, 1.6, WHITE); b.tube(0.6, 1.1, 0, 0.09, 15, [0.6, 0.6, 0.6], 0.06, 5); b.box(-1.9, 2.4, 0, 4.6, 0.35, 0.35, [0.05, 0.12, 0.3]); }
-  else { b.box(-0.8, 1.1, 0, 5, 1.3, 2.6, WHITE); b.box(-0.6, 1.6, 0, 5.05, 0.5, 2.65, DARK); b.box(-1.2, 2.4, 0, 3, 0.9, 2.2, WHITE); }
-  return b.build();
-}
-/** Boats moored along the piers of the map, piers under them. */
-export function harbour(piers: readonly (readonly number[])[], share: number): (Mesh | InstancedMesh)[] {
-  const deck = new Builder(), spots: [number, number, number][] = [], SEA = -4.6;
-  for (const p of piers) for (let i = 0; i + 3 < p.length; i += 2) {
-    const ax = p[i]!, az = p[i + 1]!, bx = p[i + 2]!, bz = p[i + 3]!, L = Math.hypot(bx - ax, bz - az), h = Math.atan2(bz - az, bx - ax); if (L < 2) continue;
-    deck.box((ax + bx) / 2, SEA + 0.6, (az + bz) / 2, L, 0.4, 2.4, [0.42, 0.4, 0.36], h);
-    if (Math.abs(ax) < 9000) for (let d = 5; d < L - 3; d += 5.4) for (const s of [-1, 1]) if (((d * 7.3 + ax) % 1 + 1) % 1 < 0.8 * share) spots.push([ax + Math.cos(h) * d - Math.sin(h) * s * 7.6, az + Math.sin(h) * d + Math.cos(h) * s * 7.6, h + s * Math.PI / 2]);
+  update(world: World, dt: number): void {
+    this.time += dt; for (const s of Object.values(this.sets)) s.clear();
+    const live = new Set(world.planes.map((p) => p.id)); for (const id of this.here.keys()) if (!live.has(id)) this.here.delete(id);
+    const taken = new Set<string>();
+    for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
+    for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
+    for (const [a, b] of SERVICE_ROADS) this.trains(a, b);
+    for (const s of Object.values(this.sets)) s.done();
   }
-  const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), { key: 'plain-colour' }), q = new Quaternion(), M = new Matrix4();
-  const boats = [true, false].map((sail, k) => { const mine = spots.filter((_, i) => (i * 7) % 5 < 3 === sail), b = new InstancedMesh(hull(new Builder(), sail), m, mine.length);
-    mine.forEach(([x, z, h], i) => { const s = 0.8 + ((i * 0.37 + k) % 1) * 0.6; b.setMatrixAt(i, M.compose(new Vector3(x, SEA, z), q.setFromEuler(new Euler(0, -h, 0)), new Vector3(s, s, s))); }); b.computeBoundingSphere(); return b; });
-  return [new Mesh(deck.build(), m), ...boats];
+  private round(world: World, p: Plane, dt: number): void {
+    const c = Math.cos(p.h), s = Math.sin(p.h), S = this.sets, id = seedOf(p.id), len = p.type.length, half = p.type.span / 2, airliner = p.type.jetway;
+    /** f ahead of the nose wheel, r to the right of it. */
+    const put = (kind: Kind, f: number, r: number, turn = 0, colour?: readonly number[]) => S[kind].put(p.x + c * f - s * r, p.z + s * f + c * r, p.h + turn, colour);
+    if (p.phase === 'push') { put('tug', 3.1, 0); put('walk', 2, half * 0.55, Math.PI, VEST[1]); return; }
+    if (p.phase === 'taxiIn' || p.phase === 'ready') return;
+    if (p.phase !== 'gate' && p.phase !== 'parked') return;
+    const left = p.phase === 'gate' && p.due < 1e8 ? p.due - world.time : 1e9, stands = p.phase === 'gate' ? left > 6 : world.time - p.since > 14;
+    const k = Math.min(1, Math.max(0, (this.here.get(p.id) ?? (p.born < 5 ? 1 : 0)) + (stands ? dt / 26 : -dt / 12))); this.here.set(p.id, k);
+    if (p.phase === 'gate' && left < 60) { put('tug', 3.1 + Math.max(0, left - 22) * 0.45, 0); if (left < 20) put('signal', 11, 1.5, Math.PI, VEST[1]); else put('stand', 6, 3, Math.PI, VEST[0]); }
+    if (p.phase === 'parked' && world.time - p.since < 20) put('stand', 7, 1, Math.PI, VEST[1]);
+    if (!k || !airliner) return;
+    this.crew(put, k, id, len, half);
+  }
+  private crew(put: (k: Kind, f: number, r: number, t?: number, c?: readonly number[]) => void, k: number, id: number, len: number, half: number): void {
+    const t = this.time, away = (from: number, to: number) => (1 - ease(Math.min(1, Math.max(0, (k - from) / (to - from))))) * 38, fleet = FLEETS[id % FLEETS.length]!, half2 = Math.PI / 2, bob = (n: number, speed: number) => { const q = (t * speed + n) % 2; return q < 1 ? q : 2 - q; };
+    // cones and chocks first
+    if (k > 0.06) { put('chock', 0, 0); for (const [f, r] of [[5, 0], [-len * 0.42, half + 1], [-len * 0.42, -half - 1], [-len * 0.3, half * 0.42], [-len * 0.3, -half * 0.42], [-len * 0.9, 1.5], [-len * 0.9, -1.5]] as const) put('cone', f, r); }
+    if (k > 0.1) put('power', 2.5, 4.6, half2);
+    // belt loaders at both holds, each with its cart train alongside and people moving bags
+    const holds = [[-len * 0.15, 0.2], [-len * 0.6, 0.3]] as const;
+    holds.forEach(([f, start], h) => {
+      const gone = away(start, start + 0.45); put('belt', f, 6.3 + gone, half2, fleet);
+      if (h === 0 && id % 3 === 0) return;
+      const r = 11.4 + gone * 1.3, dir = h ? 0 : Math.PI, q = h ? 1 : -1; put('tractor', f + q * 7.2, r, dir, fleet);
+      for (let i = 0; i < 3; i++) put(i === 2 && id % 2 ? 'mixed' : i ? 'full' : 'mixed', f + q * (3.6 - i * 3.75), r, dir, fleet);
+      if (gone > 1) return;
+      put('stand', f + 1.1, 9.6, half2 + 0.4 * Math.sin(t * 0.9 + id), VEST[id % 3]); put('walk', f - 1.2, 8.8 + bob(id * 0.37 + h, 0.35) * 1.4, bob(id + h, 0.35) > 0.5 ? half2 : -half2, VEST[(id + 1) % 3]);
+    });
+    if (id % 4) put('fuel', -len * 0.33 - 1, half * 0.62 + away(0.35, 0.9), Math.PI, FLEETS[0]); 
+    if (id % 4 && k > 0.92) put('stand', -len * 0.33 + 4.6, half * 0.62 - 0.4, 2.4, VEST[0]);
+    if (id % 3 !== 1) put('food', 0.8 - (len > 45 ? 3 : 0), 7.2 + away(0.45, 1), -half2, FLEETS[0]);
+    // someone walks round the plane
+    const w = ((t * 0.9 + id * 13) % (len * 2)) , out = w < len, f = out ? 3 - w : 3 - (2 * len - w); if (k > 0.5) put('walk', f, out ? -4.2 : -5.4, out ? Math.PI : 0, VEST[2]);
+  }
+  /** Kit left near the wall beside each stand. */
+  private waiting(stand: string, busy: boolean): void {
+    const s = STANDS[stand]!; if (s.area !== 'T1' && s.area !== 'T2') return;
+    const n = seedOf(stand), c = Math.cos(s.heading), z = Math.sin(s.heading), S = this.sets, first = s.area === 'T1', colour = FLEETS[n % 4]!;
+    const put = (kind: Kind, f: number, r: number, turn = 0, tone?: readonly number[]) => S[kind].put(s.stop[0] + c * f - z * r, s.stop[1] + z * f + c * r, s.heading + turn, tone);
+    const f = first ? 17.6 : 2, r = first ? 9 : 13.5, side = Math.PI / 2;
+    for (let i = 0; i < 3 + (n % 3); i++) put(n % 5 === 0 ? 'box' : (n + i) % 3 ? 'empty' : 'mixed', first ? f : f - i * 3.75, first ? r + i * 3.75 : r, first ? -side : Math.PI, colour);
+    if (n % 2) put('tractor', first ? f - 0.2 : f + 4.2, first ? r - 4.6 : r, first ? -side : 0, colour);
+    if (n % 3 === 0) put('bar', first ? 15.6 : -9, first ? 4 : 13.5, side); if (n % 3 === 1) put('power', first ? 18 : 5, first ? 4.5 : 16.5, 0);
+    if (!busy) { for (const q of [-1, 1]) put('cone', 5.5, q * 2.2); if (n % 4 === 1) put('stand', 6 + (first ? 9.5 : 0), 2, Math.sin(this.time * 0.2 + n) + Math.PI, VEST[n % 3]); }
+  }
+  private trains(a: readonly [number, number], b: readonly [number, number]): void {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, S = this.sets;
+    for (let i = 0; i < 7; i++) {
+      const way = i % 2 ? 1 : -1, d = (this.time * (5.2 + (i % 3) * 0.7) + i * 97) % L, at = (q: number) => { const e = way > 0 ? q : L - q; return [a[0] + dx * e - dz * way * 1.6, a[1] + dz * e + dx * way * 1.6] as const; }, h = Math.atan2(dz * way, dx * way);
+      const [x, z] = at(d); if (i === 3) { S.bus.put(x, z, h, tint(0xe8e6de)); continue; }
+      S.tractor.put(x, z, h, FLEETS[i % 4]); for (let k = 0; k < 1 + (i % 4); k++) { const q = d - 3.6 - k * 3.75; if (q > 0) S[k % 2 ? 'full' : 'mixed'].put(...at(q), h, FLEETS[i % 4]); }
+    }
+  }
 }

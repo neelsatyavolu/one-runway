@@ -11,10 +11,11 @@ import { landMesh, picture } from './land.ts';
 import { AirfieldLights, mastMesh } from './lights.ts';
 import { marks } from './marks.ts';
 import { RouteLines } from './route.ts';
-import { Service, harbour } from './service.ts';
+import { harbour } from './harbour.ts';
+import { Service } from './service.ts';
 import { Smoke } from './smoke.ts';
 import { shared } from './shared.ts';
-import { Cars, type Road, newRoads } from './cars.ts';
+import { Cars, type Lot, type Road, newRoads, park } from './cars.ts';
 import { type Things, cityMesh } from './buildings.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
@@ -28,6 +29,9 @@ const FIRST = ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
 
 /** Ground of the new Terminal 1, where the picture still shows the old one. */
 const onSite = (x: number, z: number) => x > 520 && x < 2090 && z > 128 && z < 516;
+
+/** Terminal 1's car park roof. */
+const LOTS: readonly Lot[] = [{ x: 884, z: 515, y: 13.4, bays: 152, rows: 5, pitch: 2.7, row: 17, full: 0.62 }];
 
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
@@ -72,7 +76,7 @@ export class Airport implements View {
     const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     a.height = height; a.scene.add(mesh, cityMesh(things, near, mid), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), apron(), ...marks(max), ...trees(things.trees, quality === 'low' ? 0.35 : 1));
-    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1); a.scene.add(a.cars.mesh, newRoads(roads, onSite));
+    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, park(LOTS)); a.scene.add(a.cars.group, newRoads(roads, onSite));
     a.lights = new AirfieldLights(a.scene, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     progress(1, 'Ready');
     return a;
@@ -111,7 +115,7 @@ export class Airport implements View {
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
     const moved = game.paused ? 0 : dt * game.speed;
-    this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels); this.cars?.update(moved);
+    this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels); this.cars?.update(moved, c.position);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     c.updateMatrixWorld();

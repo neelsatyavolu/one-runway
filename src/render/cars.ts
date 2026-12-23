@@ -1,11 +1,15 @@
 // Traffic on the real roads around the airport. Each car keeps to one lane of one road and starts again at its end.
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, DynamicDrawUsage, InstancedMesh, MeshStandardMaterial } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
 import { patch } from './shared.ts';
-import { Builder, type RGB } from './solids.ts';
+import type { Kind } from './vehicles/builds.ts';
+import { car } from './vehicles/carModel.ts';
+import { Set3, tint } from './vehicles/fleet.ts';
+import { HEAVY, van } from './vehicles/heavyModels.ts';
+import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts';
 
 export interface Road { p: number[]; n: number; one: boolean; v: number }
 interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number }
-interface Car { lane: Lane; s: number; v: number; i: number; y: number }
+interface Car { lane: Lane; s: number; v: number; i: number; kind: Kind; colour: readonly number[] }
 const PAINT = [0xd8dadb, 0x9ea2a6, 0x2a2c2f, 0x16181a, 0x7d1414, 0x1c3557, 0xb9bcc0, 0xf0f0ee];
 
 function lanes(roads: readonly Road[], height: (x: number, z: number) => number): Lane[] {
@@ -45,27 +49,45 @@ export function newRoads(roads: readonly Road[], inside: (x: number, z: number) 
   });
   const mesh = new Mesh(g, m); mesh.receiveShadow = true; return mesh;
 }
+/** Every car has one plain shape for far off and, near the camera, the full model of its kind. */
+const KINDS: Record<Kind, { build: (s: Shape) => void; share: number }> = {
+  sedan: { build: (s) => car(s, 'sedan'), share: 36 }, suv: { build: (s) => car(s, 'suv'), share: 34 }, hatch: { build: (s) => car(s, 'hatch'), share: 11 }, pickup: { build: (s) => car(s, 'pickup'), share: 9 },
+  van: { build: (s) => van(s), share: 6 }, bus: { build: HEAVY.bus, share: 2 }, truck: { build: HEAVY.truck, share: 2 }, semi: { build: HEAVY.semi, share: 0 },
+};
+const NAMES = Object.keys(KINDS) as Kind[], NEAR = 420, MOST_NEAR = 140;
+function plain(): BufferGeometry {
+  const s = createShape(); s.hull([[2.25, 0.62], [2.1, 0.8], [1.1, 0.95], [-1.9, 0.98], [-2.25, 0.8]], 0.3, 0.84, 0.92, null); s.cabin([-1.75, 1.15], [-1.1, 0.35], [0.95, 1.46], [0.84, 0.66], GLASS);
+  for (const z of [[-0.75, -0.4], [0.4, 0.75]] as [number, number][]) { s.box([2.18, 2.28], [0.55, 0.72], z, LAMP); s.box([-2.28, -2.18], [0.65, 0.82], z, TAIL); } return s.build();
+}
 export class Cars {
-  readonly mesh: InstancedMesh; private readonly cars: Car[] = [];
-  constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number) {
+  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[];
+  constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
+    this.parked = parked;
     const all = lanes(roads, height); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v * (0.88 + next() * 0.24), i: 0, y: 0 });
-    const b = new Builder(), white: RGB = [1, 1, 1]; b.tag = 0.6; b.box(0, 0.35, 0, 4.5, 0.75, 1.8, white); b.tag = 0.2; b.box(-0.2, 1.05, 0, 2.5, 0.55, 1.6, [0.05, 0.06, 0.07]); b.tag = 0.6; b.box(-0.2, 1.55, 0, 2, 0.08, 1.5, white);
-    b.tag = 0.9; b.box(2.26, 0.6, 0, 0.06, 0.22, 1.7, [0.9, 0.9, 0.85]); b.tag = 0.8; b.box(-2.26, 0.65, 0, 0.06, 0.2, 1.7, [0.4, 0.02, 0.02]);
-    const material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.2 }), { key: 'cars', emissive: 'float k = vColor.a; if (k > .85) totalEmissiveRadiance += vec3(5., 4.6, 3.8) * uDark; else if (k > .75) totalEmissiveRadiance += vec3(2.4, .05, .03) * uDark;' });
-    this.mesh = new InstancedMesh(b.build(), material, this.cars.length); this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.mesh.frustumCulled = false;
-    const c = new Color(); this.cars.forEach((_, i) => this.mesh.setColorAt(i, c.setHex(PAINT[Math.floor(next() * PAINT.length)]!)));
+    const total = NAMES.reduce((n, k) => n + KINDS[k].share, 0), pick = (): Kind => { let r = next() * total; return NAMES.find((k) => (r -= KINDS[k].share) < 0) ?? 'sedan'; };
+    for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v * (0.88 + next() * 0.24), i: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
+    this.far = new Set3(plain(), this.cars.length + parked.length, false); this.group.add(this.far.mesh);
+    for (const k of NAMES) if (KINDS[k].share) { const s = createShape(); KINDS[k].build(s); const set = new Set3(s.build(), MOST_NEAR); this.near.set(k, set); this.group.add(set.mesh); }
   }
   get count(): number { return this.cars.length; }
-  update(dt: number): void {
-    const a = this.mesh.instanceMatrix.array as Float32Array;
-    this.cars.forEach((c, k) => {
+  update(dt: number, eye: { x: number; y: number; z: number }): void {
+    this.far.clear(); for (const s of this.near.values()) s.clear();
+    const show = (kind: Kind, colour: readonly number[], x: number, y: number, z: number, dx: number, dy: number, dz: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; const set = this.near.get(kind)!; (d < NEAR * NEAR && !set.full ? set : this.far).aim(x, y, z, dx, dy, dz, colour); };
+    for (const c of this.cars) {
       const l = c.lane; c.s += c.v * dt; if (c.s >= l.length) { c.s %= l.length; c.i = 0; }
       while (c.i < l.ss.length - 2 && l.ss[c.i + 1]! < c.s) c.i++;
-      const i = c.i, d = l.ss[i + 1]! - l.ss[i]! || 1, t = (c.s - l.ss[i]!) / d, dx = (l.xs[i + 1]! - l.xs[i]!) / d, dy = (l.ys[i + 1]! - l.ys[i]!) / d, dz = (l.zs[i + 1]! - l.zs[i]!) / d;
-      // columns: ahead, up, right
-      a.set([dx, dy, dz, 0, 0, 1, 0, 0, -dz, 0, dx, 0, l.xs[i]! + dx * d * t, l.ys[i]! + dy * d * t, l.zs[i]! + dz * d * t, 1], k * 16);
-    });
-    this.mesh.instanceMatrix.needsUpdate = true;
+      const i = c.i, d = l.ss[i + 1]! - l.ss[i]! || 1, t = c.s - l.ss[i]!, dx = (l.xs[i + 1]! - l.xs[i]!) / d, dy = (l.ys[i + 1]! - l.ys[i]!) / d, dz = (l.zs[i + 1]! - l.zs[i]!) / d;
+      show(c.kind, c.colour, l.xs[i]! + dx * t, l.ys[i]! + dy * t, l.zs[i]! + dz * t, dx, dy, dz);
+    }
+    for (const p of this.parked) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
+    this.far.done(); for (const s of this.near.values()) s.done();
   }
+}
+/** Rows of parked cars: a corner, how many along x and z, the bays' pitch, and the share that is taken. */
+export interface Lot { x: number; z: number; y: number; bays: number; rows: number; pitch: number; row: number; full: number }
+export interface ParkedCar { kind: Kind; colour: readonly number[]; x: number; y: number; z: number; h: number }
+export function park(lots: readonly Lot[]): ParkedCar[] {
+  let seed = 77; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), out: ParkedCar[] = [], kinds: Kind[] = ['sedan', 'suv', 'hatch', 'suv', 'sedan', 'pickup'];
+  for (const l of lots) for (let r = 0; r < l.rows; r++) for (let b = 0; b < l.bays; b++) { if (next() > l.full) continue; out.push({ kind: kinds[Math.floor(next() * 6)]!, colour: tint(PAINT[Math.floor(next() * PAINT.length)]!), x: l.x + (b + 0.5) * l.pitch, y: l.y, z: l.z + r * l.row, h: next() < 0.6 ? Math.PI / 2 : -Math.PI / 2 }); }
+  return out;
 }

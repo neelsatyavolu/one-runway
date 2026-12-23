@@ -88,9 +88,6 @@ function carPark(b: Builder): void {
   const o: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]];
   sweep(b, o, [0, 0], [{ out: 0, y: 14.5, skin: 'deck', colour: [0.52, 0.5, 0.46] }, { out: -0.3, y: 14.5, skin: 'plain', colour: CONCRETE }, { out: -0.3, y: 13.4, skin: 'plain', colour: CONCRETE }], 0);
   lid(b, outset(o, -0.3), 13.4, [0.25, 0.245, 0.23], 'park');
-  b.tag = skin('plain');
-  const cars: RGB[] = [[0.6, 0.6, 0.6], [0.03, 0.03, 0.035], [0.25, 0.26, 0.28], [0.35, 0.03, 0.03], [0.05, 0.09, 0.2], [0.7, 0.7, 0.68]];
-  for (let i = 0; i < 420; i++) { const x = 888 + Math.floor(((i * 0.61803) % 1) * 150) * 2.7, z = 517 + Math.floor(i % 5) * 17; if ((i * 7) % 10 < 7) { b.box(x, 13.4, z, 1.8, 0.8, 4.4, cars[i % 6]!); b.box(x, 14.2, z, 1.6, 0.6, 2.2, DARK); } }
 }
 /** The control tower stands apart so that it can step out of its own view. */
 function towerMesh(look: Mesh['material']): Mesh {
