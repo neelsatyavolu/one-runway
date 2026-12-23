@@ -8,7 +8,7 @@ import { fitNow } from '../src/sim/forecast.ts';
 import { Blocks } from '../src/sim/blocks.ts';
 import { takeoffRun } from '../src/sim/flight.ts';
 import { Path } from '../src/sim/geom.ts';
-import { CONNECTORS, RUNWAY, STANDS } from '../src/sim/network.ts';
+import { CONFLICTS, CONNECTORS, RUNWAY, STANDS } from '../src/sim/network.ts';
 import { SCENARIOS, type Scenario, OPEN, isOpenShift, openShift } from '../src/sim/scenario.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
 import { STEP, World } from '../src/sim/world.ts';
@@ -281,4 +281,9 @@ describe('an open shift', () => {
   });
   it('has no clock in an open shift', () => { expect(openShift(OPEN).minutes).toBe(Infinity); });
   it('refuses a damaged saved pick', () => { for (const bad of [null, 3, {}, { ...OPEN, sky: 'toString' }, { ...OPEN, traffic: ['steady'] }]) expect(isOpenShift(bad)).toBe(false); expect(isOpenShift(OPEN)).toBe(true); });
+});
+
+it('nobody waits where a wide jet turning into gate 48 swings its wing', () => {
+  // a 757 held there and a 777 turning in once stopped each other for good
+  expect(CONFLICTS.get('n:n48')).toContain('n:n49'); expect(CONFLICTS.get('n:n49')).toContain('n:n48');
 });

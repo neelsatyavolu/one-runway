@@ -91,6 +91,8 @@ function pieceOf(points: readonly P2[], from: number, to: number): P2[] {
   return out;
 }
 
+/** In line, but a wide jet turning off the first to its gate sweeps its wing over the second. */
+const WING = [['n:n48', 'n:n49']];
 /** Blocks of different taxiways that are too close for two planes at once. */
 export const CONFLICTS: ReadonlyMap<string, readonly string[]> = (() => {
   const CLEARANCE = 33;
@@ -107,11 +109,12 @@ export const CONFLICTS: ReadonlyMap<string, readonly string[]> = (() => {
   const list = [...shapes], found = new Map<string, string[]>();
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const [ia, a] = list[i]!, [ib, b] = list[j]!;
-    if ([...a.edges].some((e) => b.edges.has(e))) continue; // follow each other on one taxiway
-    if (ia.startsWith('n:') && ib.startsWith('n:') && !apartNodes(ia.slice(2), ib.slice(2))) continue;
+    const corner = WING.some((w) => w.includes(ia) && w.includes(ib));
+    if (!corner && [...a.edges].some((e) => b.edges.has(e))) continue; // follow each other on one taxiway
+    if (!corner && ia.startsWith('n:') && ib.startsWith('n:') && !apartNodes(ia.slice(2), ib.slice(2))) continue;
     // near neighbours round a corner are handled by the shared node block
     if (!a.points.some((p) => b.points.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < CLEARANCE))) continue;
-    if (inLine(a.edges, b.edges)) continue;
+    if (!corner && inLine(a.edges, b.edges)) continue;
     found.set(ia, [...(found.get(ia) ?? []), ib]);
     found.set(ib, [...(found.get(ib) ?? []), ia]);
   }

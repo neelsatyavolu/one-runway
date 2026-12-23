@@ -1,10 +1,10 @@
-// node --experimental-strip-types tools/soak.ts [first seed] [shifts] [minutes]
+// node --experimental-strip-types tools/soak.ts [first seed] [shifts] [minutes] [light|steady|rush: open shifts only]; HEAVY=0.4 for that share of wide jets
 // Plays whole shifts with the plain controller and reports anything that should never happen.
 import { Autopilot } from '../src/sim/autopilot.ts';
-import { SCENARIOS } from '../src/sim/scenario.ts';
+import { OPEN, type OpenShift, SCENARIOS, openShift } from '../src/sim/scenario.ts';
 import { STEP, World } from '../src/sim/world.ts';
 
-const [first = 1, shifts = 6, minutes = 60] = process.argv.slice(2).map(Number);
+const [first = 1, shifts = 6, minutes = 60] = process.argv.slice(2, 5).map(Number), open = process.argv[5] as OpenShift['traffic'] | undefined;
 let bad = 0;
 /** In a line that ends at the hold line: waiting its turn, not stuck. */
 function queued(world: World, id: string): boolean {
@@ -13,8 +13,8 @@ function queued(world: World, id: string): boolean {
   return false;
 }
 for (let seed = first; seed < first + shifts; seed++) {
-  const base = SCENARIOS[seed % SCENARIOS.length]!;
-  const world = new World({ ...base, minutes, curfew: null, seed, lives: Infinity }, seed), pilot = new Autopilot(world);
+  const base = open ? openShift({ ...OPEN, traffic: open }) : SCENARIOS[seed % SCENARIOS.length]!;
+  const world = new World({ ...base, ...(process.env.HEAVY ? { heavies: Number(process.env.HEAVY) } : {}), minutes, curfew: null, seed, lives: Infinity }, seed), pilot = new Autopilot(world);
   const t0 = performance.now();
   const trouble: string[] = [];
   const stuck = new Map<string, { s: number; at: number }>();
