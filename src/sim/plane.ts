@@ -2,6 +2,7 @@
 // rest of the game only reads them.
 import type { AircraftType } from './aircraft.ts';
 import type { Path } from './geom.ts';
+import type { RunwayEnd } from './network.ts';
 import type { BlockSpan, Route } from './routes.ts';
 
 export type Phase =
@@ -45,6 +46,8 @@ export interface Plane {
   city: string; // where it comes from or goes to; empty when nobody knows
   type: AircraftType;
   arrival: boolean;
+  /** The runway it lands on or leaves from. */
+  rwy: RunwayEnd;
   phase: Phase;
   since: number; // when the phase began
   born: number;

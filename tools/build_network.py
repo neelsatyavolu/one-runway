@@ -162,7 +162,9 @@ for ei, e in enumerate(E):
     bends += pts[last+1:-1]
     edges.append((cur, e[1], e[2], e[3], bends))
 out = {'source': 'FAA airport diagram (public domain); (c) OpenStreetMap contributors, ODbL',
-       'runway': {'length': 2865.4, 'width': 61, 'thresholds': {'27': 2865.4 - 1810*.3048, '09': 1000*.3048}, 'glide': {'27': 3.5, '09': 3.3}, 'bearing': round(F.bearing, 2)},
+       'bearing': round(F.bearing, 2),
+       'runways': [dict(id='09/27', low='09', high='27', origin=[0, 0], u=[1, 0], length=2865.4, width=61, thresholds={'27': 2865.4 - 1810*.3048, '09': 1000*.3048}, glide={'27': 3.5, '09': 3.3})],
+       **json.load(open(os.path.join(ROOT, 'flows.json'))),
        'nodes': {k: [round(v[0], 1), round(v[1], 1)] for k, v in N.items()},
        'edges': [dict(a=a, b=b, via=v, span=s, bends=[list(q) for q in w]) for a, b, v, s, w in edges],
        'connectors': {k: dict(hold=v['hold'], links=list(v['links']), entries=v['entries'], exits={r: dict(path=p, speed=s) for r, (p, s) in v['exits'].items()}, cross=v.get('cross')) for k, v in K.items()},

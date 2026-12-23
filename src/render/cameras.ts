@@ -3,7 +3,7 @@
 import type { Box } from '../ui/layout.ts';
 import { type PerspectiveCamera, Plane as Flat, Ray, Raycaster, Vector2, Vector3 } from 'three';
 import { clamp, wrap } from '../sim/geom.ts';
-import { RUNWAY, direction } from '../sim/network.ts';
+import { RUNWAY, type RunwayEnd, direction } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
 import { type Block, type Orbit, type Point, between, eyeOf, floorAt, grounded, held, lookOf, slide, turn, zoomAt } from './rig.ts';
@@ -18,14 +18,14 @@ const moveTime = (metres: number): number => clamp(0.9 + Math.log2(1 + metres / 
 /** Starts and stops with no jolt at either end. */
 const glideIn = (k: number): number => k * k * k * (k * (k * 6 - 15) + 10);
 
-function start(mode: CameraMode, end: '27' | '09'): Orbit {
+function start(mode: CameraMode, end: RunwayEnd): Orbit {
   switch (mode) {
     // the whole job in one picture: both terminals in front, the runway behind them, and the last miles of the way in
     case 'field': { // from beyond the arrival side's far end: both terminals, the whole runway and the planes coming in over it
       const tall = innerWidth < innerHeight, o = tall ? { x: 1000, y: 0, z: 150, far: 2165, yaw: -0.168, tilt: 0.419, fov: 42 } : { x: 1500, y: 0, z: 170, far: 2512, yaw: -0.139, tilt: 0.217, fov: 42 }; return end === '27' ? o : { ...o, x: RUNWAY.length - o.x, yaw: wrap(Math.PI - o.yaw) }; }
     case 't1': if (innerWidth < innerHeight) return { x: 1235, y: 5, z: 272, far: 150, yaw: SOUTH + 0.42, tilt: 0.34, fov: 36 }; return { x: 1235, y: 5, z: 268, far: 168, yaw: SOUTH + 0.42, tilt: 0.17, fov: 45 };
     case 't2': if (innerWidth < innerHeight) return { x: 262, y: 4, z: 330, far: 230, yaw: SOUTH + 0.38, tilt: 0.36, fov: 36 }; return { x: 262, y: 4, z: 318, far: 250, yaw: SOUTH + 0.38, tilt: 0.24, fov: 45 };
-    case 'runway': { const d = direction(end), t = RUNWAY.thresholds[end]; return { x: t - d * 40, y: 2, z: 6, far: 430, yaw: Math.atan2(-130, -d * 400), tilt: 0.075, fov: 36 }; }
+    case 'runway': { const d = direction(end), t = RUNWAY.thresholds[end]!; return { x: t - d * 40, y: 2, z: 6, far: 430, yaw: Math.atan2(-130, -d * 400), tilt: 0.075, fov: 36 }; }
     case 'overhead': return { x: 1330, y: 0, z: 70, far: 2480, yaw: -SOUTH, tilt: 1.02, fov: 40 };
     // a tall screen looks down from higher up: from the cab, half of it would be the dirt below
     default: if (innerWidth < innerHeight) return { x: 1420, y: 0, z: 178, far: 520, yaw: SOUTH, tilt: 0.36, fov: 36 }; else { // from the cab, a little along the field, so that the runway has some depth and the terminal stands beside the list
@@ -51,13 +51,13 @@ export class Cameras {
   private trail: number | null = null;
   private plane: string | null = null;
   /** Where the player was before following a plane, to go back to. */
-  private back: { mode: CameraMode; goal: Orbit; end: '27' | '09' } | null = null;
+  private back: { mode: CameraMode; goal: Orbit; end: RunwayEnd } | null = null;
   private lift = 0; private blocks: readonly Block[] = [];
   private readonly keys = new Set<Held>(); private quick = false;
   private readonly fingers = new Map<number, [number, number]>();
   private readonly camera: PerspectiveCamera; private readonly dom: HTMLElement;
   private readonly ray = new Raycaster(); private readonly hit = new Vector3();
-  private end: '27' | '09' = '27';
+  private end: RunwayEnd = '27';
   readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Drifts slowly by itself, behind the title. */
   idle = false; private drift = 0;

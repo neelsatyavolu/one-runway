@@ -1,13 +1,14 @@
 // The whole shift: every plane, the runway, the rules and the score. No drawing happens here, so a
 // shift can run in a test. One step is 1/20 s; the same seed and commands give the same shift.
 import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
-import { BASE, flown, flyIn, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
+import { BASE, flown, flyIn, outFrom, placeAt, wayIn, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
 import { headOn } from './headon.ts';
 import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
-import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction } from './network.ts';
+import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, lineOf, offLine, onLine } from './network.ts';
+import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, touching } from './contact.ts';
 import { committed, holdFor, inFront } from './entry.ts';
@@ -46,7 +47,9 @@ export class World {
   /** Shift time at which the player took over; what came before does not count. */
   opened = 0;
   score = 0;
-  end: RunwayEnd;
+  /** Who lands and leaves where, just now. */
+  flow: Flow;
+  private flowName: string;
   alerts: Alert[] = [];
   over: 'crash' | 'relieved' | 'done' | null = null;
   crash: { x: number; z: number; planes: string[] } | null = null;
@@ -54,14 +57,19 @@ export class World {
   stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
   /** Shift time at which the wind turned, while the old runway is still being emptied. */
   turning: number | null = null;
-  private lastDeparture: { plane: Plane; at: number } | null = null;
-  get lastRoll(): { plane: Plane; at: number } | null { return this.lastDeparture; }
+  /** The end of a runway now in use, for saying its name. */
+  inUse(l: Line): RunwayEnd { return [...this.flow.arrive, ...this.flow.depart].find((e) => lineOf(e) === l) ?? l.high; }
+  private readonly departures = new Map<Line, { plane: Plane; at: number }>();
+  /** The first of the runways planes land on. */
+  get end(): RunwayEnd { return this.flow.arrive[0]!; }
+  /** The takeoffs whose wake still lies over this plane's runway: its own, and one close beside it. */
+  rolls(p: Plane): { plane: Plane; at: number }[] { const l = lineOf(p.rwy); return [...this.departures].filter(([m]) => m === l || beside(l, m)).map(([, d]) => d); }
   private warned = new Map<string, number>();
 
   constructor(scenario: Scenario, seed = scenario.seed) {
     this.scenario = scenario;
     this.random = new Random(seed);
-    this.end = scenario.runway;
+    this.flowName = scenario.runway; this.flow = FLOWS[scenario.runway]!;
     this.headwind = scenario.wind * KT;
     this.traffic = new Traffic(this);
   }
@@ -90,7 +98,7 @@ export class World {
     const type = typeOf(typeId);
     const load = this.random.between(0.94, 1.03);
     return {
-      id, airline, city: '', type, arrival, phase: arrival ? 'pattern' : 'gate', since: this.time, born: this.time,
+      id, airline, city: '', type, arrival, rwy: arrival ? this.end : this.flow.depart[0]!, phase: arrival ? 'pattern' : 'gate', since: this.time, born: this.time,
       x: 0, z: 0, alt: 0, h: 0, pitch: 0, roll: 0, steer: 0, v: 0, climb: 0,
       power: 0, flaps: 0, gear: 1, brakes: 0, spoilers: 0, reverse: 0,
       mass: (arrival ? type.landingMass : type.takeoffMass) * load,
@@ -100,13 +108,12 @@ export class World {
     };
   }
 
-  addArrival(p: Plane, side: 1 | -1, start: number): void {
-    const from: P2 = [xAt(this.end, start), PATTERN_WIDTH * side];
-    p.air = wayIn(this.end, [from], BASE, side);
+  addArrival(p: Plane, side: 1 | -1, start: number, end = this.end): void {
+    p.rwy = end; p.air = wayIn(end, [placeAt(end, start, PATTERN_WIDTH * side)], BASE, side);
     const q = p.air.path.at(0);
     p.x = q.x; p.z = q.z; p.h = q.h; p.alt = 2600 * 0.3048; p.v = 200 * KT; p.power = 0.2; p.gear = 0;
     this.planes.push(p);
-    this.say(p, `${p.id}, inbound runway ${this.end}`);
+    this.say(p, `${p.id}, inbound runway ${end}`);
   }
 
   addAtGate(p: Plane): void {
@@ -170,7 +177,7 @@ export class World {
   };
   private exitCache = new Map<string, { near: string[]; way: string[] }>();
   private exitBlocks(p: Plane, exit = p.exit!): { near: string[]; way: string[] } {
-    const key = `${exit}:${p.stand}:${this.end}:${p.type.id}`;
+    const key = `${exit}:${p.stand}:${p.rwy}:${p.type.id}`;
     const hit = this.exitCache.get(key);
     if (hit) return hit;
     const r = this.routeIn(p, exit), all = r ? routeBlocks(r) : [];
@@ -180,34 +187,39 @@ export class World {
   }
 
   // ---- leaving the runway
-  private exitHeading(c: Connector): number {
-    const path = c.exits[this.end]!.path, a = path[path.length - 1]!;
+  private exitHeading(c: Connector, end: RunwayEnd): number {
+    const path = c.exits[end]!.path, a = path[path.length - 1]!;
     return Math.atan2(c.hold[1] - a[1], c.hold[0] - a[0]);
   }
   routeIn(p: Plane, exit: string, prefer?: Readonly<Record<string, number>>): Route | null {
     const c = CONNECTORS[exit]!, s = STANDS[p.stand]!;
-    return findRoute({ from: holdNode(exit), heading: this.exitHeading(c), to: s.node, span: p.type.span, prefer })
-      ?? findRoute({ from: holdNode(exit), heading: this.exitHeading(c), to: s.node, span: p.type.span, prefer, crossing: true });
+    return findRoute({ from: holdNode(exit), heading: this.exitHeading(c, p.rwy), to: s.node, span: p.type.span, prefer })
+      ?? findRoute({ from: holdNode(exit), heading: this.exitHeading(c, p.rwy), to: s.node, span: p.type.span, prefer, crossing: true });
   }
   routesIn(p: Plane, exit: string): Choice[] {
-    const c = CONNECTORS[exit]!, to = STANDS[p.stand]!.node, search = { from: holdNode(exit), heading: this.exitHeading(c), to, span: p.type.span };
+    const c = CONNECTORS[exit]!, to = STANDS[p.stand]!.node, search = { from: holdNode(exit), heading: this.exitHeading(c, p.rwy), to, span: p.type.span };
     const plainOnes = choices(search, `Gate ${p.stand}`);
     return plainOnes.length ? plainOnes : choices({ ...search, crossing: true }, `Gate ${p.stand}`, 2);
   }
 
+  /** Would the way in from an exit run head-on into somebody already on the move? */
+  private meets(p: Plane, near: readonly string[], way: readonly string[]): boolean {
+    const mine: Claim = { id: p.id, held: new Set(near), ahead: way.filter((b) => !near.includes(b)) };
+    return this.claims().some((c) => c.id !== p.id && this.plane(c.id)!.phase !== 'rollout' && headOn(mine, c));
+  }
   /** Exits this plane could still make, nearest first. `brake` in m/s2. */
   exits(p: Plane, brake = 2.1): Exit[] { return openExits(this, p, brake); }
   /** The exit a crew would pick by itself: soon, comfortable, free, and on the gate's side. */
   usualExit(p: Plane): string | null {
-    const side = STANDS[p.stand]!.stop[1] > 0 ? 1 : -1;
+    const side = onLine(lineOf(p.rwy), ...STANDS[p.stand]!.stop)[1] > 0 ? 1 : -1;
     const list = this.exits(p, p.phase === 'rollout' ? 2.4 : 1.75);
     const good = list.map((e) => {
       const c = CONNECTORS[e.id]!, r = this.routeIn(p, e.id);
       const { near, way } = this.exitBlocks(p, e.id);
       const met = (b: string) => this.blocks.blocker(b, p.id) !== undefined;
       const busy = (near.some(met) ? 2500 : 0) + (way.slice(0, 9).some(met) ? 700 : 0);
-      const speedy = c.exits[this.end]!.speed > 15 ? -250 : 0;
-      return { id: e.id, cost: Math.abs(e.at - (list[0]?.at ?? 0)) * 0.9 + (r?.length ?? 9000) * 0.35 + (c.side === side ? 0 : 1500) + busy + speedy };
+      const speedy = c.exits[p.rwy]!.speed > 15 ? -250 : 0;
+      return { id: e.id, cost: (this.meets(p, near, way) ? 6000 : 0) + Math.abs(e.at - (list[0]?.at ?? 0)) * 0.9 + (r?.length ?? 9000) * 0.35 + (c.side === side ? 0 : 1500) + busy + speedy };
     }).sort((a, b) => a.cost - b.cost);
     return good[0]?.id ?? this.exits(p, 9).at(-1)?.id ?? null;
   }
@@ -219,7 +231,7 @@ export class World {
   }
   /** The way from the runway to the gate. */
   buildRollout(p: Plane): void {
-    const c = CONNECTORS[p.exit!]!, e = c.exits[this.end]!;
+    const c = CONNECTORS[p.exit!]!, e = c.exits[p.rwy]!;
     const route = this.chosenIn.get(p.id) ?? this.routeIn(p, c.id);
     if (!route) throw new Error(`no way from ${c.id} to gate ${p.stand}`);
     const runway = plain([[p.x, p.z], e.path[0]!, ...e.path.slice(1), c.hold]);
@@ -276,7 +288,7 @@ export class World {
   /** Routes on offer now. */
   taxiChoices(p: Plane): Choice[] {
     if (p.arrival) {
-      const off = p.phase === 'taxiIn' || turnedOff(this, p);
+      const off = p.phase === 'taxiIn' || turnedOff(p);
       if (!off) return p.exit && ['pattern', 'final', 'flare', 'rollout'].includes(p.phase) ? this.routesIn(p, p.exit) : [];
       const at = this.decision(p);
       if (!at) return [];
@@ -290,23 +302,22 @@ export class World {
     return this.departureChoices(p, at.node, at.heading);
   }
   departureChoices(p: Plane, from: string, heading: number): Choice[] {
-    const north = STANDS[p.stand]!.stop[1] < 0;
-    const spots = this.end === '27' ? (north ? ['C1', 'C2', 'C3', 'C4'] : ['B1', 'B2', 'B4']) : (north ? [] : ['B10', 'B9']);
-    const out: Choice[] = [];
-    for (const [i, id] of spots.entries()) {
-      if (!this.longEnough(p, id)) continue;
-      const left = this.runwayLeft(id);
-      const label = `${id} · ${Math.round(left / 0.3048 / 100) * 100} ft`;
-      out.push(...choices({ from, heading, to: holdNode(id), span: p.type.span }, label, i === 0 ? 2 : 1));
+    const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, out: Choice[] = [];
+    for (const [i, s] of this.flow.spots.filter((q) => !q.from || q.from === side).entries()) {
+      const crossing = !!s.crossing;
+      if (!crossing && !this.longEnough(p, s.at)) continue;
+      const label = crossing ? `${s.at} · full length` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
+      out.push(...choices({ from, heading, to: holdNode(s.at), span: p.type.span, crossing }, label, crossing || i === 0 && !many ? 2 : 1));
     }
-    if (north && this.end === '09') out.push(...choices({ from, heading, to: holdNode('B10'), span: p.type.span, crossing: true }, 'B10 · full length', 2));
     return out.slice(0, 4);
   }
+  /** The end a departure leaves from when it joins here. */
+  endAt(connector: string): RunwayEnd { return this.flow.spots.find((s) => s.at === connector)?.end ?? this.flow.depart[0]!; }
   runwayLeft(connector: string): number {
-    const e = CONNECTORS[connector]!.entries[this.end];
+    const end = this.endAt(connector), e = CONNECTORS[connector]!.entries[end];
     if (!e) return 0;
-    const x = e[e.length - 1]![0];
-    return this.end === '27' ? x : RUNWAY.length - x;
+    const l = lineOf(end), s = onLine(l, ...e[e.length - 1]!)[0];
+    return direction(end) === -1 ? s : l.length - s;
   }
   longEnough(p: Plane, connector: string): boolean {
     // the run plus the first climb, with a safety margin
@@ -342,9 +353,10 @@ export class World {
     // and its hold lines: a plane waiting to cross still waits, whatever its new route
     const nodes = d.nodes.filter((n) => n.s > d.s + 1 && n.s < at.s - 1).map((n) => ({ id: n.id, u: n.s - d.s }));
     const way = join({ ...before, spans: behind, nodes }, along(route), ...(p.arrival ? [this.standLead(p)] : []));
-    const speed = p.v;
+    const speed = p.v, target = route.nodes.at(-1)!;
+    if (!p.arrival && target.startsWith('H:')) p.rwy = this.endAt(target.slice(2));
     // still coming off the runway: the exit's own speed holds as far as its hold line
-    const line = at.node.startsWith('H:') ? L : nodes.find((n) => n.id.startsWith('H:'))?.u, zones = p.phase === 'rollout' && line ? [{ from: 0, to: line - 14, speed: CONNECTORS[p.exit!]!.exits[this.end]!.speed }] : [];
+    const line = at.node.startsWith('H:') ? L : nodes.find((n) => n.id.startsWith('H:'))?.u, zones = p.phase === 'rollout' && line ? [{ from: 0, to: line - 14, speed: CONNECTORS[p.exit!]!.exits[p.rwy]!.speed }] : [];
     setDrive(p, makeDrive(way, { radius: 26, zones }), this.blocks);
     p.v = speed;
     p.routed = true;
@@ -406,8 +418,8 @@ export class World {
   // ---- onto the runway
   private goingOn: Plane[] = [];
   startEntering(p: Plane): void {
-    const c = this.holdingAt(p)!, entry = c.entries[this.end]!;
-    const far: P2 = [this.end === '27' ? -1500 : RUNWAY.length + 1500, 0];
+    const c = this.holdingAt(p)!, l = lineOf(p.rwy), entry = c.entries[p.rwy]!;
+    const far: P2 = offLine(l, direction(p.rwy) === -1 ? -1500 : l.length + 1500, 0);
     const rear = tailLength(p);
     const old = p.drive!; this.atHold.set(p, old);
     const behind = old.spans.filter((b) => b.to > old.s - rear).map((b) => ({ id: b.id, from: b.from - old.s, to: b.to - old.s }));
@@ -438,15 +450,19 @@ export class World {
   }
 
   // ---- the runway
-  /** Is any part of the plane on the runway? */
-  onRunway(p: Plane): boolean {
+  /** Is any part of the plane on the runway: its own, or the one asked about? */
+  onRunway(p: Plane, l: Line = lineOf(p.rwy)): boolean {
     if (p.alt > 1 && p.phase !== 'flare') return false;
     if (['gate', 'push', 'ready', 'parked', 'pattern', 'final', 'goaround'].includes(p.phase)) return false;
-    const nose = p.z + Math.sin(p.h) * p.type.nose, tail = p.z - Math.sin(p.h) * tailLength(p);
+    const c = Math.cos(p.h), n = Math.sin(p.h), back = tailLength(p), nose = onLine(l, p.x + c * p.type.nose, p.z + n * p.type.nose)[1], tail = onLine(l, p.x - c * back, p.z - n * back)[1], s = onLine(l, p.x, p.z)[0];
     if (Math.min(Math.abs(nose), Math.abs(tail)) > CLEAR_OF_RUNWAY && Math.sign(nose) === Math.sign(tail)) return false;
-    return p.x > -80 && p.x < RUNWAY.length + 80;
+    return s > -80 && s < l.length + 80;
   }
-  occupants(except?: Plane): Plane[] { return this.planes.filter((p) => p !== except && (this.onRunway(p) || p.phase === 'entering' || p.phase === 'crossing')); }
+  /** The runway a plane is on its way across. */
+  crossingLine(p: Plane): Line | null { return p.phase !== 'crossing' ? null : p.crossTo ? lineNamed(CONNECTORS[p.crossTo]!.line) : lineOf(p.rwy); }
+  occupants(except?: Plane, l: Line = except ? lineOf(except.rwy) : RUNWAY): Plane[] { return this.planes.filter((p) => p !== except && (this.onRunway(p, l) || p.phase === 'entering' && lineOf(p.rwy) === l || this.crossingLine(p) === l)); }
+  /** Who is coming along another runway and will go over this plane's one in front of it. */
+  acrossFrom(p: Plane): Plane | undefined { return this.planes.find((q) => q !== p && willCross(q, lineOf(p.rwy))); }
 
   private track(p: Plane, on: boolean): void {
     const open = this.uses.findLast((u) => u.plane === p.id && u.to === null);
@@ -459,9 +475,9 @@ export class World {
     p.cleared = false; p.exit = null; p.exitChosen = false; p.goarounds++;
     this.chosenIn.delete(p.id); p.routed = false;
     this.stats.goarounds++;
-    const d = direction(this.end), past = this.end === '27' ? -3600 : RUNWAY.length + 3600;
+    const end = p.rwy, l = lineOf(end), d = direction(end), past = d === -1 ? -3600 : l.length + 3600;
     const side = p.air!.side;
-    p.air = { ...wayIn(this.end, [[p.x, 0], [past, 0], [past + d * 200, PATTERN_WIDTH * side]], BASE + 1500, side), flown: flown(p) };
+    p.air = { ...wayIn(end, [offLine(l, onLine(l, p.x, p.z)[0], 0), offLine(l, past, 0), offLine(l, past + d * 200, PATTERN_WIDTH * side)], BASE + 1500, side), flown: flown(p) };
     p.speedMode = 'normal';
     this.enter(p, 'goaround');
     this.say(p, `${p.id}, going around`);
@@ -486,8 +502,8 @@ export class World {
   private turnRunway(): void {
     const at = this.scenario.switchAt;
     if (at === null || this.time - this.opened < at) return;
-    const next: RunwayEnd = this.scenario.runway === '27' ? '09' : '27';
-    if (this.end === next) return;
+    const next = FLOWS[this.scenario.runway]!.turnsTo;
+    if (!next || this.flowName === next) return;
     if (this.turning === null) {
       this.turning = this.time;
       this.traffic.paused = true;
@@ -499,8 +515,8 @@ export class World {
     if (busy || crossing) return;
     const took = this.time - this.turning, bonus = Math.max(50, Math.round((420 - took) / 10) * 10);
     this.turning = null;
-    this.end = next;
-    for (const p of this.planes) if (p.phase === 'climb') p.leave += Math.PI; // measured from the other end now: the same way out
+    this.flowName = next; this.flow = FLOWS[next]!;
+    for (const p of this.planes) if (p.phase !== 'climb') p.rwy = this.flow.depart[0]!;
     this.headwind = this.scenario.wind * KT;
     this.traffic.paused = false;
     this.traffic.hurry();
@@ -595,9 +611,9 @@ export class World {
       }
       this.enter(p, 'pattern');
     }
-    flyIn(p, this.end, this.headwind, gust, STEP);
+    flyIn(p, this.headwind, gust, STEP);
     const toGo = a.threshold - a.s;
-    if (p.phase === 'pattern' && Math.abs(p.z) < 60 && toGo < a.base - 400) {
+    if (p.phase === 'pattern' && Math.abs(this.across(p)) < 60 && toGo < a.base - 400) {
       this.enter(p, 'final');
       this.say(p, `${p.id}, ${Math.round(toGo / NM)} mile final`);
     }
@@ -605,10 +621,10 @@ export class World {
     if (p.cleared && !p.exit) p.exit = this.usualExit(p);
     if (!p.cleared && toGo < 1.6 * NM && this.time - p.asked > 14) { p.asked = this.time; this.say(p, `${p.id}, short final, confirm cleared to land?`); }
     if (!p.cleared && toGo < 0.5 * NM) { this.goAround(p, `${p.id} was never cleared to land`, -120); return; }
-    const close = this.planes.find((q) => q !== p && q.phase === 'final' && q.air!.threshold - q.air!.s < toGo && toGo - q.air!.threshold + q.air!.s < BREAK_OFF);
+    const close = this.planes.find((q) => q !== p && q.phase === 'final' && q.rwy === p.rwy && q.air!.threshold - q.air!.s < toGo && toGo - q.air!.threshold + q.air!.s < BREAK_OFF);
     if (close && toGo > 0.34 * NM) { this.goAround(p, `${p.id} broke off: too close to ${close.id}`, -60); return; }
     if (toGo < 0.34 * NM && toGo > 0) {
-      const block = this.occupants(p).find((q) => !(q.phase === 'roll' && this.ahead(q) > RUNWAY_GAP && q.v > 60));
+      const block = this.occupants(p).find((q) => !(q.phase === 'roll' && lineOf(q.rwy) === lineOf(p.rwy) && this.ahead(q) > RUNWAY_GAP && q.v > 60)) ?? this.acrossFrom(p);
       if (block) { this.goAround(p, `${p.id} went around: ${block.id} on the runway`, -100); return; }
     }
     if (p.alt < 11) {
@@ -617,7 +633,11 @@ export class World {
     }
   }
   /** Metres past the landing threshold. */
-  private ahead(p: Plane): number { return -outFrom(this.end, p.x); }
+  private ahead(p: Plane): number { return -outFrom(p.rwy, p.x, p.z); }
+  /** Metres off the centreline of its runway. */
+  across(p: Plane): number { return onLine(lineOf(p.rwy), p.x, p.z)[1]; }
+  /** Eases it onto the centreline by a share of what is left. */
+  private centre(p: Plane, share: number): void { const l = lineOf(p.rwy), [s, t] = onLine(l, p.x, p.z), at = offLine(l, s, t * (1 - share)); p.x = at[0]; p.z = at[1]; }
 
   private flare(p: Plane, gust: number): void {
     // sink ever more slowly as the ground nears, engines back to idle
@@ -627,10 +647,10 @@ export class World {
     p.climb = -Math.asin(clamp(next / p.v, 0, 0.12));
     p.power = spool(p.power, p.alt < 7 ? 0 : p.power, STEP);
     p.v += (-0.55 - (p.alt < 5 ? 0.25 : 0)) * STEP;
-    const d = direction(this.end);
-    p.x += d * p.v * STEP; p.z += (0 - p.z) * STEP * 0.3;
+    const h = heading(p.rwy);
+    p.x += Math.cos(h) * p.v * STEP; p.z += Math.sin(h) * p.v * STEP; this.centre(p, STEP * 0.3);
     p.alt = Math.max(0, p.alt - next * STEP);
-    p.h = d === 1 ? 0 : Math.PI;
+    p.h = h;
     p.roll += (gust * 0.015 - p.roll) * STEP;
     p.pitch += (0.085 - p.pitch) * STEP * 0.6;
     if (p.alt > 0) return;
@@ -661,15 +681,15 @@ export class World {
     roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) : 0.95, accel: p.v < 9 ? 0.5 : 0 });
     if (free && before > 36) p.v = Math.max(34, Math.min(p.v, before - natural * STEP));
     p.power = spool(p.power, p.reverse > 0.5 ? 0.45 : 0.06, STEP);
-    if (!this.onRunway(p) && Math.abs(p.z) > 60) {
+    if (!this.onRunway(p) && Math.abs(this.across(p)) > 60) {
       p.spoilers = 0; p.reverse = 0;
       this.enter(p, 'taxiIn');
       if (!p.routed && !this.scenario.assist) this.say(p, `${p.id}, clear at ${p.exit}, taxi to gate ${p.stand}?`);
     }
   }
   private turnOff(p: Plane): number {
-    const c = CONNECTORS[p.exit!]!.exits[this.end]!;
-    return p.drive!.s + Math.abs(c.path[0]![0] - p.x) * (Math.sign(c.path[0]![0] - p.x) === direction(this.end) ? 1 : -1);
+    const l = lineOf(p.rwy);
+    return p.drive!.s + (onLine(l, ...CONNECTORS[p.exit!]!.exits[p.rwy]!.path[0]!)[0] - onLine(l, p.x, p.z)[0]) * direction(p.rwy);
   }
 
   private taxiIn(p: Plane, tick: number): void {
@@ -678,7 +698,7 @@ export class World {
     else this.ground(p, tick, { accel: 0.4 });
     p.flaps = Math.max(0, p.flaps - STEP * 0.04);
     const stopped = p.v < 0.2 && d.stopAt - d.s < 1.5;
-    if (p.phase === 'crossing' && !this.onRunway(p) && p.crossTo && this.pastHold(p, p.crossTo)) { p.crossTo = null; this.enter(p, p.arrival ? 'taxiIn' : 'taxiOut'); this.stopWhereDue(p); }
+    if (p.phase === 'crossing' && p.crossTo && !this.onRunway(p, this.crossingLine(p)!) && this.pastHold(p, p.crossTo)) { p.crossTo = null; this.enter(p, p.arrival ? 'taxiIn' : 'taxiOut'); this.stopWhereDue(p); }
     if (stopped && d.stopAt < d.path.length - 2) {
       const atHold = d.nodes.some((n) => n.id.startsWith('H:') && Math.abs(n.s - p.type.nose - 2 - d.stopAt) < 1);
       this.waitFor(p, true, atHold ? `${p.id}, holding short, ready to cross` : `${p.id}, waiting for taxi to gate ${p.stand}`, 45);
@@ -703,20 +723,20 @@ export class World {
     this.enter(p, 'crossing');
   }
 
-  private standing(p: Plane): string | null { return inFront(p, this.planes, direction(this.end), (q) => this.onRunway(q)); }
-  /** A takeoff towards `x` under way, or cleared and on the runway: its pilot may open up any second. */
-  rollingAt(x: number, except: Plane): Plane | undefined { return this.planes.find((q) => q !== except && (q.phase === 'roll' || q.takeoff && (q.phase === 'lined' || committed(q))) && (x - q.x) * direction(this.end) > -40); }
+  private standing(p: Plane): string | null { return inFront(p, this.planes, (q) => this.onRunway(q, lineOf(p.rwy))) ?? this.acrossFrom(p)?.id ?? null; }
+  /** A takeoff on this runway towards the plane under way, or cleared and on it: its pilot may open up any second. */
+  rollingAt(p: Plane, l: Line = lineOf(p.rwy)): Plane | undefined { const at = onLine(l, p.x, p.z)[0]; return this.planes.find((q) => q !== p && lineOf(q.rwy) === l && (q.phase === 'roll' || q.takeoff && (q.phase === 'lined' || committed(q))) && (at - onLine(l, q.x, q.z)[0]) * direction(q.rwy) > -40); }
   private takeoff(p: Plane, tick: number): void {
     const d = p.drive!;
     if (p.phase === 'entering') {
       // whoever was told first goes first, and no pilot taxies into a plane that is already standing there
-      const stop = (p.v * p.v) / 1.6, first = committed(p) ? bumps(p, this.planes, stop + 6) : holdFor(p, this.planes, this.goingOn.slice(0, this.goingOn.indexOf(p))) ?? this.rollingAt(p.x, p)?.id ?? null, ahead = p.takeoff ? this.standing(p) : null;
+      const stop = (p.v * p.v) / 1.6, first = committed(p) ? bumps(p, this.planes, stop + 6) : holdFor(p, this.planes, this.goingOn.slice(0, this.goingOn.indexOf(p))) ?? this.rollingAt(p)?.id ?? null, ahead = p.takeoff ? this.standing(p) : null;
       if (first) d.stopAt = Math.min(d.stopAt, d.s + stop); else if (p.takeoff && !ahead) d.stopAt = d.path.length; else if (d.stopAt < p.lineupSpot || ahead) d.stopAt = Math.max(p.lineupSpot, Math.min(d.stopAt, d.s + stop));
       if (tick % 4 === 0) reserve(p, { blocks: this.blocks, claims: this.claims, kept: () => undefined });
       d.clearTo = Infinity; p.blockedBy = first ?? ahead;
       roll(p, STEP, { quick: p.hustle, accel: p.hustle ? 0.9 : 0.65 });
       p.flaps = Math.min(0.4, p.flaps + STEP * 0.1);
-      const straight = Math.abs(wrap(p.h - (direction(this.end) === 1 ? 0 : Math.PI))) < 0.05 && Math.abs(p.z) < 2;
+      const straight = Math.abs(wrap(p.h - heading(p.rwy))) < 0.05 && Math.abs(this.across(p)) < 2;
       if (p.takeoff && straight && !ahead) { this.beginRoll(p); return; }
       if (!first && (!p.takeoff || ahead) && p.lineupSpot - d.s < 0.5 && p.v < 0.3) { p.v = 0; this.enter(p, 'lined'); p.delay = p.hustle ? 0.5 : 3; }
       return;
@@ -734,8 +754,8 @@ export class World {
     p.v += Math.max(0, rolling(p.type, p.mass, air, p.power)) * STEP;
     d.s += p.v * STEP;
     follow(p, p.v * STEP);
-    const dir = direction(this.end) === 1 ? 0 : Math.PI;
-    if (Math.abs(wrap(p.h - dir)) < 0.02) { p.h = wrap(p.h + wrap(dir - p.h) * STEP); p.z *= 1 - STEP; }
+    const dir = heading(p.rwy);
+    if (Math.abs(wrap(p.h - dir)) < 0.02) { p.h = wrap(p.h + wrap(dir - p.h) * STEP); this.centre(p, STEP); }
     if (air >= p.type.rotate) p.pitch = Math.min(0.16, p.pitch + STEP * 0.05);
     if (p.pitch > 0.11) { this.enter(p, 'climb'); p.alt = 0.05; p.climb = 0.01; this.departed(p); }
   }
@@ -743,14 +763,14 @@ export class World {
   private beginRoll(p: Plane): void {
     p.drive!.stopAt = Infinity;
     this.enter(p, 'roll');
-    const last = this.lastDeparture;
-    if (last) {
-      const q = last.plane, gap = Math.abs(q.x - p.x), ago = this.time - last.at;
-      if (this.planes.includes(q) && gap < RUNWAY_GAP && Math.abs(q.z) < 1500) this.warn('conflict', [q.id, p.id], `${p.id} rolled too close behind ${q.id}`, -80);
+    const l = lineOf(p.rwy), by = this.flow.leave?.[p.rwy]; if (by) p.leave = this.random.pick(by);
+    for (const last of this.rolls(p)) {
+      const q = last.plane, gap = Math.hypot(q.x - p.x, q.z - p.z), ago = this.time - last.at;
+      if (lineOf(q.rwy) === l && this.planes.includes(q) && gap < RUNWAY_GAP) this.warn('conflict', [q.id, p.id], `${p.id} rolled too close behind ${q.id}`, -80);
       const need = wakeSeconds(q.type.wake, p.type.wake);
       if (need && ago < need - 2) this.warn('wake', [q.id, p.id], `${p.id} rolled into the wake of ${q.id}`, -90);
     }
-    this.lastDeparture = { plane: p, at: this.time };
+    this.departures.set(l, { plane: p, at: this.time });
     if (this.scenario.curfew !== null && this.clock > this.scenario.curfew) this.note('curfew', [p.id], `${p.id} left after the curfew`, -150);
   }
 
@@ -775,8 +795,8 @@ export class World {
     const wanted = clamp(spare * (air > want ? 1 : 0.62) + (air - want) * 0.004, 0.02, 0.24);
     p.climb += (wanted - p.climb) * (1 - Math.exp(-STEP / 2.4));
     p.v += flying(p.type, { ...shape, climb: p.climb }) * STEP;
-    const past = Math.max(-p.x, p.x - RUNWAY.length);
-    const dir = direction(this.end) === 1 ? 0 : Math.PI;
+    const l = lineOf(p.rwy), s = onLine(l, p.x, p.z)[0], past = Math.max(-s, s - l.length);
+    const dir = heading(p.rwy);
     const turn = past > 1400 && p.alt > 180 ? wrap(dir + p.leave - p.h) : 0;
     const bank = clamp(turn * 1.4, -0.36, 0.36);
     p.roll += (bank + gust * 0.03 - p.roll) * STEP * 0.7;
@@ -799,9 +819,9 @@ export class World {
   // ---- watching for trouble
   private scoreLanding(p: Plane): void {
     this.note('landed', [p.id], `${p.id} landed`, 100);
-    const q = this.lastDeparture?.plane;
-    if (q && this.planes.includes(q) && q.phase !== 'roll' && this.time - this.lastDeparture!.at < 70) {
-      const ahead = Math.abs(q.x - p.x);
+    const last = this.departures.get(lineOf(p.rwy)), q = last?.plane;
+    if (q && this.planes.includes(q) && q.phase !== 'roll' && this.time - last.at < 70) {
+      const ahead = Math.hypot(q.x - p.x, q.z - p.z);
       if (ahead < RUNWAY_GAP) this.warn('conflict', [p.id, q.id], `${p.id} landed ${Math.round(ahead / 0.3048 / 100) * 100} ft behind ${q.id}`, -80);
     }
   }

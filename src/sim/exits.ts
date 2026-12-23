@@ -1,5 +1,5 @@
 // Which ways off the runway a landing plane can still make.
-import { CONNECTORS, RUNWAY, direction } from './network.ts';
+import { CONNECTORS, direction, lineOf, onLine } from './network.ts';
 import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
 
@@ -7,9 +7,10 @@ import type { World } from './world.ts';
 export interface Exit { id: string; at: number; need: number }
 
 /** Has a landed plane begun its turn off the centreline? From here on its exit is settled. */
-export function turnedOff(world: World, p: Plane): boolean {
+export function turnedOff(p: Plane): boolean {
   if (p.phase !== 'rollout' || !p.exit) return false;
-  return (CONNECTORS[p.exit]!.exits[world.end]!.path[0]![0] - p.x) * direction(world.end) < 4;
+  const l = lineOf(p.rwy);
+  return (onLine(l, ...CONNECTORS[p.exit]!.exits[p.rwy]!.path[0]!)[0] - onLine(l, p.x, p.z)[0]) * direction(p.rwy) < 4;
 }
 /** The hold line this side of the runway, when the way ahead crosses it and nobody has said so yet. */
 export function crossingAhead(p: Plane) {
@@ -22,17 +23,17 @@ export const farSide = (p: Plane): string | undefined => { const near = crossing
 
 /** Nearest first. */
 export function openExits(world: World, p: Plane, brake: number): Exit[] {
-  const d = direction(world.end);
+  const d = direction(p.rwy), l = lineOf(p.rwy);
   const onGround = p.phase === 'rollout';
-  const from = onGround ? p.x : RUNWAY.thresholds[world.end] + d * 480;
+  const from = onGround ? onLine(l, p.x, p.z)[0] : l.thresholds[p.rwy]! + d * 480;
   const v = onGround ? p.v : p.type.approach - world.headwind;
   return Object.values(CONNECTORS).flatMap((c) => {
-    const e = c.exits[world.end];
+    const e = c.exits[p.rwy];
     if (!e) return [];
-    const run = (e.path[0]![0] - from) * d - (onGround ? 15 : 40);
+    const at = onLine(l, ...e.path[0]!)[0], run = (at - from) * d - (onGround ? 15 : 40);
     if (run < 5) return [];
     const need = (v * v - e.speed ** 2) / (2 * run);
-    return need <= brake ? [{ id: c.id, at: e.path[0]![0], need }] : [];
+    return need <= brake ? [{ id: c.id, at, need }] : [];
   }).sort((a, b) => (a.at - b.at) * d);
 }
 /** Over the threshold: the exit the player asked for, unless someone has stopped in it; else the pilot's own choice. */

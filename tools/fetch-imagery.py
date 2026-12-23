@@ -4,7 +4,7 @@ import math, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from osm_frame import Frame, load
-from areas import AREAS
+from areas import ABOUT, AREAS
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 f = Frame(load('airfield'))
 R = 6378137.0
@@ -28,7 +28,7 @@ def tile(lat, lon, z):
     n = 2 ** z; t = math.radians(lat)
     return int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(t)) / math.pi) / 2 * n)
 for z, r in ((13, 9000), (10, 45000)):
-    ps = [tile(*lonlat(x, y), z) for x in (1430 - r * 1.2, 1430 + r * 1.2) for y in (-r * 1.2, r * 1.2)]
+    ps = [tile(*lonlat(x, y), z) for x in (ABOUT[0] - r * 1.2, ABOUT[0] + r * 1.2) for y in (ABOUT[1] - r * 1.2, ABOUT[1] + r * 1.2)]
     for i in range(min(p[0] for p in ps), max(p[0] for p in ps) + 1):
         for j in range(min(p[1] for p in ps), max(p[1] for p in ps) + 1):
             jobs.append((f'{OUT}/dem_{z}_{i}_{j}.png', f'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{i}/{j}.png'))

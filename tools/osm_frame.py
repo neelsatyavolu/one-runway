@@ -1,7 +1,11 @@
 """OpenStreetMap extracts in the runway frame (see extract_airfield.py)."""
 import json, math, os
-ROOT = os.path.join(os.path.dirname(__file__), '..', 'data', 'ksan')
-LENGTH = 2865.4
+AIRPORT = os.environ.get('AIRPORT', 'ksan')
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', AIRPORT)
+WORLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', {'ksan': 'world', 'ksfo': 'world-sfo'}[AIRPORT])
+LENGTH = {'ksan': 2865.4, 'ksfo': 11870 * .3048}[AIRPORT]
+# San Francisco is laid out along 10L/28R, whose pavement ends are surveyed (FAA NASR, 26 Nov 2026)
+SURVEYED = {'ksfo': ((37.62873872, -122.39339186), (37.61353361, -122.35714111))}
 
 def load(name):
     p = os.path.join(ROOT, 'raw', name + '.json')
@@ -14,7 +18,7 @@ def runway_ends(elements):
 
 class Frame:
     def __init__(self, elements):
-        west, east = runway_ends(elements)
+        west, east = SURVEYED.get(AIRPORT) or runway_ends(elements)
         self.lat0, self.lon0 = west
         self.ky = 110_900.0 ; self.kx = 111_320.0 * math.cos(math.radians(west[0]))
         dx, dn = self._en(*east)

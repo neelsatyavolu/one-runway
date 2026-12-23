@@ -1,35 +1,69 @@
 // The airport as a graph: taxiways, runway connectors, stands, and the small exclusive zones
 // ("blocks") that keep ground traffic apart.
-import raw from '../../data/ksan/network.json' with { type: 'json' };
-import { type P2, dist, pointToSegment, wrap } from './geom.ts';
+import { network } from './airport.ts';
+import { type P2, dist, wrap } from './geom.ts';
 
-export type RunwayEnd = '27' | '09';
+/** One end of a runway, as painted on it: '27', '28L'. */
+export type RunwayEnd = string;
+/** A runway from its low end to its high one. `u` points along it; `v`, across it, is u turned a quarter from x towards z. */
+export interface Line { id: string; low: RunwayEnd; high: RunwayEnd; origin: P2; u: P2; length: number; width: number; thresholds: Readonly<Record<RunwayEnd, number>>; glide: Readonly<Record<RunwayEnd, number>> }
+/** Where departures join: the connector and the end they leave from. `from`: only for stands on that side of the first runway. */
+export interface Spot { at: string; end: RunwayEnd; from?: 1 | -1; crossing?: boolean }
+/** Which way the airport works: who lands where, who leaves from where, and what it turns into when the wind does. */
+export interface Flow { arrive: readonly RunwayEnd[]; depart: readonly RunwayEnd[]; spots: readonly Spot[]; turnsTo?: string; leave?: Readonly<Record<RunwayEnd, readonly number[]>>; sides?: Readonly<Record<RunwayEnd, 1 | -1>> }
 export interface Edge { index: number; a: string; b: string; via: string; span: number; points: P2[]; length: number }
 export interface Connector {
   id: string; hold: P2; links: string[];
   entries: Partial<Record<RunwayEnd, P2[]>>;
   exits: Partial<Record<RunwayEnd, { path: P2[]; speed: number }>>;
   cross: string | null;
-  side: 1 | -1; // 1 south, -1 north
+  side: 1 | -1; // of its runway: 1 where v points
+  line: string;
 }
-export interface Stand { id: string; stop: P2; heading: number; span: number; area: 'T1' | 'T2' | 'cargo' | 'ga'; node: string }
+export interface Stand { id: string; stop: P2; heading: number; span: number; area: string; node: string }
 
 interface Raw {
-  runway: { length: number; width: number; thresholds: Record<RunwayEnd, number>; glide: Record<RunwayEnd, number>; bearing: number };
+  runways: Line[];
+  flows: Record<string, Flow>;
+  bearing: number;
+  tastes: Readonly<Record<string, number>>[];
+  /** In line, but a wide jet turning off the first to its gate sweeps its wing over the second. */
+  wings?: [string, string][];
   nodes: Record<string, P2>;
   edges: { a: string; b: string; via: string; span: number; bends: P2[] }[];
-  connectors: Record<string, Omit<Connector, 'id' | 'side'>>;
+  connectors: Record<string, Omit<Connector, 'id' | 'side' | 'line'> & { line?: string }>;
   stands: Record<string, Omit<Stand, 'id'>>;
 }
-const data = raw as unknown as Raw;
+const data = network as Raw;
 
-export const RUNWAY = data.runway;
+export const LINES: readonly Line[] = data.runways;
+export const FLOWS = data.flows;
+export const TASTES = data.tastes;
+/** Degrees from north of the x axis. */
+export const BEARING = data.bearing;
+/** The first runway, along the x axis. */
+export const RUNWAY = LINES[0]!;
+const byEnd = new Map(LINES.flatMap((l) => [[l.low, l], [l.high, l]] as const));
+export const lineOf = (end: RunwayEnd): Line => byEnd.get(end)!;
+export const lineNamed = (id: string): Line => LINES.find((l) => l.id === id)!;
+/** Metres along the runway from its low end, and across it. */
+export const onLine = (l: Line, x: number, z: number): P2 => { const a = x - l.origin[0], b = z - l.origin[1]; return [a * l.u[0] + b * l.u[1], b * l.u[0] - a * l.u[1]]; };
+export const offLine = (l: Line, s: number, t: number): P2 => [l.origin[0] + s * l.u[0] - t * l.u[1], l.origin[1] + s * l.u[1] + t * l.u[0]];
+/** Which way traffic moves on the runway: -1 toward its low end (27), 1 toward its high one (09). */
+export const direction = (end: RunwayEnd): 1 | -1 => (end === lineOf(end).high ? -1 : 1);
+/** The heading flown on it. */
+export const heading = (end: RunwayEnd): number => { const u = lineOf(end).u; return direction(end) === 1 ? Math.atan2(u[1], u[0]) : Math.atan2(-u[1] + 0, -u[0]); };
+/** Where other runways cross this one: metres along each. */
+const meet = new Map(LINES.map((l) => [l.id, LINES.flatMap((m) => { const det = l.u[0] * m.u[1] - l.u[1] * m.u[0]; if (Math.abs(det) < 0.2) return []; const dx = m.origin[0] - l.origin[0], dz = m.origin[1] - l.origin[1], s = (dx * m.u[1] - dz * m.u[0]) / det, o = (dx * l.u[1] - dz * l.u[0]) / det; return s > 0 && s < l.length && o > 0 && o < m.length ? [{ line: m, s, other: o }] : []; })]));
+export const crossings = (l: Line): readonly { line: Line; s: number; other: number }[] => meet.get(l.id)!;
+/** Side by side and so close that the wake of one drifts to the other. */
+export const beside = (l: Line, m: Line): boolean => l !== m && Math.abs(l.u[0] * m.u[1] - l.u[1] * m.u[0]) < 0.05 && Math.abs(onLine(l, ...m.origin)[1]) < 760;
 export const NODES: Readonly<Record<string, P2>> = {
   ...data.nodes,
   ...Object.fromEntries(Object.entries(data.connectors).map(([id, c]) => [`H:${id}`, c.hold])),
 };
 export const CONNECTORS: Readonly<Record<string, Connector>> = Object.fromEntries(
-  Object.entries(data.connectors).map(([id, c]) => [id, { ...c, id, side: c.hold[1] > 0 ? 1 : -1 }]));
+  Object.entries(data.connectors).map(([id, c]) => { const line = c.line ?? RUNWAY.id; return [id, { ...c, id, line, side: onLine(lineNamed(line), ...c.hold)[1] > 0 ? 1 : -1 }]; }));
 export const STANDS: Readonly<Record<string, Stand>> = Object.fromEntries(
   Object.entries(data.stands).map(([id, s]) => [id, { ...s, id }]));
 
@@ -91,8 +125,7 @@ function pieceOf(points: readonly P2[], from: number, to: number): P2[] {
   return out;
 }
 
-/** In line, but a wide jet turning off the first to its gate sweeps its wing over the second. */
-const WING = [['n:n48', 'n:n49']];
+const WING = data.wings ?? [];
 /** Blocks of different taxiways that are too close for two planes at once. */
 export const CONFLICTS: ReadonlyMap<string, readonly string[]> = (() => {
   const CLEARANCE = 33;
@@ -132,7 +165,3 @@ export const CONFLICTS: ReadonlyMap<string, readonly string[]> = (() => {
     return false;
   }
 })();
-
-export const nearestOnRunway = (p: P2): number => pointToSegment(p, [0, 0], [RUNWAY.length, 0]);
-/** Which way traffic moves on the runway: -1 toward smaller x (27), 1 toward larger (09). */
-export const direction = (end: RunwayEnd): 1 | -1 => (end === '27' ? -1 : 1);

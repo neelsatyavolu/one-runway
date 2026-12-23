@@ -2,62 +2,78 @@
 // what a sensible call would be. It plays by the rules but never cleverly.
 import { commandsFor, give } from '../commands/commands.ts';
 import { NM, wakeMiles, wakeSeconds } from './aircraft.ts';
-import { RUNWAY } from './network.ts';
+import { farSide } from './exits.ts';
+import { CONNECTORS, type Line, type RunwayEnd, crossings, direction, lineNamed, lineOf, onLine } from './network.ts';
 import type { Plane } from './plane.ts';
 import { RUNWAY_GAP, type World } from './world.ts';
 
 export class Autopilot {
   private readonly world: World;
   private last = 0;
-  private lastRoll: { plane: Plane; at: number } | null = null;
+  /** The last plane sent off each runway. */
+  private readonly sent = new Map<Line, Plane>();
   constructor(world: World) { this.world = world; }
 
   step(): void {
     const w = this.world;
     if (w.time - this.last < 1) return;
     this.last = w.time;
-    const can = (p: Plane, id: string) => commandsFor(w, p).some((c) => c.id === id);
-    const toGo = (p: Plane) => p.air!.threshold - p.air!.s;
-    const inbound = w.planes.filter((p) => p.phase === 'pattern' || p.phase === 'final').sort((a, b) => toGo(a) - toGo(b));
+    for (const end of w.flow.arrive) this.bringIn(end);
+    for (const p of w.planes) if ((p.phase === 'ready' && p.delay < 0) || (p.phase === 'taxiIn' && !p.routed)) {
+      const open = w.taxiChoices(p).filter((c) => !w.routeBlocked(p, c.route)).sort((a, b) => this.queue(a.target) - this.queue(b.target))[0];
+      if (open) give(w, p, 'taxi', open.id);
+    }
+    const crossed = new Set<Line>();
+    for (const p of w.planes) if (can(w, p, 'cross') && p.v < 0.3) {
+      const line = lineNamed(CONNECTORS[farSide(p)!.slice(2)]!.line); if (crossed.has(line)) continue;
+      if (this.next(line).seconds > 38 && !w.occupants(undefined, line).length) { give(w, p, 'cross'); crossed.add(line); }
+    }
+    for (const end of new Set(w.flow.depart)) if (!crossed.has(lineOf(end))) this.sendOff(end);
+  }
+  /** With several runways to leave from, planes go where fewer wait. */
+  private queue(target: string): number { const w = this.world; return target.startsWith('H:') && w.flow.depart.length > 1 ? w.planes.filter((q) => !q.arrival && q.routed && q.phase !== 'climb' && q.rwy === w.endAt(target.slice(2))).length : 0; }
+  private bringIn(end: RunwayEnd): void {
+    const w = this.world, inbound = w.planes.filter((p) => (p.phase === 'pattern' || p.phase === 'final') && p.rwy === end).sort((a, b) => toGo(a) - toGo(b));
     inbound.forEach((p, i) => {
       const lead = inbound[i - 1];
       if (lead) {
         const need = Math.max(3.4, wakeMiles(lead.type.wake, p.type.wake) + 0.4) * NM, gap = toGo(p) - toGo(lead);
         if (gap < need) {
-          if (can(p, 'extend') && gap < need * 0.8) give(w, p, 'extend');
-          else if (can(p, 'slow')) give(w, p, 'slow');
-          if (can(lead, 'fast') && lead.speedMode === 'normal') give(w, lead, 'fast');
+          if (can(w, p, 'extend') && gap < need * 0.8) give(w, p, 'extend');
+          else if (can(w, p, 'slow')) give(w, p, 'slow');
+          if (can(w, lead, 'fast') && lead.speedMode === 'normal') give(w, lead, 'fast');
         }
       }
       if (i === 0 && p.phase === 'final' && !p.cleared && toGo(p) < 5 * NM) give(w, p, 'land');
     });
-    const next = inbound.find((p) => Math.abs(p.z) < 1500);
-    const seconds = next ? toGo(next) / Math.max(next.v * 0.93, 50) : 999;
-    const busy = w.occupants();
-    for (const p of w.planes) {
-      if ((p.phase === 'ready' && p.delay < 0) || (p.phase === 'taxiIn' && !p.routed)) {
-        const open = w.taxiChoices(p).find((c) => !w.routeBlocked(p, c.route));
-        if (open) give(w, p, 'taxi', open.id);
-      }
-      if (can(p, 'cross') && p.v < 0.3 && seconds > 38 && !w.occupants().length) { give(w, p, 'cross'); return; }
-    }
-    const roll = w.planes.find((p) => p.phase === 'roll' || p.phase === 'climb' && this.lastRoll?.plane === p);
-    const room = !roll || (roll.phase === 'climb' && Math.abs(roll.x - (w.end === '27' ? RUNWAY.length : 0)) > RUNWAY_GAP + 700);
-    const lined = w.planes.find((p) => p.phase === 'lined' && !p.takeoff);
-    const queue = w.planes.filter((p) => p.phase === 'holding').sort((a, b) => a.since - b.since);
-    const wakeOk = (p: Plane) => !this.lastRoll || w.time - this.lastRoll.at > wakeSeconds(this.lastRoll.plane.type.wake, p.type.wake) + 1;
-    const send = (p: Plane) => { give(w, p, 'takeoff'); this.lastRoll = { plane: p, at: w.time }; };
-    const crosser = w.planes.some((p) => can(p, 'cross') && p.v < 0.3 && p.waiting > 40);
-    if (lined) { if (room && wakeOk(lined) && !busy.some((q) => q !== lined)) send(lined); return; }
+  }
+  /** The next plane down that uses this runway or goes over it. */
+  private next(line: Line): { seconds: number } {
+    const w = this.world, over = new Set([line, ...crossings(line).map((c) => c.line)]);
+    const times = w.planes.filter((p) => (p.phase === 'pattern' || p.phase === 'final') && over.has(lineOf(p.rwy)) && Math.abs(w.across(p)) < 1500).map((p) => toGo(p) / Math.max(p.v * 0.93, 50));
+    return { seconds: Math.min(999, ...times) };
+  }
+  private sendOff(end: RunwayEnd): void {
+    const w = this.world, line = lineOf(end), { seconds } = this.next(line), busy = w.occupants(undefined, line), last = this.sent.get(line) ?? null;
+    const mine = w.planes.filter((p) => p.rwy === end && !p.arrival), roll = mine.find((p) => p.phase === 'roll' || p.phase === 'climb' && last === p);
+    const room = !roll || (roll.phase === 'climb' && (onLine(line, roll.x, roll.z)[0] - (direction(end) === -1 ? line.length : 0)) * direction(end) > RUNWAY_GAP + 700);
+    const lined = mine.find((p) => p.phase === 'lined' && !p.takeoff);
+    const queue = mine.filter((p) => p.phase === 'holding').sort((a, b) => a.since - b.since);
+    const wakeOk = (p: Plane) => w.rolls(p).every((r) => w.time - r.at > wakeSeconds(r.plane.type.wake, p.type.wake) + 1), clear = (p: Plane) => !w.acrossFrom(p);
+    const send = (p: Plane, how: 'takeoff' | 'immediate') => { give(w, p, how); this.sent.set(line, p); };
+    const crosser = w.planes.some((p) => can(w, p, 'cross') && p.v < 0.3 && p.waiting > 40 && CONNECTORS[farSide(p)!.slice(2)]!.line === line.id);
+    if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).length ? 52 : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
     const first = queue[0];
     if (!first || crosser) return;
     const heavy = first.type.wake === 'heavy' ? 14 : 0;
     // while a landing plane is still slowing down, the next departure can already line up behind it
     const landing = busy.length === 1 && busy[0]!.phase === 'rollout' && busy[0]!.v < 60;
     if (landing && seconds > 82 + heavy && wakeOk(first)) give(w, first, 'lineup');
-    else if (!busy.length && room && wakeOk(first)) {
-      if (seconds > 74 + heavy) send(first);
-      else if (seconds > 60 && !heavy) { give(w, first, 'immediate'); this.lastRoll = { plane: first, at: w.time }; }
+    else if (!busy.length && room && wakeOk(first) && clear(first)) {
+      if (seconds > 74 + heavy) send(first, 'takeoff');
+      else if (seconds > 60 && !heavy) send(first, 'immediate');
     }
   }
 }
+const can = (w: World, p: Plane, id: string): boolean => commandsFor(w, p).some((c) => c.id === id);
+const toGo = (p: Plane): number => p.air!.threshold - p.air!.s;

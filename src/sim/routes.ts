@@ -1,5 +1,5 @@
 // Finding ways across the airport, and the small set of named routes the player chooses between.
-import { BLOCKS, CONNECTORS, EDGES, NODES, edgesAt, isCrossing, leaving, other, pointsFrom, reaching } from './network.ts';
+import { BLOCKS, CONNECTORS, EDGES, NODES, TASTES, edgesAt, isCrossing, leaving, other, pointsFrom, reaching } from './network.ts';
 import { type P2, wrap } from './geom.ts';
 
 export interface Leg { edge: number; from: string }
@@ -113,11 +113,6 @@ export function routeBlocks(route: Route): BlockSpan[] {
   }
   return out;
 }
-
-/** Different ways of weighing the taxiways; each may give another sensible route. */
-const TASTES: readonly Readonly<Record<string, number>>[] = [
-  {}, { A: 0.55 }, { B: 0.6, A: 2.2 }, { D: 0.45 }, { A: 0.55, D: 0.4 }, { P: 0.4 }, { X: 0.4 }, { A5: 0.05, A: 0.8 }, { A7: 0.05, A: 0.8 }, { J: 0.4 },
-];
 
 export interface Choice { id: string; label: string; route: Route; target: string }
 

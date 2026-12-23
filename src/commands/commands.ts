@@ -1,6 +1,6 @@
 // What the controller can say to a plane right now, and what the pilot answers.
 import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
-import { CONNECTORS } from '../sim/network.ts';
+import { CONNECTORS, lineNamed } from '../sim/network.ts';
 import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
 import type { Plane, SpeedMode } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -34,7 +34,7 @@ export function commandsFor(world: World, p: Plane): Command[] {
     case 'pattern': {
       if (!p.cleared) out.push(C('land', '1', 'Clear to land', { main: milesOut(p) < 7 }));
       speeds();
-      const { canMove, now } = baseRange(p, world.end);
+      const { canMove, now } = baseRange(p);
       if (canMove && p.air!.base < FURTHEST_BASE) out.push(C('extend', '5', 'Extend approach'));
       if (canMove && now < p.air!.base - 100) out.push(C('turn', '6', 'Turn in now'));
       if (p.exit) out.push(C('exit', '7', p.exitChosen ? `Exit ${p.exit}` : 'Choose exit', { opens: 'exits' }));
@@ -48,8 +48,8 @@ export function commandsFor(world: World, p: Plane): Command[] {
       out.push(C('around', '9', 'Go around', { danger: true }));
       break;
     case 'flare': case 'rollout':
-      if (!turnedOff(world, p)) out.push(C('exit', '7', 'Choose exit', { opens: 'exits', main: !p.exitChosen }));
-      if (!p.hustle && !turnedOff(world, p)) out.push(C('expedite', '2', 'Expedite'));
+      if (!turnedOff(p)) out.push(C('exit', '7', 'Choose exit', { opens: 'exits', main: !p.exitChosen }));
+      if (!p.hustle && !turnedOff(p)) out.push(C('expedite', '2', 'Expedite'));
       out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi route', { opens: 'routes' }));
       break;
     case 'taxiIn': case 'taxiOut': case 'crossing': {
@@ -85,7 +85,7 @@ export interface Reply { ok: boolean; text: string }
 /** Say it. `choice` is an exit for 'exit', or a route id for 'taxi'. */
 export function give(world: World, p: Plane, id: CommandId, choice?: string): Reply {
   if (!commandsFor(world, p).some((c) => c.id === id)) return { ok: false, text: 'Not possible now' };
-  const end = world.end, me = p.id;
+  const end = p.rwy, me = p.id;
   const said = (tower: string, pilot: string, ok = true): Reply => {
     world.tell(p, `${me}, ${tower}`);
     const text = `${pilot[0]!.toUpperCase()}${pilot.slice(1)}, ${me}`;
@@ -104,12 +104,12 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       return said(t, r);
     }
     case 'extend':
-      moveBase(p, end, Math.min(FURTHEST_BASE, Math.max(p.air!.base, baseRange(p, end).now) + EXTEND));
+      moveBase(p, Math.min(FURTHEST_BASE, Math.max(p.air!.base, baseRange(p).now) + EXTEND));
       return said('extend your downwind', 'extending');
     case 'turn': {
-      const { now } = baseRange(p, end);
+      const { now } = baseRange(p);
       const others = Math.min(now, p.air!.base);
-      moveBase(p, end, others);
+      moveBase(p, others);
       return said('turn base now', 'turning base');
     }
     case 'around':
@@ -135,7 +135,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     case 'taxi': {
       const list = world.taxiChoices(p), pick = list.find((c) => c.id === choice) ?? (choice ? undefined : list[0]);
       if (!pick) return { ok: false, text: 'That route is no longer open' };
-      const early = p.arrival && p.phase !== 'taxiIn' && !turnedOff(world, p);
+      const early = p.arrival && p.phase !== 'taxiIn' && !turnedOff(p);
       if (!early) {
         const by = world.routeBlocked(p, pick.route);
         if (by) return { ok: false, text: `Blocked by ${by}: they would meet head-on` };
@@ -146,14 +146,14 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
         if (p.phase === 'rollout') world.buildRollout(p);
       } else world.assign(p, pick.route);
       const by = words ? ` via ${words}` : '';
-      return said(p.arrival ? `taxi to gate ${p.stand}${by}` : `runway ${end} at ${pick.target.slice(2)}, taxi${by}`, words ? `via ${words}` : p.arrival ? `gate ${p.stand}` : `runway ${end}`);
+      return said(p.arrival ? `taxi to gate ${p.stand}${by}` : `runway ${p.rwy} at ${pick.target.slice(2)}, taxi${by}`, words ? `via ${words}` : p.arrival ? `gate ${p.stand}` : `runway ${p.rwy}`);
     }
     case 'hold': p.holdPosition = true; return said('hold position', 'holding');
     case 'continue': p.holdPosition = false; return said('continue', 'continuing');
     case 'cross': {
-      const roll = world.rollingAt(p.x, p); if (roll) return said(`cross runway ${end}`, `unable, ${roll.id} is taking off`, false);
-      const over = farSide(p), met = over && world.blocks.blocker(`n:${over}`, me); if (met) return said(`cross runway ${end}`, `unable, ${met} is in the way at ${over.slice(2)}`, false);
-      world.cross(p); return said(`cross runway ${end}`, `crossing ${end}`);
+      const over = farSide(p)!, line = lineNamed(CONNECTORS[over.slice(2)]!.line), what = world.inUse(line), roll = world.rollingAt(p, line); if (roll) return said(`cross runway ${what}`, `unable, ${roll.id} is taking off`, false);
+      const met = world.blocks.blocker(`n:${over}`, me); if (met) return said(`cross runway ${what}`, `unable, ${met} is in the way at ${over.slice(2)}`, false);
+      world.cross(p); return said(`cross runway ${what}`, `crossing ${what}`);
     }
     case 'lineup': world.startEntering(p); return said(`runway ${end}, line up and wait`, `line up and wait ${end}`);
     case 'takeoff':

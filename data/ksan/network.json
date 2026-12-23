@@ -1,6 +1,19 @@
 {
 "source": "FAA airport diagram (public domain); (c) OpenStreetMap contributors, ODbL",
-"runway": {
+"bearing": 106.02,
+"runways": [
+{
+"id": "09/27",
+"low": "09",
+"high": "27",
+"origin": [
+0,
+0
+],
+"u": [
+1,
+0
+],
 "length": 2865.4,
 "width": 61,
 "thresholds": {
@@ -10,9 +23,124 @@
 "glide": {
 "27": 3.5,
 "09": 3.3
+}
+}
+],
+"flows": {
+"27": {
+"arrive": [
+"27"
+],
+"depart": [
+"27"
+],
+"turnsTo": "09",
+"spots": [
+{
+"at": "B1",
+"end": "27",
+"from": 1
 },
-"bearing": 106.02
+{
+"at": "B2",
+"end": "27",
+"from": 1
 },
+{
+"at": "B4",
+"end": "27",
+"from": 1
+},
+{
+"at": "C1",
+"end": "27",
+"from": -1
+},
+{
+"at": "C2",
+"end": "27",
+"from": -1
+},
+{
+"at": "C3",
+"end": "27",
+"from": -1
+},
+{
+"at": "C4",
+"end": "27",
+"from": -1
+}
+]
+},
+"09": {
+"arrive": [
+"09"
+],
+"depart": [
+"09"
+],
+"turnsTo": "27",
+"spots": [
+{
+"at": "B10",
+"end": "09",
+"from": 1
+},
+{
+"at": "B9",
+"end": "09",
+"from": 1
+},
+{
+"at": "B10",
+"end": "09",
+"crossing": true,
+"from": -1
+}
+]
+}
+},
+"tastes": [
+{},
+{
+"A": 0.55
+},
+{
+"B": 0.6,
+"A": 2.2
+},
+{
+"D": 0.45
+},
+{
+"A": 0.55,
+"D": 0.4
+},
+{
+"P": 0.4
+},
+{
+"X": 0.4
+},
+{
+"A5": 0.05,
+"A": 0.8
+},
+{
+"A7": 0.05,
+"A": 0.8
+},
+{
+"J": 0.4
+}
+],
+"wings": [
+[
+"n:n48",
+"n:n49"
+]
+],
 "nodes": {
 "B42": [
 42,
