@@ -4,7 +4,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, Group, InstancedBufferAt
 import { patch } from './shared.ts';
 
 /** `homes`: x, z, length and depth in decimetres, heading in hundredths, height in decimetres, roof colour, 1 for a flat roof. */
-export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number] }[]; trees: readonly number[] }
+export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number]; pier?: 1 }[]; trees: readonly number[] }
 const STEP = 8, EAVE = 0.68, SINK = 0.5;
 
 /** One metre long, deep and high above the ground, going half as far again below it for slopes. */
@@ -18,18 +18,18 @@ function shape(flat: boolean): BufferGeometry {
     face([-e, EAVE, e], [e, EAVE, e], [r, 1, 0], [-r, 1, 0]); face([e, EAVE, -e], [-e, EAVE, -e], [-r, 1, 0], [r, 1, 0]);
     face([e, EAVE, e], [e, EAVE, -e], [r, 1, 0]); face([-e, EAVE, -e], [-e, EAVE, e], [-r, 1, 0]);
   }
-  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(at, 3)); g.computeVertexNormals(); return g;
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(at, 3)); g.computeVertexNormals(); g.setAttribute('crown', new Float32BufferAttribute(new Float32Array(at.length / 3).fill(top), 1)); return g;
 }
 const WALLS = [0xd9cfbd, 0xe6e0d2, 0xcbb99b, 0xb9b4a6, 0xd8c3a5, 0xc7cdc9, 0xe9e6de, 0xb08f74];
 const TILES = [0x8a4a30, 0x77563f, 0x6b6259, 0x9a5a3c, 0x59544f, 0x7d7468];
 
 const material = () => patch(new MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.7 }), {
-  key: 'homes', vertexPars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; attribute vec3 roof;',
+  key: 'homes', vertexPars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; varying float vTall; attribute vec3 roof; attribute float crown;',
   vertex: `vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vAt = vec3((abs(normal.x) > .5 ? position.z * size.z : position.x * size.x), position.y * size.y, abs(normal.x) > .5 ? size.z : size.x);
-    vWall = 1. - step(.2, normal.y); vRoof = roof; vSeed = fract(instanceMatrix[3].x * .137 + instanceMatrix[3].z * .071);`,
-  pars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; float gPane = 0.; float gLit = 0.;',
+    vTall = crown * size.y; vWall = 1. - step(.2, normal.y); vRoof = roof; vSeed = fract(instanceMatrix[3].x * .137 + instanceMatrix[3].z * .071);`,
+  pars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; varying float vTall; float gPane = 0.; float gLit = 0.;',
   color: `if (vWall > .5) {
-      float n = max(1., floor(vAt.z / 3.1)), u = (vAt.x / vAt.z + .5) * n, storey = floor(vAt.y / 2.9), v = vAt.y - storey * 2.9; vec2 w = vec2(fwidth(u) * 3.1, fwidth(vAt.y)); float cell = hash12(vec2(floor(u), storey) + vSeed * 91.);
+      float n = max(1., floor(vAt.z / 3.1)), u = (vAt.x / vAt.z + .5) * n, floors = max(1., floor(vTall / 2.9 + .5)), high = vTall / floors, storey = floor(vAt.y / high), v = (vAt.y - storey * high) * 2.9 / high; vec2 w = vec2(fwidth(u) * 3.1, fwidth(vAt.y)); float cell = hash12(vec2(floor(u), storey) + vSeed * 91.);
       float side = (1. - smoothstep(.62 - max(w.x, .03), .62, abs(fract(u) - .5) * 3.1)), up = smoothstep(.9, .9 + max(w.y, .03), v) * (1. - smoothstep(2.15 - max(w.y, .03), 2.15, v)); gPane = side * up * step(.22, cell) * step(0., vAt.y); gLit = cell;
       diffuseColor.rgb *= .86 + .28 * texture2D(uNoise, vec2(vAt.x, vAt.y) / 5. + vSeed).b; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .037, .045), gPane);
     } else { diffuseColor.rgb = vRoof * (.75 + .5 * texture2D(uNoise, vWorld.xz / 6.).b); diffuseColor.rgb *= 1. - .22 * stripe(vWorld.y, .34, 0., .07) * shown(.3); }`,

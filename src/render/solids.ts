@@ -42,15 +42,15 @@ export class Builder {
     this.ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
     return this;
   }
-  /** Walls and a flat roof over an outline. Wall uv: metres along, metres up. Roof uv: -1, seed. */
-  prism(outline: readonly (readonly [number, number])[], y0: number, y1: number, wall: RGB, roof: RGB, seed = 0): this {
+  /** Walls and a flat roof over an outline. Wall uv: metres along, metres up (or from `low` to `high`). Roof uv: -1, seed. */
+  prism(outline: readonly (readonly [number, number])[], y0: number, y1: number, wall: RGB, roof: RGB, seed = 0, low = 0, high = y1 - y0): this {
     const pts = outline.map(([x, z]) => new Vector2(x, z));
     if (ShapeUtils.area(pts) < 0) pts.reverse(); // counted anticlockwise in x, z
     let along = seed * 7;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i]!, b = pts[(i + 1) % pts.length]!, L = a.distanceTo(b); if (L < 0.05) continue;
       const nx = (b.y - a.y) / L, nz = -(b.x - a.x) / L;
-      this.quad(new Vector3(a.x, y0, a.y), new Vector3(a.x, y1, a.y), new Vector3(b.x, y1, b.y), new Vector3(b.x, y0, b.y), new Vector3(nx, 0, nz), wall, [along, 0, along, y1 - y0, along + L, y1 - y0, along + L, 0]);
+      this.quad(new Vector3(a.x, y0, a.y), new Vector3(a.x, y1, a.y), new Vector3(b.x, y1, b.y), new Vector3(b.x, y0, b.y), new Vector3(nx, 0, nz), wall, [along, low, along, high, along + L, high, along + L, low]);
       along += L;
     }
     const base = this.p.length / 3;

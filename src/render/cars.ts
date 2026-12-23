@@ -12,7 +12,8 @@ import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts'
 
 interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number }
 interface Car { lane: Lane; s: number; v: number; i: number; kind: Kind; colour: readonly number[] }
-export const PAINT = [0xd8dadb, 0x9ea2a6, 0x2a2c2f, 0x16181a, 0x7d1414, 0x1c3557, 0xb9bcc0, 0xf0f0ee];
+/** In the shares they are sold in: a quarter white, a fifth each black and grey, silver, and a few in colour. */
+export const PAINT = [0xf0f0ee, 0xf0f0ee, 0xe6e6e2, 0xd8dadb, 0x16181a, 0x16181a, 0x1c1e21, 0x3c4045, 0x52565b, 0x6b7075, 0x9ea2a6, 0xb9bcc0, 0xa9adb1, 0x1c3557, 0x2f4a68, 0x7d1414, 0x35403c];
 
 function lanes(roads: readonly Road[], height: (x: number, z: number) => number): Lane[] {
   const out: Lane[] = [];

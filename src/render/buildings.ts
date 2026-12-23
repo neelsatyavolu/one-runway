@@ -5,7 +5,8 @@ import { SHAPES } from './terminals.ts';
 import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
-export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number }[]; trees: number[]; piers: number[][] }
+/** `pier`: it stands over the water. */
+export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number; pier?: 1 }[]; trees: number[]; piers: number[][] }
 
 const lin = (v: number) => Math.pow(v / 255, 2.2);
 const WALLS: readonly RGB[] = [[0.62, 0.58, 0.5], [0.52, 0.47, 0.4], [0.7, 0.68, 0.63], [0.45, 0.42, 0.38], [0.58, 0.5, 0.42], [0.36, 0.36, 0.37]];
@@ -70,9 +71,16 @@ function plant(b: Builder, p: readonly [number, number][], area: number, y: numb
   }
   b.tag = keep;
 }
+/** From floor to floor, by kind of front, as in the shader. */
+const STOREY = [3.1, 3.7, 3.8, 3.2];
+/** Heights on the wall for its foot and its top, stretched a little so that whole floors stand on the ground and end at the roof. */
+export function floors(kind: number, foot: number, ground: number, top: number): [number, number] {
+  const one = STOREY[kind], high = top - ground; if (!one || high < one * 0.7) return [foot - ground, high];
+  const by = (Math.round(high / one) * one) / high; return [(foot - ground) * by, high * by - 0.001];
+}
 /** Four walls under a hipped roof. */
-function house(b: Builder, p: readonly [number, number][], y0: number, y1: number, wall: RGB, n: number): void {
-  const eave = y1 - 1.6, tile = TILES[n % TILES.length]!; b.prism(p, y0, eave, wall, tile, n % 97);
+function house(b: Builder, p: readonly [number, number][], y0: number, y1: number, wall: RGB, n: number, ground: number): void {
+  const eave = y1 - 1.6, tile = TILES[n % TILES.length]!, [low, high] = floors(0, y0, ground, eave); b.prism(p, y0, eave, wall, tile, n % 97, low, high);
   const v = outset(p, 0.45).map(([x, z]) => new Vector3(x, eave, z)), long = v[0]!.distanceTo(v[1]!) > v[1]!.distanceTo(v[2]!) ? 0 : 1, at = (i: number) => v[(i + long) % 4]!, ends = [at(3).clone().add(at(0)).multiplyScalar(0.5), at(1).clone().add(at(2)).multiplyScalar(0.5)] as const, wide = at(1).distanceTo(at(2)) / 2, L = Math.max(0.1, ends[0].distanceTo(ends[1])), inset = Math.min(0.48, wide / L);
   const r0 = ends[0].clone().lerp(ends[1], inset).setY(y1 + 0.5), r1 = ends[1].clone().lerp(ends[0], inset).setY(y1 + 0.5), keep = b.tag; b.tag = 9;
   const face = (a: Vector3, c: Vector3, d: Vector3, e: Vector3) => { let m = c.clone().sub(a).cross(d.clone().sub(a)).normalize(); const up = m.y > 0; if (!up) m = m.negate(); if (up) b.quad(a, c, d, e, m, tile, [0, 0, 0, 0, 0, 0, 0, 0]); else b.quad(e, d, c, a, m, tile, [0, 0, 0, 0, 0, 0, 0, 0]); };
@@ -80,9 +88,11 @@ function house(b: Builder, p: readonly [number, number][], y0: number, y1: numbe
 }
 const centre = (p: readonly number[]): [number, number] => { let x = 0, z = 0; for (let k = 0; k < p.length; k += 2) { x += p[k]!; z += p[k + 1]!; } return [(x * 2) / p.length, (z * 2) / p.length]; };
 const HANGARS = SHAPES.filter((s) => s.kind === 'hangar').map((s) => centre(s.p.flat()));
+/** The deck of a pier, and how far it reaches out round the building on it. */
+const DECK = -2.6, APRON = 5;
 /** Buildings and trees set down on the land as it is drawn, which was levelled round the airfield after they were mapped. */
 export function seated(t: Things, height: (x: number, z: number) => number): Things {
-  const buildings = t.buildings.map((b) => { let y = 0; for (let k = 0; k < b.p.length; k += 2) y += height(b.p[k]!, b.p[k + 1]!); return { ...b, y: (y * 2) / b.p.length }; });
+  const buildings = t.buildings.map((b) => { let y = 0; for (let k = 0; k < b.p.length; k += 2) y += height(b.p[k]!, b.p[k + 1]!); return { ...b, y: b.pier ? DECK : (y * 2) / b.p.length }; });
   return { ...t, buildings, trees: t.trees.map((v, i) => (i % 3 === 1 ? height(t.trees[i - 1]!, t.trees[i + 1]!) : v)) };
 }
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
@@ -94,9 +104,10 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
     const hotel = t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
     const wall: RGB = hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
     const area = plot(pts), kind = hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
+    if (t.pier) { b.tag = 9.01; b.prism(outset(pts, APRON), -7, DECK, [0.24, 0.22, 0.19], [0.36, 0.34, 0.3], i % 97); }
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
-    if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i); return; }
-    b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97);
+    if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }
+    b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97, ...floors(b.tag > 8 ? 9 : kind, Math.min(t.y, 0) - 2.5, t.y, t.y + t.h));
     if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - 1400, pts[0]![1]) < 5200) plant(b, pts, area, t.y + t.h, i);
     // a plant room or a crown, so towers do not end in a bare slab
     if (t.h > 34) {
