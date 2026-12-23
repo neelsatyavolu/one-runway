@@ -3,3 +3,4 @@ dist
 shots
 *.part
 .DS_Store
+data/ksan/raw/homes.json

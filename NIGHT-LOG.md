@@ -74,3 +74,6 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 
 ## Gates (02:04 to 02:05)
 - At every gate the fuel truck stood inside the bag carts and the catering truck clipped the first one. Fuel now goes under the left wing; carts have their own line.
+
+## The city under the flight path (02:06 to 02:09)
+- Following a plane down final showed bare blurred photo between big buildings. 9,351 homes and 458 larger buildings added from OpenStreetMap (170 KB compressed), windows lit at night. Tower view still 7.3 ms.

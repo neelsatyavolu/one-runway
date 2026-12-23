@@ -1,0 +1,54 @@
+// The neighbourhoods under the flight path: thousands of small homes drawn from two shapes, one with a
+// hipped roof and one flat. Built by tools/build_homes.py from OpenStreetMap.
+import { BufferGeometry, Color, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, Object3D } from 'three';
+import { patch } from './shared.ts';
+
+/** `homes`: x, z, length and depth in decimetres, heading in hundredths, height in decimetres, roof colour, 1 for a flat roof. */
+export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number] }[] }
+const STEP = 8, EAVE = 0.68, SINK = 0.5;
+
+/** One metre long, deep and high above the ground, going half as far again below it for slopes. */
+function shape(flat: boolean): BufferGeometry {
+  const at: number[] = [], top = flat ? 1 : EAVE, e = 0.54, r = 0.24;
+  const face = (...p: readonly (readonly [number, number, number])[]) => { for (let i = 2; i < p.length; i++) at.push(...p[0]!, ...p[i - 1]!, ...p[i]!); };
+  const wall = (ax: number, az: number, bx: number, bz: number) => face([ax, -SINK, az], [bx, -SINK, bz], [bx, top, bz], [ax, top, az]);
+  wall(-0.5, 0.5, 0.5, 0.5); wall(0.5, 0.5, 0.5, -0.5); wall(0.5, -0.5, -0.5, -0.5); wall(-0.5, -0.5, -0.5, 0.5);
+  if (flat) face([-0.5, 1, 0.5], [0.5, 1, 0.5], [0.5, 1, -0.5], [-0.5, 1, -0.5]);
+  else {
+    face([-e, EAVE, e], [e, EAVE, e], [r, 1, 0], [-r, 1, 0]); face([e, EAVE, -e], [-e, EAVE, -e], [-r, 1, 0], [r, 1, 0]);
+    face([e, EAVE, e], [e, EAVE, -e], [r, 1, 0]); face([-e, EAVE, -e], [-e, EAVE, e], [-r, 1, 0]);
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(at, 3)); g.computeVertexNormals(); return g;
+}
+const WALLS = [0xd9cfbd, 0xe6e0d2, 0xcbb99b, 0xb9b4a6, 0xd8c3a5, 0xc7cdc9, 0xe9e6de, 0xb08f74];
+const TILES = [0x8a4a30, 0x77563f, 0x6b6259, 0x9a5a3c, 0x59544f, 0x7d7468];
+
+const material = () => patch(new MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.7 }), {
+  key: 'homes', vertexPars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; attribute vec3 roof;',
+  vertex: `vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vAt = vec3((abs(normal.x) > .5 ? position.z * size.z : position.x * size.x), position.y * size.y, abs(normal.x) > .5 ? size.z : size.x);
+    vWall = 1. - step(.2, normal.y); vRoof = roof; vSeed = fract(instanceMatrix[3].x * .137 + instanceMatrix[3].z * .071);`,
+  pars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; float gPane = 0.; float gLit = 0.;',
+  color: `if (vWall > .5) {
+      float n = max(1., floor(vAt.z / 3.1)), u = (vAt.x / vAt.z + .5) * n, storey = floor(vAt.y / 2.9), v = vAt.y - storey * 2.9; vec2 w = vec2(fwidth(u) * 3.1, fwidth(vAt.y)); float cell = hash12(vec2(floor(u), storey) + vSeed * 91.);
+      float side = smoothstep(.62, .62 - max(w.x, .03), abs(fract(u) - .5) * 3.1), up = smoothstep(.9, .9 + max(w.y, .03), v) * smoothstep(2.15, 2.15 - max(w.y, .03), v); gPane = side * up * step(.22, cell) * step(0., vAt.y); gLit = cell;
+      diffuseColor.rgb *= .86 + .28 * texture2D(uNoise, vec2(vAt.x, vAt.y) / 5. + vSeed).b; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .037, .045), gPane);
+    } else { diffuseColor.rgb = vRoof * (.75 + .5 * texture2D(uNoise, vWorld.xz / 6.).b); diffuseColor.rgb *= 1. - .22 * stripe(vWorld.y, .34, 0., .07) * shown(.3); }`,
+  surface: 'roughnessFactor = mix(roughnessFactor, .15, gPane);',
+  emissive: `if (uDark > .01 && gPane > 0.) totalEmissiveRadiance += mix(vec3(1., .66, .34), vec3(1., .86, .62), fract(gLit * 57.)) * gPane * step(1. - .34 * uWindows, fract(gLit * 13. + vSeed)) * uDark * (.5 + .6 * fract(gLit * 31.));`,
+});
+
+export function homes(file: Homes, height: (x: number, z: number) => number, share: number): Group {
+  const list = Array.from({ length: file.homes.length / STEP }, (_, i) => file.homes.slice(i * STEP, i * STEP + STEP) as [number, number, number, number, number, number, number, number]).filter((_, i) => (i * 0.618) % 1 < share);
+  const m = material(), out = new Group(), o = new Object3D(), c = new Color();
+  // east and west of the field apart, so the half behind the camera costs nothing
+  for (const east of [true, false]) for (const flat of [0, 1]) {
+    const set = list.filter((h) => h[0] > 1400 === east && h[7] === flat), g = shape(flat === 1), mesh = new InstancedMesh(g, m, set.length), roof = new Float32Array(set.length * 3);
+    set.forEach(([x, z, w, d, turn, h, tone], i) => {
+      o.position.set(x, height(x, z), z); o.rotation.y = -turn / 100; o.scale.set(w / 10, h / 10, d / 10); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
+      const n = Math.abs(Math.sin(x * 12.9 + z * 78.2)); mesh.setColorAt(i, c.setHex(WALLS[Math.floor(n * WALLS.length)]!));
+      c.setHex(tone); if (!flat) c.lerp(new Color(TILES[Math.floor(n * 97) % TILES.length]!), 0.6); c.toArray(roof, i * 3);
+    });
+    g.setAttribute('roof', new InstancedBufferAttribute(roof, 3)); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); out.add(mesh);
+  }
+  return out;
+}
