@@ -1,13 +1,12 @@
 // Traffic on the real roads around the airport. Each car keeps to one lane of one road and starts again at its end.
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
-import { patch } from './shared.ts';
+import { type BufferGeometry, Group } from 'three';
+import { type Road, midline } from './roads.ts';
 import type { Kind } from './vehicles/builds.ts';
 import { car } from './vehicles/carModel.ts';
 import { Set3, tint } from './vehicles/fleet.ts';
 import { HEAVY, van } from './vehicles/heavyModels.ts';
 import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts';
 
-export interface Road { p: number[]; n: number; one: boolean; v: number }
 interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number }
 interface Car { lane: Lane; s: number; v: number; i: number; kind: Kind; colour: readonly number[] }
 const PAINT = [0xd8dadb, 0x9ea2a6, 0x2a2c2f, 0x16181a, 0x7d1414, 0x1c3557, 0xb9bcc0, 0xf0f0ee];
@@ -15,9 +14,7 @@ const PAINT = [0xd8dadb, 0x9ea2a6, 0x2a2c2f, 0x16181a, 0x7d1414, 0x1c3557, 0xb9b
 function lanes(roads: readonly Road[], height: (x: number, z: number) => number): Lane[] {
   const out: Lane[] = [];
   for (const r of roads) for (const way of r.one ? [1] : [1, -1]) for (let k = 0; k < r.n; k++) {
-    // steps of about 14 m, so a road follows the hills between its mapped corners
-    const pts: [number, number, number][] = [];
-    for (let i = 0; i + 5 < r.p.length; i += 3) { const [a, b, c, d, e, f] = r.p.slice(i, i + 6) as [number, number, number, number, number, number], n = Math.max(1, Math.ceil(Math.hypot(d - a, e - b) / 14)); for (let j = 0; j < n; j++) { const t = j / n; pts.push([a + (d - a) * t, b + (e - b) * t, c + (f - c) * t]); } }
+    const pts = [...midline(r, 10)];
     if (way < 0) pts.reverse();
     // keep right: one-way roads spread about their middle
     const off = (r.one ? k - (r.n - 1) / 2 : k + 0.5) * 3.5, n = pts.length; if (n < 3) continue;
@@ -26,28 +23,6 @@ function lanes(roads: readonly Road[], height: (x: number, z: number) => number)
     l.length = l.ss[n - 1]!; out.push(l);
   }
   return out;
-}
-/** The stretches laid since the picture was taken: asphalt with edge and lane lines, just above the ground. */
-export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean): Mesh {
-  const p: number[] = [], uv: number[] = [], size: number[] = [], ix: number[] = [];
-  for (const r of roads) {
-    const half = r.one ? r.n * 1.75 + 0.8 : r.n * 3.5 + 0.8; let s = 0;
-    for (let i = 0; i + 5 < r.p.length; i += 3) {
-      const [a, b, , c, d] = r.p.slice(i, i + 6) as [number, number, number, number, number, number], L = Math.hypot(c - a, d - b); if (L < 0.1) continue;
-      const steps = Math.max(1, Math.ceil(L / 12)), dx = (c - a) / L, dz = (d - b) / L;
-      for (let k = 0; k < steps; k++) { const u = (k / steps) * L, v = ((k + 1) / steps) * L; if (!inside(a + dx * (u + v) / 2, b + dz * (u + v) / 2)) continue;
-        const at = p.length / 3; for (const [q, side] of [[u - 0.6, -1], [u - 0.6, 1], [v + 0.6, 1], [v + 0.6, -1]] as const) { p.push(a + dx * q - dz * half * side, 0.03, b + dz * q + dx * half * side); uv.push(s + q, side * half); size.push(half); }
-        ix.push(at, at + 1, at + 2, at, at + 2, at + 3); }
-      s += L;
-    }
-  }
-  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('halfW', new Float32BufferAttribute(size, 1));
-  g.setAttribute('normal', new Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setIndex(ix);
-  const m = patch(new MeshStandardMaterial({ roughness: 0.9, side: 2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), {
-    key: 'roads', vertexPars: 'attribute float halfW; varying float vHalf;', vertex: 'vHalf = halfW;', pars: 'varying float vHalf;',
-    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r; diffuseColor.rgb = vec3(.052, .053, .056) * (.8 + .4 * n); float e = vHalf - .8 - abs(vSurf.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5), line(e, .09) + stripe(vSurf.y + vHalf - .8 - .07, 3.5, 0., .14) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.45));`,
-  });
-  const mesh = new Mesh(g, m); mesh.receiveShadow = true; return mesh;
 }
 /** Every car has one plain shape for far off and, near the camera, the full model of its kind. */
 const KINDS: Record<Kind, { build: (s: Shape) => void; share: number }> = {
@@ -86,8 +61,8 @@ export class Cars {
 /** Rows of parked cars: a corner, how many along x and z, the bays' pitch, and the share that is taken. */
 export interface Lot { x: number; z: number; y: number; bays: number; rows: number; pitch: number; row: number; full: number }
 export interface ParkedCar { kind: Kind; colour: readonly number[]; x: number; y: number; z: number; h: number }
-export function park(lots: readonly Lot[]): ParkedCar[] {
-  let seed = 77; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), out: ParkedCar[] = [], kinds: Kind[] = ['sedan', 'suv', 'hatch', 'suv', 'sedan', 'pickup'];
+export function park(lots: readonly Lot[], from = 77): ParkedCar[] {
+  let seed = from; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), out: ParkedCar[] = [], kinds: Kind[] = ['sedan', 'suv', 'hatch', 'suv', 'sedan', 'pickup'];
   for (const l of lots) for (let r = 0; r < l.rows; r++) for (let b = 0; b < l.bays; b++) { if (next() > l.full) continue; out.push({ kind: kinds[Math.floor(next() * 6)]!, colour: tint(PAINT[Math.floor(next() * PAINT.length)]!), x: l.x + (b + 0.5) * l.pitch, y: l.y, z: l.z + r * l.row, h: next() < 0.6 ? Math.PI / 2 : -Math.PI / 2 }); }
   return out;
 }

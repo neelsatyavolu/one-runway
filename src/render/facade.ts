@@ -6,7 +6,7 @@ import { type Builder, type RGB, outset } from './solids.ts';
 
 export type Outline = readonly (readonly [number, number])[];
 /** Surfaces the shader knows. The number rides in the colour's fourth place, over 32. */
-export const SKIN = { plain: 0, hall: 1, base: 2, panel: 3, roof: 4, deck: 5, soffit: 6, hangar: 7, teal: 8, lobby: 9, office: 10, louvre: 11, cab: 12, park: 13 } as const;
+export const SKIN = { plain: 0, hall: 1, base: 2, panel: 3, roof: 4, deck: 5, soffit: 6, hangar: 7, teal: 8, lobby: 9, office: 10, louvre: 11, cab: 12, park: 13, paving: 14 } as const;
 export type Skin = keyof typeof SKIN;
 export const skin = (s: Skin): number => SKIN[s] / 32;
 
@@ -73,7 +73,11 @@ vec3 hallBehind(vec2 at, vec3 r, float H, float deep, float bay, vec3 day, float
     else { vec3 floorC = mix(vec3(.46, .43, .38), vec3(.3, .32, .34), step(3.4, q.z) * step(q.z, 9.)); c = floorC * (day * (.2 + .7 * fall) + warm * lit * .42); }
   } else {
     float shop = hash12(vec2(floor(q.x / 7.3), 4.)); float at7 = fract(q.x / 7.3); float sign = step(3.1, q.y) * step(q.y, 3.7) * step(.45, shop) * step(.25, at7) * step(at7, .25 + .4 * shop);
-    vec3 b2 = mix(back, vec3(.2, .2, .21), step(.7, shop)); c = b2 * (day * .2 + warm * lit * .55) + mix(vec3(1., .75, .4), vec3(.5, .8, 1.), step(.6, shop)) * sign * (.16 + .7 * lit) * step(q.y, H - .5);
+    vec3 b2 = mix(back, vec3(.2, .2, .21), step(.7, shop)); b2 *= 1. - .45 * step(q.y, 2.9) * step(.12, at7) * step(at7, .88); // shopfronts are darker than the wall over them
+    b2 *= 1. + .35 * smoothstep(H - 3., H, q.y); b2 *= .92 + .16 * step(.5, fract(q.x / 1.2)); c = b2 * (day * .2 + warm * lit * .55) + mix(vec3(1., .75, .4), vec3(.5, .8, 1.), step(.6, shop)) * sign * (.16 + .7 * lit) * step(q.y, H - .5);
+  }
+  { // round columns down the middle of the hall
+    float z = 6.6, k = z / max(r.z, .001); if (k < t) { vec2 s = p.xy + r.xy * k; float off = (fract(s.x / 9.1) - .5) * 9.1; if (abs(off) < .42 && s.y > 0. && s.y < H) c = vec3(.6, .58, .54) * (.45 + .55 * sqrt(1. - off * off / .18)) * (day * (.2 + .5 * exp(-z / 9.)) + warm * lit * .5); }
   }
   // seats and people stand on three planes inside
   for (int i = 0; i < 3; i++) {
@@ -83,7 +87,7 @@ vec3 hallBehind(vec2 at, vec3 r, float H, float deep, float bay, vec3 day, float
     float id = floor(s.x / 1.15 + float(i) * .37); float who = hash12(vec2(id, float(i) + 11.)); vec2 g = vec2(fract(s.x / 1.15 + float(i) * .37) - .5, s.y);
     float tall = 1.55 + .25 * hash12(vec2(id, 5.)), body = step(abs(g.x), .17 - .06 * step(tall * .8, g.y)) * step(g.y, tall) * step(who, .22);
     float m = max(seat, body); if (m < .5) continue;
-    vec3 cloth = body > .5 ? vec3(hash12(vec2(id, 1.)), hash12(vec2(id, 2.)), hash12(vec2(id, 3.))) * .4 + .03 : vec3(.06, .065, .08);
+    vec3 cloth = vec3(.06, .065, .08); if (body > .5) { cloth = mix(vec3(.03, .035, .05), mix(vec3(.34, .32, .29), vec3(.2, .07, .05), step(.85, hash12(vec2(id, 1.)))), hash12(vec2(id, 2.)) * hash12(vec2(id, 9.))) * (g.y < tall * .5 ? .6 : 1.); if (body > .5 && g.y > tall * .87) cloth = mix(vec3(.05, .03, .02), vec3(.34, .22, .15), hash12(vec2(id, 6.))); }
     c = cloth * (day * (.2 + .55 * exp(-z / 9.)) + warm * lit * .4);
   }
   return c;
@@ -133,6 +137,7 @@ const COLOR = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb * (.9 + .15 * grime), mix(dark, vec3(.66, .66, .64), slat * .9), open);
   } else if (kind == 6) { diffuseColor.rgb *= (1. - .28 * stripe(uv.x, .3, 0., .035)) * (.95 + .08 * grime); gRough = .5; }
   else if (kind == 7) { diffuseColor.rgb *= .88 + .16 * stripe(uv.x, .32, 0., .16); if (vWorld.y < 10.5 && fract(uv.x / 46.) > .16) diffuseColor.rgb = vec3(.34, .36, .38) * (1. - .22 * stripe(uv.x, 5.4, 0., .16) - .12 * stripe(vWorld.y, 1.3, 0., .08)); diffuseColor.rgb *= 1. - .2 * smoothstep(2., 0., vWorld.y) - .14 * grime; gRough = .5; }
+  else if (kind == 14) { vec2 p = vWorld.xz / vec2(1.2, .6); vec2 id = floor(vec2(p.x + .5 * mod(floor(p.y), 2.), p.y)); diffuseColor.rgb *= (.86 + .2 * hash12(id) * shown(1.)) * (1. - .3 * max(stripe(vWorld.z, .6, 0., .02), stripe(vWorld.x + .6 * mod(id.y, 2.), 1.2, 0., .02))); diffuseColor.rgb *= .8 + .3 * grime; gRough = .85; }
   else if (kind == 13) { vec2 p = vWorld.xz; diffuseColor.rgb *= .85 + .3 * texture2D(uNoise, p / 31.).g; diffuseColor.rgb += .4 * stripe(p.x, 2.7, 0., .12) * step(.35, fract(p.y / 17.)); }
   else if (kind == 11) { diffuseColor.rgb *= 1. - .55 * stripe(vWorld.y, .24, 0., .12); }
 `;

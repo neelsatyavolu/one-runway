@@ -1,0 +1,68 @@
+// Roads laid since the picture was taken, and every bridge: smooth ribbons with lane lines, and where the
+// road is raised a slab with barriers on columns.
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { patch } from './shared.ts';
+import { Builder, type RGB } from './solids.ts';
+
+/** `p` is x, z, height above ground, over and over; `n` lanes each way, or in all when one-way. */
+export interface Road { p: number[]; n: number; one: boolean; v: number }
+export type P3 = readonly [number, number, number];
+const CONCRETE: RGB = [0.46, 0.45, 0.42];
+
+/** The road's middle line, curved through its mapped corners, a point about every `gap` metres. */
+export function midline(r: Road, gap = 6): P3[] {
+  const n = r.p.length / 3, at = (i: number): P3 => { const k = Math.min(n - 1, Math.max(0, i)) * 3; return [r.p[k]!, r.p[k + 1]!, r.p[k + 2]!]; }, out: P3[] = [];
+  for (let i = 0; i + 1 < n; i++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], L = Math.hypot(c[0] - b[0], c[1] - b[1]), steps = Math.max(1, Math.round(L / gap));
+    // tangents no longer than the piece itself, so uneven corners cannot make it loop
+    const tan = (p: P3, q: P3): [number, number] => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [((q[0] - p[0]) / l) * L, ((q[1] - p[1]) / l) * L]; }, t0 = tan(a, c), t1 = tan(b, d);
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2, up = b[2] + (c[2] - b[2]) * (t2 * (3 - 2 * t));
+      out.push([h0 * b[0] + h1 * t0[0] + h2 * c[0] + h3 * t1[0], h0 * b[1] + h1 * t0[1] + h2 * c[1] + h3 * t1[1], up]);
+    }
+  }
+  if (n) out.push(at(n - 1));
+  // iron out the map's corners, keeping both ends where they join other roads
+  let pts = out; for (let pass = 0; pass < 10; pass++) pts = pts.map((q, i) => { const a = pts[i - 1], c = pts[i + 1]; return a && c ? [(a[0] + 2 * q[0] + c[0]) / 4, (a[1] + 2 * q[1] + c[1]) / 4, (a[2] + 2 * q[2] + c[2]) / 4] as const : q; });
+  return pts;
+}
+/** True where no road runs within `gap` metres. */
+export function offRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, gap: number): (x: number, z: number) => boolean {
+  const pts = roads.flatMap((r) => midline(r).filter(([x, z]) => inside(x, z)).map(([x, z]) => [x, z, (r.one ? r.n * 1.75 : r.n * 3.5) + gap] as const));
+  return (x, z) => pts.every(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 > d * d);
+}
+export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, height: (x: number, z: number) => number): Group {
+  const p: number[] = [], uv: number[] = [], size: number[] = [], nor: number[] = [], ix: number[] = [], b = new Builder(); b.tag = 0.6;
+  for (const r of roads) {
+    const half = r.one ? r.n * 1.75 + 0.9 : r.n * 3.5 + 0.9, line = midline(r); let s = 0, sincePost = 9;
+    const across = line.map((_, i) => { const a = line[Math.max(0, i - 1)]!, c = line[Math.min(line.length - 1, i + 1)]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / L, (c[0] - a[0]) / L] as const; });
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]), raised = a[2] > 0.15 || c[2] > 0.15, near = Math.hypot(a[0] - 1000, a[1] - 300) < 5200; s += L;
+      if (L < 0.05 || !(raised ? near : inside((a[0] + c[0]) / 2, (a[1] + c[1]) / 2))) continue;
+      const ground = (q: P3) => Math.max(height(q[0], q[1]), -3.4), ya = ground(a) + a[2] + 0.04, yc = ground(c) + c[2] + 0.04, at = p.length / 3, na = across[i]!, nc = across[i + 1]!;
+      for (const [q, n, y, u] of [[a, na, ya, s - L], [c, nc, yc, s]] as const) for (const side of [-1, 1]) { p.push(q[0] + n[0] * half * side, y, q[1] + n[1] * half * side); uv.push(u, side * half); size.push(half); nor.push(0, 1, 0); }
+      ix.push(at, at + 1, at + 2, at + 1, at + 3, at + 2);
+      if (Math.min(a[2], c[2]) < 0.7) continue;
+      for (const side of [-1, 1]) {
+        const e = (q: P3, n: readonly [number, number], y: number, out: number) => new Vector3(q[0] + n[0] * (half + out) * side, y, q[1] + n[1] * (half + out) * side), away = new Vector3(na[0] * side, 0, na[1] * side), quad = (v: [Vector3, Vector3, Vector3, Vector3], n: Vector3) => (side > 0 ? b.quad(v[0], v[1], v[2], v[3], n, CONCRETE, [0, 0, 0, 1, 1, 1, 1, 0]) : b.quad(v[3], v[2], v[1], v[0], n, CONCRETE, [0, 0, 0, 1, 1, 1, 1, 0]));
+        const low = (y: number, g: number) => Math.max(g - 0.2, y - 1.3), la = low(ya, ground(a)), lc = low(yc, ground(c));
+        quad([e(c, nc, lc, 0.35), e(c, nc, yc + 0.95, 0.25), e(a, na, ya + 0.95, 0.25), e(a, na, la, 0.35)], away);
+        quad([e(a, na, ya, 0), e(a, na, ya + 0.95, 0.05), e(c, nc, yc + 0.95, 0.05), e(c, nc, yc, 0)], away.clone().negate());
+        quad([e(c, nc, yc + 0.95, 0.25), e(c, nc, yc + 0.95, 0.05), e(a, na, ya + 0.95, 0.05), e(a, na, ya + 0.95, 0.25)], new Vector3(0, 1, 0));
+      }
+      const e = (q: P3, n: readonly [number, number], side: number, y: number) => new Vector3(q[0] + n[0] * (half + 0.35) * side, y - 1.3, q[1] + n[1] * (half + 0.35) * side);
+      if (Math.min(a[2], c[2]) > 1.6) b.quad(e(a, na, -1, ya), e(a, na, 1, ya), e(c, nc, 1, yc), e(c, nc, -1, yc), new Vector3(0, -1, 0), CONCRETE, [0, 0, 0, 1, 1, 1, 1, 0]);
+      sincePost += L; const g = ground(c);
+      if (sincePost > 26 && Math.min(a[2], c[2]) > 2.6) { sincePost = 0; const h = Math.atan2(nc[1], nc[0]); for (const k of half > 6 ? [-half * 0.55, half * 0.55] : [0]) b.tube(c[0] + nc[0] * k, g - 0.3, c[1] + nc[1] * k, 0.85, yc - 2 - g, CONCRETE, 0.85, 14); b.box(c[0], yc - 2.4, c[1], half * 2 - 0.6, 1.1, 1.7, CONCRETE, h); }
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('halfW', new Float32BufferAttribute(size, 1)); g.setAttribute('normal', new Float32BufferAttribute(nor, 3)); g.setIndex(ix);
+  const m = patch(new MeshStandardMaterial({ roughness: 0.9, side: 2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), {
+    key: 'roads', vertexPars: 'attribute float halfW; varying float vHalf;', vertex: 'vHalf = halfW;', pars: 'varying float vHalf;', normal: 'if (!gl_FrontFacing) normal = -normal;',
+    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r, wide = texture2D(uNoise, vec2(vSurf.x / 60., vSurf.y / 5.)).b; float high = smoothstep(1., 2., vWorld.y); diffuseColor.rgb = mix(vec3(.066, .067, .07), vec3(.27, .265, .25), high) * (.72 + .3 * n + .25 * wide); float e = vHalf - .9 - abs(vSurf.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5), line(e, .08) + stripe(vSurf.y + vHalf - .9 - .07, 3.5, 0., .14) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.5));`,
+  });
+  const mesh = new Mesh(g, m), rails = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { key: 'concrete', color: 'diffuseColor.rgb *= .82 + .3 * texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 3.) / 19.).b;' }));
+  mesh.receiveShadow = rails.receiveShadow = true; mesh.castShadow = rails.castShadow = true;
+  return new Group().add(mesh, rails);
+}

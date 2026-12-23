@@ -5,6 +5,7 @@ import airfield from '../../data/ksan/airfield.json';
 import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { Craft, V3 } from './fleet.ts';
+import { LANDSIDE_LAMPS } from './landside.ts';
 import { patch, shared } from './shared.ts';
 import { Builder } from './solids.ts';
 
@@ -93,6 +94,8 @@ export class AirfieldLights {
     } }
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) s.put([c.hold[0] + side * (15 + k), 0.7, c.hold[1]], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5);
     for (const m of MASTS) for (const d of [-1.2, 0, 1.2]) s.put([m[0] + d, m[1], m[2]], [7, 6, 4.3], 1.5, 0, 0, undefined, 0);
+    for (const [x, z] of LANDSIDE_LAMPS) for (const d of [-1.1, 1.1]) s.put([x, 9.35, z + d], [6, 4.7, 2.9], 0.9, 0, 0, undefined, 0);
+    for (let x = 960; x < 1190; x += 11.5) s.put([x, 10.2, 409], [4, 3.3, 2.3], 0.5, 0, 0, undefined, 0);
     for (const m of masts) s.put([m.x, m.y, m.z], RED, 1.4, 1, (m.x * 0.013) % 1, undefined, 0.25);
     s.end();
     scene.add(s.points, this.moving.points);
@@ -119,7 +122,7 @@ export class AirfieldLights {
 
 /** Light on the ground: one small picture of the airfield that every material reads at night. */
 function pools(): void {
-  const x0 = -300, z0 = -640, w = 3360, h = 1340, m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);
+  const x0 = -300, z0 = -640, w = 3360, h = 1400, m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);
   const pool = (x: number, z: number, r: number, power: number, tint: RGB) => {
     for (let j = Math.max(0, Math.floor((z - z0 - r * 2.4) / m)); j < Math.min(nz, (z - z0 + r * 2.4) / m); j++) for (let i = Math.max(0, Math.floor((x - x0 - r * 2.4) / m)); i < Math.min(nx, (x - x0 + r * 2.4) / m); i++) {
       const d = Math.hypot(x0 + (i + 0.5) * m - x, z0 + (j + 0.5) * m - z) / r, k = power / (1 + d * d * 1.5) ** 2 * Math.max(0, 1 - d / 2.4), at = (j * nx + i) * 3;
@@ -127,6 +130,9 @@ function pools(): void {
     }
   };
   for (const p of MASTS) pool(p[0], p[2], 62, 0.85, [1, 0.8, 0.52]);
+  for (const [x, z] of LANDSIDE_LAMPS) pool(x, z, 24, 0.5, [1, 0.74, 0.44]);
+  for (let x = 960; x < 1190; x += 20) pool(x, 406, 13, 0.55, [1, 0.84, 0.6]);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) pool(-80 + i * 27, 676 + j * 24 - i * 3, 15, 0.35, [0.95, 0.9, 0.78]);
   for (const s of Object.values(STANDS)) pool(s.stop[0] - Math.cos(s.heading) * 8, s.stop[1] - Math.sin(s.heading) * 8, 30, 0.4, [1, 0.88, 0.68]);
   const data = new Uint8Array(nx * nz * 4);
   for (let i = 0; i < nx * nz; i++) { for (let k = 0; k < 3; k++) data[i * 4 + k] = Math.min(255, Math.sqrt(f[i * 3 + k]!) * 200); data[i * 4 + 3] = 255; }

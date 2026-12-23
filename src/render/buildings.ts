@@ -1,7 +1,8 @@
 // The city around the airport: every mapped building with its photographed roof, and a wall pattern by kind.
-import { Mesh, MeshStandardMaterial, type Texture } from 'three';
+import { Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
+import { openRoof } from './landside.ts';
 import { patch } from './shared.ts';
-import { Builder, type RGB } from './solids.ts';
+import { Builder, type RGB, outset } from './solids.ts';
 
 export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number }[]; trees: number[]; piers: number[][] }
 
@@ -14,29 +15,45 @@ const COLOR = /* glsl */ `
     vec2 a = (vWorld.xz - vec2(-1130., -1280.)) / vec2(5120., 2560.), b = (vWorld.xz - vec2(-6760., -6144.)) / vec2(16384., 12288.);
     vec3 roof = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.))) ? texture2D(uNear, a).rgb : texture2D(uMid, b).rgb;
     diffuseColor.rgb = roof * 1.06;
-  } else {
-    float tall = smoothstep(30., 45., vColor.a * 200.);
-    float floorH = mix(3.4, 3.7, tall), bay = mix(3.6, 1.8, tall);
-    vec2 g = vec2(vSurf.x / bay, vSurf.y / floorH), f = fract(g), w = fwidth(g);
-    float fade = 1. - smoothstep(.25, .8, max(w.x, w.y));
-    float glassW = mix(.52, .84, tall), glassH = mix(.44, .66, tall);
-    float pane = clamp((glassW * .5 - abs(f.x - .5)) / max(w.x, .001) + .5, 0., 1.) * clamp((glassH * .5 - abs(f.y - .55)) / max(w.y, .001) + .5, 0., 1.);
-    pane = mix(glassW * glassH, pane, fade) * step(1.2, vSurf.y);
-    vec2 id = floor(g); float r = hash12(id + 3.);
-    vec3 glass = vec3(.035, .05, .06) * (.7 + .7 * r);
-    diffuseColor.rgb *= .9 + .2 * texture2D(uNoise, vec2(vSurf.x, vSurf.y) / 29.).b;
-    gPane = pane;
+  } else if (vColor.a > 8.5) { diffuseColor.rgb *= .75 + .5 * texture2D(uNoise, vWorld.xz / 6.).r; }
+  else {
+    // what kind of front: 0 small rendered, 1 ribbon windows, 2 curtain wall, 3 balconies, 4 sheds
+    float kind = floor(vColor.a + .001), u = vSurf.x, v = vSurf.y;
+    vec2 size = kind < .5 ? vec2(3.6, 3.1) : kind < 1.5 ? vec2(7.2, 3.7) : kind < 2.5 ? vec2(1.55, 3.8) : kind < 3.5 ? vec2(4.1, 3.2) : vec2(9., 9.);
+    vec2 open = kind < .5 ? vec2(.42, .42) : kind < 1.5 ? vec2(.97, .5) : kind < 2.5 ? vec2(.93, .9) : kind < 3.5 ? vec2(.8, .72) : vec2(.4, .5);
+    vec2 g = vec2(u, v) / size, f = fract(g), w = fwidth(g); vec2 id = floor(g); float r = hash12(id + 3.), fade = 1. - smoothstep(.25, .8, max(w.x, w.y));
+    vec2 in2 = clamp((open * .5 - abs(f - vec2(.5, .54))) / max(w, .001) + .5, 0., 1.);
+    float pane = mix(open.x * open.y, in2.x * in2.y, fade) * step(kind > 3.5 ? 99. : .9, v);
+    diffuseColor.rgb *= .86 + .24 * texture2D(uNoise, vec2(u, v) / 29.).b; diffuseColor.rgb *= 1. - .14 * smoothstep(.55, .85, texture2D(uNoise, vec2(u / 3., v / 50.)).r);
+    if (kind > .5 && kind < 1.5) { diffuseColor.rgb *= 1. - .22 * stripe(v, 3.7, 0., .12); pane *= 1. - .7 * stripe(u, 1.8, 0., .07) * fade; }
+    if (kind > 1.5 && kind < 2.5) pane *= step(.13, mod(v, 3.8 * 9.) / 34.) * .5 + .5;
+    if (kind > 2.5 && kind < 3.5) { // slab edge and rail in front of a shaded room
+      float slab = stripe(v, 3.2, 0., .3), rail = stripe(v, 3.2, .3, 1.25) * step(.1, f.x) * step(f.x, .9); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15, slab); pane *= 1. - .55 * rail; diffuseColor.rgb *= 1. - .3 * (1. - slab) * step(.1, f.x) * step(f.x, .9) * fade; }
+    if (kind > 3.5) { diffuseColor.rgb *= 1. - .2 * stripe(u, .6, 0., .12); float door = step(.3, f.x) * step(f.x, .74) * step(v, 4.6) * step(.35, hash12(vec2(id.x, 2.))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43) * (1. - .2 * stripe(v, .5, 0., .06)), door * fade); float band = step(6.2, v) * step(v, 7.2) * step(.55, hash12(vec2(id.x, 7.))); pane = band * .8; }
+    vec3 glass = vec3(.03, .043, .052) * (.6 + .9 * r); gPane = pane;
     diffuseColor.rgb = mix(diffuseColor.rgb, glass, pane);
   }
 `;
+const plot = (p: readonly [number, number][]): number => Math.abs(p.reduce((n, [x, z], i) => { const [a, b] = p[(i + 1) % p.length]!; return n + x * b - a * z; }, 0)) / 2;
+const TILES: readonly RGB[] = [[0.3, 0.13, 0.075], [0.2, 0.17, 0.145], [0.34, 0.17, 0.1], [0.26, 0.245, 0.23], [0.16, 0.15, 0.145]];
+/** Four walls under a hipped roof. */
+function house(b: Builder, p: readonly [number, number][], y0: number, y1: number, wall: RGB, n: number): void {
+  const eave = y1 - 1.6, tile = TILES[n % TILES.length]!; b.prism(p, y0, eave, wall, tile, n % 97);
+  const v = outset(p, 0.45).map(([x, z]) => new Vector3(x, eave, z)), long = v[0]!.distanceTo(v[1]!) > v[1]!.distanceTo(v[2]!) ? 0 : 1, at = (i: number) => v[(i + long) % 4]!, ends = [at(3).clone().add(at(0)).multiplyScalar(0.5), at(1).clone().add(at(2)).multiplyScalar(0.5)] as const, wide = at(1).distanceTo(at(2)) / 2, L = Math.max(0.1, ends[0].distanceTo(ends[1])), inset = Math.min(0.48, wide / L);
+  const r0 = ends[0].clone().lerp(ends[1], inset).setY(y1 + 0.5), r1 = ends[1].clone().lerp(ends[0], inset).setY(y1 + 0.5), keep = b.tag; b.tag = 9;
+  const face = (a: Vector3, c: Vector3, d: Vector3, e: Vector3) => { let m = c.clone().sub(a).cross(d.clone().sub(a)).normalize(); const up = m.y > 0; if (!up) m = m.negate(); if (up) b.quad(a, c, d, e, m, tile, [0, 0, 0, 0, 0, 0, 0, 0]); else b.quad(e, d, c, a, m, tile, [0, 0, 0, 0, 0, 0, 0, 0]); };
+  face(at(0), at(1), r1, r0); face(at(2), at(3), r0, r1); face(at(1), at(2), r1, r1); face(at(3), at(0), r0, r0); b.tag = keep;
+}
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
-    if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40) return; // the control tower has its own model
+    if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40 || openRoof(t)) return; // these have models of their own
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
     const wall: RGB = t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
-    b.tag = Math.min(1, t.h / 200);
+    const area = plot(pts), kind = t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
+    b.tag = kind + 0.01;
+    if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i); return; }
     b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97);
     // a plant room or a crown, so towers do not end in a bare slab
     if (t.h > 34) {

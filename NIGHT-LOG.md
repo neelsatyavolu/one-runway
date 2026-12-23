@@ -12,3 +12,8 @@ roof machinery. Terminal 1 is three blocks (concourse, clerestory, ticketing hal
 own palette. New jet bridges with hub, sliding tunnels, cab, bellows, lift, stair, gate number. Ground has photographed grain (Poly
 Haven, CC0), slabs, replaced slabs, joints. Every taxiway and gate line is painted on the exact line planes follow: the old ones
 never drew at all. 50 tests pass, a mouse-only shift scores 1720 against 1300, frames 3 ms.
+
+**Crews, landside and city** (00:46). Ramp crews, tugs, belt loaders, trucks and baggage trains round every gate. Terminal 1 has its
+raised kerb, canopy, footbridges, palms and dry planting; its next wing is going up beside it. Terminal 2 has sails over the kerb and
+solar car parks. Roads are smooth curves, bridges are slabs with barriers. City fronts come in five kinds, houses have hipped roofs.
+Night has street lamps. 50 tests, mouse-only shift 1720, camera check all good, frames 3.6 to 3.9 ms with 6 M triangles.

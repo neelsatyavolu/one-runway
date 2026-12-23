@@ -85,6 +85,10 @@ const COLOR = /* glsl */ `
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
   gGloss = 0.; gPave = 0.;
+  { // Terminal 2's car park, too coarse in the picture
+      float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
+      vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
+      c = mix(c, tar, lot); }
   if (inField > 0.) {
     vec4 f = textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw);
     float edge = (f.r * 255. - 128.) / 8., taxi = f.g * 6., gate = f.b * 6.;
@@ -103,8 +107,14 @@ const COLOR = /* glsl */ `
     // the new Terminal 1 opened after the picture was taken: cover the building site
     float site = smoothstep(516., 530., p.x + (p.y - 150.) * -.16) * (1. - smoothstep(2080., 2120., p.x)) * smoothstep(126., 132., p.y) * (1. - smoothstep(500., 520., p.y));
     { vec3 cover = vec3(.10, .10, .102) * (1. + n2 * .35) * gGrain.r;
-      cover = mix(cover, vec3(.285, .277, .255) * gGrain.g * (1. + n3 * .2), smoothstep(262., 263., p.y) * (1. - smoothstep(371., 372., p.y)));
-      vec3 planted = mix(vec3(.115, .098, .068), vec3(.05, .075, .03), smoothstep(.42, .6, texture2D(uNoise, p / 57.).g)) * (1. + n2 * .5 + n1 * .5);
+      cover = mix(cover, vec3(.285, .277, .255) * gGrain.g * (1. + n3 * .2), smoothstep(262., 263., p.y) * (1. - smoothstep(371., 372., p.y)) * (1. - step(p.x, 926.)));
+      float bed = texture2D(uNoise, p / 41.).g + n1 * .06, plant = step(.62, texture2D(uNoise, p / 2.6).r) * smoothstep(.4, .5, bed);
+      vec3 planted = mix(vec3(.3, .235, .165), vec3(.36, .3, .23), smoothstep(.4, .62, bed)) * mix(1., gGrain.b, .8) * (1. + n2 * .2);
+      planted = mix(planted, mix(vec3(.07, .1, .045), vec3(.13, .15, .08), n1 + .5), plant * .85);
+      // the next wing's site: turned earth, wheel tracks, wet patches
+      float dig = step(556., p.x) * step(p.x, 926.) * step(226., p.y) * step(p.y, 352.); vec3 earth = vec3(.29, .215, .145) * mix(1., gGrain.b, .9) * (1. + n2 * .5 + n3 * .5);
+      earth *= 1. - .22 * max(stripe(p.y + n2 * 6., 9., 0., .6), stripe(p.y + n2 * 6., 9., 2.1, 2.7)) * shown(1.); earth *= 1. - .35 * smoothstep(.66, .8, texture2D(uNoise, p / 31. + .2).b);
+      cover = mix(cover, earth, dig);
       c = mix(c, mix(cover, planted, smoothstep(372., 380., p.y) * smoothstep(-2., -4., edge)), site * .94); }
     // the strip between Terminal 2 and its ramp, where the picture shows walls leaning over
     if (p.x < 640. && p.y > 196. && p.y < 600. && pave < 1.) c = mix(c, vec3(.27, .262, .242) * gGrain.g * (1. + n2 * .3), smoothstep(-17., -11., edge) * .96);
