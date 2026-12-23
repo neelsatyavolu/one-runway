@@ -33,7 +33,7 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Fixed: dragging or scrolling with the cursor over a plane's name tag did nothing. The camera script now checks it.
 - Fixed: the list said "Wants to taxi" a few seconds before the crew asked.
 
-## Outside review, first pass (01:35)
+## Outside review, first pass (01:20)
 - Codex and Grok reviewed everything since `before-night`: 14 findings, 13 real and fixed, 1 intended. `tools/review.mjs` triggers the ones that show in a browser and passes.
 - The larger ones: Show me now flies alongside planes in the air; lessons no longer cover the card on a phone; the card scrolls on a phone held sideways; pinches and right-clicks choose nothing; F6 opens every button to the keyboard; the camera cannot pass through a wall; See whole route keeps clear of the panels.
 - On a phone the open list now ends above the card. Mouse-only shift at 390 wide: 0 missed clicks (was 2).

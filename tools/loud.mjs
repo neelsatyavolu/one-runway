@@ -17,6 +17,8 @@ const measure = async (name, ms = 2500) => {
     return { state: meter.context.state, db: +(10 * Math.log10(sum / n + 1e-12)).toFixed(1), peak: +peak.toFixed(3), clipped: peak >= 1 }; }, ms);
   console.log(name.padEnd(26), JSON.stringify(r)); };
 await measure('tower, as it opens');
+for (const [name, x, y, z, far, yaw] of [['at a gate', 1300, 3, 250, 30, 1.5], ['by the road', 1250, 3, 440, 25, 0], ['by the bay', 600, 3, 690, 25, 1.6], ['high up', 1300, 3, 0, 900, 1.5]]) { await p.evaluate(`one.view.cameras.recall({x:${x},y:${y},z:${z},far:${far},yaw:${yaw},tilt:${name === 'high up' ? 0.9 : 0.12},fov:45})`); await p.waitForTimeout(2200); await measure(name, 1500); }
+await p.evaluate("one.view.setCamera('tower')");
 for (let i = 0; i < 400 && !(await p.evaluate("one.game.world.planes.some((q) => q.phase === 'roll' && q.v > 25)")); i++) await p.evaluate('one.skip(1)');
 const id = await p.evaluate("one.game.world.planes.find((q) => q.phase === 'roll')?.id"); console.log('rolling', id);
 await measure('tower, takeoff roll', 3000);

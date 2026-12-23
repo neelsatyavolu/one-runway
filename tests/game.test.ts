@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe as group, expect, it } from 'vitest';
 import { commandsFor } from '../src/commands/commands.ts';
-import { spoken } from '../src/audio/sound.ts';
+import { places, spoken } from '../src/audio/sound.ts';
 import { Game } from '../src/game.ts';
 import { Replay } from '../src/replay.ts';
 import { TYPES } from '../src/sim/aircraft.ts';
@@ -101,4 +101,12 @@ group('found in review', () => {
     expect(r.world.alerts).toEqual([]);
     expect(r.world.planes.map((p) => p.id)).toEqual([...g.tape.shots[0]!.planes.keys()]);
   });
+});
+
+group('what a place sounds like', () => {
+  const at = (x: number, y: number, z: number, inside = false) => places({ x, y, z, rx: 1, rz: 0, inside }, 0);
+  it('has traffic by the road, water by the bay and wind up high', () => {
+    expect(at(1300, 4, 440).road).toBeGreaterThan(5 * at(1300, 4, 0).road); expect(at(500, 3, 700).water).toBeGreaterThan(5 * at(500, 3, 0).water); expect(at(1300, 300, 0).wind).toBeGreaterThan(2 * at(1300, 3, 0).wind);
+  });
+  it('is hushed inside the tower', () => { expect(at(1497, 41, -358, true).wind).toBeLessThan(at(1497, 41, -358).wind / 2); });
 });

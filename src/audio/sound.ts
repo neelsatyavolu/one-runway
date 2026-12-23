@@ -6,10 +6,16 @@ import type { World } from '../sim/world.ts';
 export interface Ear { x: number; y: number; z: number; rx: number; rz: number; inside: boolean }
 interface Engine { out: GainNode; pan: StereoPannerNode; low: BiquadFilterNode; rumble: GainNode; whine: OscillatorNode; whineGain: GainNode; plane: string | null }
 const VOICES = 5;
+/** Sounds that belong to a place, by how near the ear is to it. */
+type Bed = 'wind' | 'road' | 'water' | 'ramp';
+export function places(ear: Ear, humming: number): Record<Bed, number> {
+  const near = (d: number, by: number) => 1 / (1 + (Math.hypot(d, Math.max(0, ear.y)) / by) ** 2), shore = Math.max(0, Math.min(660 - ear.z, ear.x + 230)), hush = ear.inside ? 0.25 : 1;
+  return { wind: hush * (0.25 + Math.min(1, ear.y / 220) * 0.75), road: hush * near(Math.min(Math.abs(ear.z - 440), Math.abs(ear.z + 720)), 70), water: hush * near(shore, 90), ramp: hush * humming };
+}
 
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private glass!: BiquadFilterNode; private noise!: AudioBuffer;
-  private engines: Engine[] = []; private readonly spool = new Map<string, number>();
+  private engines: Engine[] = []; private beds: Partial<Record<Bed, GainNode>> = {}; private readonly spool = new Map<string, number>();
   private volume = 0.6; private voice = 0.5; muted = false;
   private world: World | null = null; private events = 0; private radio = 0; private readonly touched = new Set<string>(); private warned = 0;
 
@@ -25,9 +31,18 @@ export class Sound {
     this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
     const room = this.hiss(180, 'lowpass'); room.gain.value = 0.035; room.connect(this.master);
+    this.beds = { wind: this.hiss(420, 'bandpass', 0.7), road: this.hiss(700, 'lowpass', 0.3), water: this.hiss(950, 'bandpass', 0.4), ramp: this.hum() };
+    for (const b of Object.values(this.beds)) { b.gain.value = 0; b.connect(this.master); }
     for (let i = 0; i < VOICES; i++) this.engines.push(this.engine(i));
   }
   private hiss(f: number, type: BiquadFilterType, q = 0.5): GainNode { const c = this.ctx!, s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.start(0, Math.random() * 3); k.type = type; k.frequency.value = f; k.Q.value = q; s.connect(k).connect(g); return g; }
+  /** The small turbine in the tail of every parked plane: a steady whine in a rush of air. */
+  private hum(): GainNode { const c = this.ctx!, g = c.createGain(), air = this.hiss(2600, 'bandpass', 0.8); air.gain.value = 0.7; air.connect(g); for (const [f, k] of [[612, 0.05], [1230, 0.022], [2467, 0.01]] as const) { const o = c.createOscillator(), q = c.createGain(); o.frequency.value = f; q.gain.value = k; o.connect(q).connect(g); o.start(); } return g; }
+  private place(world: World, ear: Ear, quiet: boolean): void {
+    const t = this.ctx!.currentTime, humming = world.planes.reduce((n, p) => { if (p.phase !== 'gate' && p.phase !== 'parked') return n; const d = Math.hypot(p.x - Math.cos(p.h) * p.type.length * 0.8 - ear.x, ear.y - 4, p.z - Math.sin(p.h) * p.type.length * 0.8 - ear.z); return n + 1 / (1 + (d / 26) ** 2); }, 0);
+    const want = places(ear, Math.min(1.2, humming)), level: Record<Bed, number> = { wind: 0.05, road: 0.1, water: 0.09, ramp: 0.16 }, swell = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1);
+    for (const k of Object.keys(level) as Bed[]) this.beds[k]?.gain.setTargetAtTime(quiet ? 0 : want[k] * level[k] * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
+  }
   private engine(i: number): Engine {
     const c = this.ctx!, out = c.createGain(), pan = c.createStereoPanner(), low = c.createBiquadFilter(), rumble = c.createGain(), src = c.createBufferSource(), whine = c.createOscillator(), whineGain = c.createGain();
     src.buffer = this.noise; src.loop = true; src.playbackRate.value = 0.85 + i * 0.06; src.start(0, i * 0.7); low.type = 'lowpass'; low.frequency.value = 400; out.gain.value = 0; whineGain.gain.value = 0;
@@ -46,11 +61,11 @@ export class Sound {
     if (!quiet) for (const q of heard) {
       const e = this.engines.find((x) => x.plane === q.p.id) ?? this.engines.find((x) => !x.plane); if (!e) continue;
       e.plane = q.p.id; const small = q.p.type.wake === 'small' ? 1.5 : q.p.type.wake === 'heavy' ? 0.72 : 1;
-      e.out.gain.setTargetAtTime(q.loud, t, 0.12); e.pan.pan.setTargetAtTime(q.pan, t, 0.1); e.low.frequency.setTargetAtTime((160 + q.n * 1900) / (1 + q.far / 1500), t, 0.15); e.rumble.gain.setTargetAtTime(0.5 + q.n * 2, t, 0.1);
-      e.whine.frequency.setTargetAtTime((420 + q.n * 2100) * small * q.doppler, t, 0.1); e.whineGain.gain.setTargetAtTime(0.05 / (1 + q.far / 260), t, 0.1);
+      e.out.gain.setTargetAtTime(q.loud, t, 0.12); e.pan.pan.setTargetAtTime(q.pan, t, 0.1); e.low.frequency.setTargetAtTime(((160 + q.n * 1900) * (1 - 0.3 * q.toward)) / (1 + q.far / 1500), t, 0.15); e.rumble.gain.setTargetAtTime(0.5 + q.n * 2, t, 0.1);
+      e.whine.frequency.setTargetAtTime((420 + q.n * 2100) * small * q.doppler, t, 0.1); e.whineGain.gain.setTargetAtTime((0.05 * (1 - 0.75 * q.toward)) / (1 + q.far / 260), t, 0.1);
     }
     for (const p of world.planes) if (p.touchdown !== null && !this.touched.has(p.id)) { this.touched.add(p.id); if (!quiet) this.chirp(p, ear); }
-    this.news(world, quiet);
+    this.place(world, ear, quiet); this.news(world, quiet);
   }
   /** Loudness, side and pitch of one plane. Fans take seconds to spool. */
   private level(p: Plane, ear: Ear, dt: number) {
@@ -58,7 +73,7 @@ export class Sound {
     const was = this.spool.get(p.id) ?? want, n = was + (want - was) * Math.min(1, dt / (want > was ? 1.8 : 1.2)); this.spool.set(p.id, n);
     const dx = p.x - ear.x, dy = p.alt - ear.y, dz = p.z - ear.z, far = Math.hypot(dx, dy, dz) || 1, toward = (dx * Math.cos(p.h) + dz * Math.sin(p.h)) / far;
     // the jet is loudest behind the plane
-    return { n, far, loud: n < 0.02 ? 0 : (0.1 + n * n * 1.9) * (1 + 0.4 * toward) * Math.min(0.75, (ear.inside ? 260 : 52) / (far + 25)) * (p.type.wake === 'heavy' ? 1.4 : 1), pan: Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / far)), doppler: 1 / (1 + (toward * p.v) / 340) };
+    return { n, far, toward, loud: n < 0.02 ? 0 : (0.1 + n * n * 1.9) * (1 + 0.4 * toward) * Math.min(0.75, (ear.inside ? 260 : 52) / (far + 25)) * (p.type.wake === 'heavy' ? 1.4 : 1), pan: Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / far)), doppler: 1 / (1 + (toward * p.v) / 340) };
   }
   private burst(f: number, q: number, gain: number, long: number, to: AudioNode, slide = 1): void {
     const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); k.frequency.exponentialRampToValueAtTime(f * slide, t + long); k.Q.value = q;
