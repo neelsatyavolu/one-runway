@@ -67,7 +67,7 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Two parked FedEx 767s, container rows and road trailers on the bare cargo apron; the last photo strips round Terminal 2's walls paved over.
 - Night sky is blue, not brown-grey; the plaza's lamps shine.
 
-## Phone views and the tower's foreground (01:58 to 02:12)
+## Phone views and the tower's foreground (01:58 to 02:04)
 - On tall screens Tower, Terminal 1 and Terminal 2 look down from higher up: half the picture used to be dirt or bare concrete. The score message moved off the "Needs you" list, and off-screen pointers hide while the full list is open (13 overlaps in a played shift, now 0).
 - Three business jets stand below the tower; parked cars have their lights off.
 - `tools/review.mjs` had a check that could run before a frame was drawn; it now waits.
