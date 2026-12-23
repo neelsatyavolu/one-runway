@@ -74,6 +74,9 @@ group('what is kept between visits', () => {
 });
 
 group('what stands on the ground', () => {
+  it('keeps light masts clear of planes left for the day', () => {
+    for (const p of STORED) for (const [x, , z] of MASTS) expect(Math.hypot(x - p.x + Math.cos(p.h) * p.type.length * 0.4, z - p.z + Math.sin(p.h) * p.type.length * 0.4), `${p.id} ${x},${z}`).toBeGreaterThan(p.type.span / 2 + 2);
+  });
   it('keeps light masts and palms out of reach of a wing', () => {
     expect(MASTS.filter(([x, , z]) => !clearOfWings(x, z, 1)).map(([x, , z]) => [x, z])).toEqual([]);
     for (let i = 0; i < PALMS.length; i += 3) expect(clearOfWings(PALMS[i]!, PALMS[i + 2]!, 1)).toBe(true);

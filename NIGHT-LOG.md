@@ -89,3 +89,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Red gate lines share a corner instead of crossing at Terminal 2. (to 02:51)
 - A keyboard run of Last Call ended in a crash: two departures told to line up from both sides ran into each other, on the game's own advice. Now the second waits for the first, nobody starts a takeoff into a plane ahead, and the advice knows. (to 03:00)
 - New check (tools/reckless.ts): a player giving random orders. 79 crashes in 240 shifts, most without any warning, as planes pulled out in front of takeoffs. Pilots now look first: 6 in 480, no errors. (to 03:10)
+- The Tower view looks a little along the field: depth, Terminal 1 beside the list, jets in front. Masts moved away from parked planes (now tested); strip labels are never cut off. (to 03:14)

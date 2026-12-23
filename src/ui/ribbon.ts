@@ -90,7 +90,10 @@ export class Ribbon {
     c.fillStyle = INK.desk; c.textAlign = 'left'; c.font = code(12);
     const x = Math.max(x0 + (land ? 10 : 6), 78);
     const label = `${land ? '▼' : kind === 'cross' ? '↕' : '▲'}${id}`;
-    if (width > 78) c.fillText(label, x, y + h / 2 + 1); else if (width > 30) { c.fillText(id.slice(0, 3), x, y + h / 2 - 6); c.fillText(id.slice(3), x, y + h / 2 + 8); }
+    // whole on one line, else airline over number, a little smaller if it must be; never cut off
+    const room = x0 + width - x - 2, one = width > 78, need = c.measureText(one ? label : id.slice(3)).width, size = Math.min(12, (12 * room) / need);
+    if (size < 9) { c.restore(); this.hits.push({ id, x0, x1: x0 + width }); return; }
+    c.font = code(size); if (one) c.fillText(label, x, y + h / 2 + 1); else { c.fillText(id.slice(0, 3), x, y + h / 2 - 6); c.fillText(id.slice(3), x, y + h / 2 + 8); }
     c.restore();
     this.hits.push({ id, x0, x1: x0 + width });
   }
