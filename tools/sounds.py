@@ -1,6 +1,6 @@
 """Cuts the game's sounds from public domain (CC0) field recordings on Freesound into public/sounds.
 
-    python tools/sounds.py <folder for the downloads>      needs numpy, scipy and ffmpeg
+    python tools/sounds.py <folder for the downloads> [name ...]      needs numpy, scipy and ffmpeg
 
 Loops: the calmest stretch in the range is picked, slow swells are evened out, the ends are crossfaded, and a little
 of the loop is repeated at both ends, because an MP3 has silence there. The game loops between the two PAD marks."""
@@ -26,6 +26,7 @@ LOOPS = {
     'road': (573322, 10869493, 22, 95, 12, 50),         # Interstate 405, Los Angeles
     'water': (254130, 3530854, 1.5, 24.5, 12, 90),      # boats at a dock, water, rigging
     'wind': (656680, 2247456, 5, 58, 12, 60),           # wind over grass
+    'night': (244177, 4205952, 1, 82, 12, 900),         # crickets in a suburb
     'room': (708021, 14714083, 24, 58, 9, 40),          # air conditioning in an empty office
 }
 SHOTS = {'tyre': (71739, 995351, 6.0, 6.5, 500), 'gulls': (510917, 11157357, 2.4, 10.2, 700), 'beep': (882933, 19512113, 0.0, 5.5, 400)}
@@ -59,12 +60,14 @@ def write(name, x, kbps):
 def main():
     folder = Path(sys.argv[1]); folder.mkdir(parents=True, exist_ok=True); OUT.mkdir(parents=True, exist_ok=True)
     for name, (sound, user, a, b, long, hz) in LOOPS.items():
+        if sys.argv[2:] and name not in sys.argv[2:]: continue
         x = high(fetch(folder, sound, user), hz)[int(a * SR):int(b * SR)]; n, f, p = int(long * SR), int(min(FADE, long / 5) * SR), int(PAD * SR)
         n = min(n, len(x) - f); at = calmest(x, n + f) if len(x) > n + f else 0; y = x[at:at + n + f]
         y = y / loud(y, 1.2); t = np.linspace(0, np.pi / 2, f); loop = y[:n].copy(); loop[:f] = y[:f] * np.sin(t) + y[n:n + f] * np.cos(t)
         loop *= 0.12 / np.sqrt(np.mean(loop ** 2)); loop = np.tanh(loop / 0.7) * 0.7
         write(name, np.concatenate([loop[-p:], loop, loop[:p]]), 96); print(f'{name}: {n / SR:.2f} s from {a + at / SR:.1f} s, peak {np.abs(loop).max():.2f}, seam {abs(loop[0] - loop[-1]):.3f}')
     for name, (sound, user, a, b, hz) in SHOTS.items():
+        if sys.argv[2:] and name not in sys.argv[2:]: continue
         x = high(fetch(folder, sound, user), hz)[int(a * SR):int(b * SR)]; f = int(min(0.4, (b - a) / 5) * SR); quick = int(0.008 * SR)
         x[:quick if name == 'tyre' else f] *= np.linspace(0, 1, quick if name == 'tyre' else f); x[-f * (3 if name == 'tyre' else 1):] *= np.linspace(1, 0, f * (3 if name == 'tyre' else 1)) ** 2
         write(name, x * 0.7 / np.abs(x).max(), 80); print(name, f'{len(x) / SR:.2f} s')
