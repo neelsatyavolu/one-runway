@@ -39,7 +39,7 @@ export function trees(list: readonly number[], palms: readonly number[], share: 
     const set = sets[n]!, kind = n % 2, m = new InstancedMesh(g, material, set.length);
     set.forEach(([x, y, z], i) => {
       const r = Math.abs(Math.sin(i * 78.2)) , size = kind ? 4.2 + r * 2.6 : 2.4 + r * 2.4;
-      o.position.set(x, y - 0.2, z); o.rotation.y = i * 2.4; o.scale.set(size, size * (0.85 + 0.35 * Math.abs(Math.sin(i * 3.3))), size); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
+      o.position.set(x, y - 0.2, z); o.rotation.set(kind ? 0.05 * Math.sin(i * 5.1) : 0, i * 2.4, kind ? 0.05 * Math.sin(i * 3.7) : 0); o.scale.set(size, size * (0.85 + 0.35 * Math.abs(Math.sin(i * 3.3))), size); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
       m.setColorAt(i, tint.setRGB(0.8 + r * 0.6, 0.85 + r * 0.4, 0.75 + r * 0.4));
     });
     m.castShadow = true; m.computeBoundingSphere();
@@ -55,11 +55,18 @@ export function beds(inside: (x: number, z: number) => boolean, clear: (x: numbe
     for (let k = 0; k < 3 + next() * 7; k++) { const px = x + (next() - 0.5) * 11, pz = z + (next() - 0.5) * 6; if (inside(px, pz) && clear(px, pz)) at[next() < 0.8 ? kind : 2]!.push([px, pz, next()]); }
   }
   const agave = new Builder(); for (let i = 0; i < 16; i++) { const g = new PlaneGeometry(1, 1, 3, 1), p = g.getAttribute('position'); const lift = 0.35 + 0.9 * (i / 16); for (let k = 0; k < p.count; k++) { const t = p.getX(k) + 0.5; p.setXYZ(k, t * Math.cos(lift) * 0.9, t * Math.sin(lift) * 0.9, p.getY(k) * 0.16 * (1.05 - t)); } (g as BufferGeometry).deleteAttribute('uv'); g.computeVertexNormals(); agave.add(g, i % 3 ? [0.12, 0.17, 0.12] : [0.17, 0.21, 0.14], new Matrix4().makeRotationY(i * 2.4)); }
-  const ball = (colour: readonly [number, number, number], flat: number, rough: number) => { const b = new Builder(), g = new IcosahedronGeometry(1, 2), p = g.getAttribute('position'), n = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + rough * Math.sin(x * 5 + 1) * Math.sin(z * 6 + y * 4); p.setXYZ(i, x * k, (y * k + 0.6) * flat, z * k); n.setXYZ(i, x, y, z); } (g as BufferGeometry).deleteAttribute('uv'); return b.add(g, colour).build(); };
-  const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: 2 }), { key: 'beds', color: 'diffuseColor.rgb *= .6 + .8 * texture2D(uNoise, (vWorld.xz + vWorld.yy) / .9).r;', normal: 'if (!gl_FrontFacing) normal = -normal;' }), o = new Object3D(), c = new Color();
-  return [ball([0.085, 0.115, 0.05], 0.8, 0.25), agave.build(), ball([0.29, 0.25, 0.2], 0.62, 0.3)].map((g, kind) => {
+  // a shrub is a few low lumps grown together, dark inside and at the foot
+  const shrub = (() => { const b = new Builder(); b.tag = 2; [[0, 0, 0.8], [0.62, 0.3, 0.58], [-0.5, 0.42, 0.62], [-0.2, -0.6, 0.55], [0.45, -0.5, 0.5]].forEach(([cx, cz, r], k) => {
+    const g = new IcosahedronGeometry(1, k ? 1 : 2), p = g.getAttribute('position'), n = g.getAttribute('normal');
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = r! * (0.86 + 0.26 * Math.sin(x * 9 + k * 2) * Math.sin(z * 8 + y * 7)); p.setXYZ(i, cx! + x * q, (y * q + r! * 0.55) * 0.8, cz! + z * q); n.setXYZ(i, x, y, z); }
+    (g as BufferGeometry).deleteAttribute('uv'); b.add(g, [0.085, 0.115, 0.05]); }); return b.build(); })();
+  // a boulder keeps its flat faces
+  const boulder = (() => { const b = new Builder(), g = new IcosahedronGeometry(1, 1), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.28 * Math.sin(x * 4.1 + 1) * Math.sin(z * 3.7 + y * 2.9) - 0.12 * Math.max(0, y); p.setXYZ(i, x * k * 1.15, (y * k + 0.45) * 0.62, z * k * 0.9); } (g as BufferGeometry).deleteAttribute('uv'); g.computeVertexNormals(); return b.add(g, [0.27, 0.235, 0.19]).build(); })();
+  const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: 2 }), { key: 'beds', color: 'float leaf = texture2D(uNoise, (vWorld.xz + vWorld.yy) / .9).r, twig = texture2D(uNoise, (vWorld.zx - vWorld.yy * 1.3) / .37).r; diffuseColor.rgb *= mix(1., .4 + 1.2 * smoothstep(.25, .8, leaf * .5 + twig * .5), .5 + .5 * shown(.25)) * (.5 + .5 * smoothstep(-.05, .5, vWorld.y)); float rim = 1. - abs(dot(normalize(vWorldN), normalize(cameraPosition - vWorld))); if (vColor.a > 1.5 && shown(.4) > .3 && twig > 1.12 - .75 * rim) discard;', normal: 'if (!gl_FrontFacing) normal = -normal;' }), o = new Object3D(), c = new Color();
+  // here and there a bougainvillea
+  return [shrub, agave.build(), boulder].map((g, kind) => {
     const set = at[kind]!, mesh = new InstancedMesh(g, m, Math.max(1, set.length)); mesh.count = set.length;
-    set.forEach(([x, z, r], i) => { const s = kind === 2 ? 0.3 + r * r * 1.5 : 0.45 + r * 0.7; o.position.set(x, -0.05, z); o.rotation.y = r * 40; o.scale.set(s, s, s * (0.8 + 0.4 * r)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, c.setRGB(0.8 + r * 0.5, 0.85 + r * 0.3, 0.7 + r * 0.5)); });
+    set.forEach(([x, z, r], i) => { const s = kind === 2 ? 0.3 + r * r * 1.5 : 0.45 + r * 0.7; o.position.set(x, -0.05, z); o.rotation.y = r * 40; o.scale.set(s, s, s * (0.8 + 0.4 * r)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, kind === 0 && (i >> 3) % 6 === 0 ? c.setRGB(3.6 + r, 0.42, 1.9 + r) : c.setRGB(0.8 + r * 0.5, 0.85 + r * 0.3, 0.7 + r * 0.5)); });
     mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); return mesh;
   });
 }

@@ -1,5 +1,6 @@
 // One material for every vehicle and person, and sets of them that can be placed afresh each frame.
 import { type BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial } from 'three';
+import type { Contacts } from '../contact.ts';
 import { patch } from '../shared.ts';
 
 let one: MeshStandardMaterial | null = null;
@@ -24,6 +25,9 @@ export class Set3 {
     this.mesh = new InstancedMesh(g, vehicleMaterial(), most); this.mesh.castShadow = shadow; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.count = 0;
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.m = this.mesh.instanceMatrix.array as Float32Array;
   }
+  /** Where its dark patch on the ground goes, and how far it reaches past the shape. */
+  private under: { on: Contacts; x: number; z: number; along: number; across: number } | null = null;
+  over(on: Contacts, more = 0.35): this { const g = this.mesh.geometry; g.computeBoundingBox(); const { min, max } = g.boundingBox!; this.under = { on, x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, along: (max.x - min.x) / 2 + more, across: (max.z - min.z) / 2 + more }; return this; }
   get full(): boolean { return this.n >= this.most; }
   get roomy(): boolean { return this.n < this.most * 0.8; }
   clear(): void { this.n = 0; }
@@ -32,6 +36,9 @@ export class Set3 {
     if (this.n >= this.most) return; const L = Math.hypot(dx, dz) || 1, rx = -dz / L, rz = dx / L, ux = -dy * (dx / L), uz = -dy * (dz / L);
     this.m.set([dx * size, dy * size, dz * size, 0, ux * size, L * size, uz * size, 0, rx * size, 0, rz * size, 0, x, y, z, 1], this.n * 16); this.t.array.set(colour as number[], this.n * 3); this.n++;
   }
-  put(x: number, z: number, heading: number, colour?: readonly number[], y = 0, size = 1): void { this.aim(x, y, z, Math.cos(heading), 0, Math.sin(heading), colour, size); }
+  put(x: number, z: number, heading: number, colour?: readonly number[], y = 0, size = 1): void {
+    const c = Math.cos(heading), s = Math.sin(heading), u = this.under; this.aim(x, y, z, c, 0, s, colour, size);
+    if (u) u.on.put(x + c * u.x - s * u.z, z + s * u.x + c * u.z, heading, u.along, u.across, 0.62, 1);
+  }
   done(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.t.needsUpdate = true; }
 }

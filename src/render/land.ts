@@ -25,6 +25,7 @@ uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uStreets;
 uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
 vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
 float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
+bool ashore(vec2 p) { vec2 u = inside(p, uMidR); return min(min(u.x, u.y), min(1. - u.x, 1. - u.y)) > 0. && textureLod(uMask, u, 0.).r < .49; }
 float gWater; float gPave; float gGloss; vec3 gGrain;
 /** Fine grain of asphalt, concrete and soil, about 1 on average; two turned samples hide the repeat. */
 vec3 grain(vec2 p) {
@@ -149,11 +150,13 @@ const COLOR = /* glsl */ `
       c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), paint); }
     if (movement > 0. && pave < 1.) {
       vec3 tar = vec3(.062, .064, .065) * (1. + n2 * .4 + n3 * .6) * gGrain.r;
+      { vec2 pc = floor(vec2(p.x / 31. + hash12(vec2(floor(p.y / 7.), 5.)) * .7, p.y / 7.)); tar *= 1. + (hash12(pc) - .5) * .34 * shown(5.); // laid and patched in strips over the years
+        tar *= 1. - .3 * stripe(p.y, 7., 0., .07) * shown(1.); tar = mix(tar, vec3(.15, .14, .115) * gGrain.b, smoothstep(.45, 1.05, texture2D(uNoise, p / 53.).b * .8 + n3 * .5 + n1 * .12) * .4); } // dust gathers
       vec3 green = vec3(.05, .15, .092) * (1. + n2 * .5) * mix(1., gGrain.r, .8);
       green = mix(green, tar * 1.5, smoothstep(.5, .75, texture2D(uNoise, p / 9.).b + n1 * .3) * .5);
       float band = smoothstep(-8.2, -7.8, edge) * (.72 + .5 * n3);
       vec3 isle = mix(tar, green, clamp(band, 0., 1.));
-      c = mix(c, isle, movement * max(smoothstep(-9., -8.2, edge), 1. - smoothstep(112., 120., abs(p.y))));
+      c = mix(c, isle, movement * max(smoothstep(-9., -8.2, edge), 1. - smoothstep(115.7, 116.3, abs(p.y) + n2 * 1.6 + n1 * .35)));
     }
     // the new Terminal 1 opened after the picture was taken: cover the building site
     float site = smoothstep(516., 530., p.x + (p.y - 150.) * -.16) * (1. - smoothstep(2080., 2120., p.x)) * smoothstep(126., 132., p.y) * (1. - smoothstep(500., 520., p.y));
@@ -228,7 +231,9 @@ const COLOR = /* glsl */ `
   diffuseColor.rgb = c;
 `;
 const SURFACE = /* glsl */ `
-  roughnessFactor = mix(mix(.95, .82 - gGloss, gPave), .16, gWater);
+  // the wind roughens the bay in long lanes
+  float lane = gWater > 0. ? texture2D(uNoise, mat2(.94, .34, -.34, .94) * vWorld.xz / vec2(2600., 420.) + uTime * .0004).g : 0.;
+  roughnessFactor = mix(mix(.95, .82 - gGloss, gPave), .15 + .09 * smoothstep(.25, .8, lane) * (1. - smoothstep(2500., 6000., vWorld.z)), gWater);
   metalnessFactor = 0.;
 `;
 const NORMAL = /* glsl */ `
@@ -252,6 +257,15 @@ const EMISSIVE = /* glsl */ `
     vec4 b = uBeams[i]; if (b.w <= 0.) continue; vec2 d = vWorld.xz - b.xy, w = uBeamAt[i].xy; float ahead = dot(d, w), off = dot(d, vec2(-w.y, w.x)), wide = 2.5 + ahead * .2;
     if (ahead > 0. && ahead < b.z * 3.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .84) * b.w * uDark * smoothstep(2., 14., ahead) * exp(-ahead / b.z) * (1. - smoothstep(b.z * 1.2, b.z * 3., ahead)) * exp(-off * off / (wide * wide));
   }
+  // lamps ashore, drawn out over the water towards the eye
+  if (uDark > .01 && gWater > .5) {
+    vec2 from = vWorld.xz - cameraPosition.xz; from /= max(length(from), 1.); float sum = 0., rip = texture2D(uNoise, vWorld.xz / 23. + uTime * .012).b - .5, fine = texture2D(uNoise, vWorld.zx / 7. - uTime * .03).b;
+    for (int i = 0; i < 11; i++) { // the same lamps as below, each a streak along the line of sight
+      vec2 cell = floor((vWorld.xz + from * (float(i) * 30. + 12.)) / 34.), at = (cell + .2 + .6 * vec2(hash12(cell + 3.), hash12(cell + 9.))) * 34.; if (hash12(cell) < .7) continue;
+      vec2 to = at - vWorld.xz; float ahead = dot(to, from), off = dot(to, vec2(-from.y, from.x)) + rip * ahead * .12, wide = 1.6 + ahead * .02;
+      if (ahead > 0. && ashore(at)) sum += exp(-off * off / (wide * wide)) * (1. - ahead / 340.); }
+    totalEmissiveRadiance += vec3(1., .72, .42) * min(sum, 1.4) * .36 * (.35 + 1.3 * smoothstep(.35, .75, fine)) * uDark;
+  }
   // the city at night: streets and yards glow where the picture is pale
   if (uDark > .01 && gWater < .5 && gPave < .5) {
     float lum = dot(diffuseColor.rgb, vec3(.33)); vec2 cell = floor(vWorld.xz / 34.);
@@ -267,7 +281,7 @@ const EMISSIVE = /* glsl */ `
     float by = 1. - smoothstep(.12, .6, px), patchy = step(some, hash12(cell)) * smoothstep(.12, .2, lum) / (1. + pow(length(vWorld.xz - at) / 6.5, 2.)) * (1. - smoothstep(8., 17., length(vWorld.xz - at)));
     lamp *= 1. - by; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .44) * patchy * by * uDark * outside * 1.1;
     totalEmissiveRadiance += (diffuseColor.rgb + .02) * vec3(1., .72, .42) * street * street * 1.5 * uDark;
-    totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * .10) * uDark * outside;
+    totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * mix(.075, .02, smoothstep(1500., 2100., vWorld.z))) * uDark * outside;
   }
 `;
 

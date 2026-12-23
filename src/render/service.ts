@@ -5,6 +5,7 @@ import { STANDS } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { SERVICE_ROADS } from './apron.ts';
+import { Contacts } from './contact.ts';
 import { airsideBus, beltLoader, cateringTruck, fuelTruck } from './vehicles/airfieldModels.ts';
 import { Set3, tint } from './vehicles/fleet.ts';
 import { bagTractor, cart, chock, cone, container, powerUnit, pushTug, towbar, worker } from './vehicles/ramp.ts';
@@ -22,18 +23,26 @@ const seedOf = (id: string): number => { let h = 7; for (const c of id) h = (h *
 
 export class Service {
   readonly group = new Group();
-  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50)])) as Record<Kind, Set3>;
+  private readonly under = new Contacts(1600);
+  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35)])) as Record<Kind, Set3>;
   private readonly here = new Map<string, number>(); private time = 0;
-  constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); }
+  constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); this.group.add(this.under.mesh); }
 
   update(world: World, dt: number): void {
-    this.time += dt; for (const s of Object.values(this.sets)) s.clear();
+    this.time += dt; this.under.clear(); for (const s of Object.values(this.sets)) s.clear();
     const live = new Set(world.planes.map((p) => p.id)); for (const id of this.here.keys()) if (!live.has(id)) this.here.delete(id);
     const taken = new Set<string>();
+    for (const p of world.planes) if (p.alt < 0.5) this.belly(p);
     for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
     for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
     for (const [a, b] of SERVICE_ROADS) this.trains(a, b);
     for (const s of Object.values(this.sets)) s.done();
+    this.under.done();
+  }
+  /** Under a plane: broad and faint below the body, darker between the main wheels. */
+  private belly(p: Plane): void {
+    const c = Math.cos(p.h), s = Math.sin(p.h), L = p.type.length, at = (f: number, along: number, across: number, dark: number) => this.under.put(p.x + c * f, p.z + s * f, p.h, along, across, dark, 0);
+    at(-L * 0.38, L * 0.56, L * 0.13, 0.5); at(-L * 0.4, L * 0.14, L * 0.24, 0.4);
   }
   private round(world: World, p: Plane, dt: number): void {
     const c = Math.cos(p.h), s = Math.sin(p.h), S = this.sets, id = seedOf(p.id), len = p.type.length, half = p.type.span / 2, airliner = p.type.jetway;
@@ -56,7 +65,10 @@ export class Service {
     if (k > 0.1) put('power', 2.5, 4.6, half2);
     // belt loaders at both holds, each with its cart train alongside and people moving bags
     const holds = [[-len * 0.15, 0.2], [-len * 0.6, 0.3]] as const;
+    // no two turnarounds are at the same point: some are nearly done, with one hold shut and the trucks gone
+    const quiet = id % 5 < 2;
     holds.forEach(([f, start], h) => {
+      if (quiet && h === 0) return;
       const gone = away(start, start + 0.45); put('belt', f, 6.3 + gone, half2, fleet);
       if (h === 0 && id % 3 === 0) return;
       const r = 11.4 + gone * 1.3, dir = h ? 0 : Math.PI, q = h ? 1 : -1, line = h ? Math.min(f, -len * 0.15 - 19.3) : f - 1.3; put('tractor', line + q * 7.2, r, dir, fleet);
@@ -65,9 +77,9 @@ export class Service {
       put('stand', f + 1.1, 9.6, half2 + 0.4 * Math.sin(t * 0.9 + id), VEST[id % 3]); put('walk', f - 1.2, 8.8 + bob(id * 0.37 + h, 0.35) * 1.4, bob(id + h, 0.35) > 0.5 ? half2 : -half2, VEST[(id + 1) % 3]);
     });
     // fuel goes in under the left wing, clear of the carts on the right; the truck drives up from behind
-    if (id % 4) put('fuel', -len * 0.33 + 2 - away(0.35, 0.9), -half * 0.62, 0, FLEETS[0]);
-    if (id % 4 && k > 0.92) put('stand', -len * 0.33 - 3.4, -half * 0.62 + 1.9, 0.6, VEST[0]);
-    if (id % 3 !== 1) put('food', 0.8 - (len > 45 ? 3 : 0), 7.2 + away(0.45, 1), -half2, FLEETS[0]);
+    if (id % 4 && !quiet) put('fuel', -len * 0.33 + 2 - away(0.35, 0.9), -half * 0.62, 0, FLEETS[0]);
+    if (id % 4 && !quiet && k > 0.92) put('stand', -len * 0.33 - 3.4, -half * 0.62 + 1.9, 0.6, VEST[0]);
+    if (id % 7 < 4) put('food', 0.8 - (len > 45 ? 3 : 0), 7.2 + away(0.45, 1), -half2, FLEETS[0]);
     // someone walks round the plane
     const w = ((t * 0.9 + id * 13) % (len * 2)) , out = w < len, f = out ? 3 - w : 3 - (2 * len - w); if (k > 0.5) put('walk', f, out ? -4.2 : -5.4, out ? Math.PI : 0, VEST[2]);
   }

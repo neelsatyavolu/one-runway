@@ -29,6 +29,9 @@ function shed(b: Builder, x0: number, z0: number, x1: number, z1: number, h: num
   sweep(b, o, [0, -0.3], [{ out: 0, y: 1.2, skin: 'panel', colour: CONCRETE }, { out: 0, y: h, skin: 'hangar', colour: WHITE }, { out: 0.25, y: h, skin: 'plain', colour: STEEL }, { out: 0.25, y: h + 0.35, skin: 'plain', colour: STEEL }], 0); lid(b, o, h + 0.3, WHITE);
   b.tag = skin('plain'); for (let i = 0; i < 4; i++) b.box(x0 + ((x1 - x0) * (i + 0.6)) / 4.4, h + 0.3, (z0 + z1) / 2, 2.4, 1.2, 1.8, STEEL);
 }
+/** Planted ground round the tower: clear of its base, the car parks and the roads. */
+export const TOWER_BEDS = [1436, -424, 1600, -250] as const;
+export const towerBed = (x: number, z: number): boolean => ![[1458, -396, 1536, -340], [1534, -410, 1570, -334], [1452, -311, 1594, -272], [1390, -347, 1443, -301]].some(([x0, z0, x1, z1]) => x > x0! && x < x1! && z > z0! && z < z1!);
 /** Taxiway F runs through here to the north ramp. */
 export const offTaxiways = (x: number, z: number, gap = 27): boolean => EDGES.every((e) => e.points.every(([ax, az], i) => { const b = e.points[i + 1]; if (!b) return true; const [dx, dz] = [b[0] - ax, b[1] - az], t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t) > gap; }));
 export function yard(): Group {

@@ -99,6 +99,9 @@ function towerMesh(look: Mesh['material']): Mesh {
   c.tag = skin('plain'); c.box(1531.8, 3.4, -382, 3.6, 0.3, 9, WHITE); for (const s of [-1, 1]) { c.tube(1533, 0, -382 + s * 4, 0.12, 3.4, GREY, 0.12, 8); c.box(1532, 0, -382 + s * 7.5, 1.8, 0.7, 4, STONE); }
   c.box(1530.15, 0, -382, 0.2, 2.6, 4.4, DARK);
   sweep(c, ring(5), [0, 0], [{ out: -0.7, y: 32, skin: 'panel', colour: [0.62, 0.59, 0.53] }, { out: 2.4, y: 35.5, skin: 'panel', colour: [0.52, 0.5, 0.46] }, { out: 2.4, y: 38, skin: 'office', colour: WHITE }, { out: 3.4, y: 38, skin: 'soffit', colour: WHITE }, { out: 3.4, y: 39, skin: 'plain', colour: WHITE }, { out: 1.1, y: 39, skin: 'plain', colour: GREY }, { out: 2.4, y: 43.2, skin: 'cab', colour: DARK }], 34);
+  // the stair's windows, and grooves where one pour of concrete meets the next
+  for (const side of [1, -1]) for (let i = 0; i < 8; i++) c.box(x, 9 + i * 2.8, z + side * (4.63 - (0.68 * (9 + i * 2.8)) / 32), 0.7, 1.5, 0.12, DARK);
+  for (let i = 1; i < 8; i++) { const y = i * 4, r = 5.03 - (0.7 * y) / 32; sweep(c, ring(r), [0, y], [{ out: 0, y: y + 0.09, skin: 'plain', colour: [0.36, 0.34, 0.31] }], 34); }
   bars(c, ring(6.7), 5.1, 0.1, 39, 43.2, 0.12, 0.2, WHITE);
   eaves(c, ring(7.4), 43.2, 1, WHITE, WHITE, 0);
   c.tag = skin('plain'); for (let i = 0; i < 24; i++) { const a = (i / 24) * 2 * Math.PI; c.tube(x + 8.2 * Math.cos(a), 39, z + 8.2 * Math.sin(a), 0.04, 1.1, GREY, 0.04, 4); }

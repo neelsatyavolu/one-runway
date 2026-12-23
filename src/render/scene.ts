@@ -23,7 +23,7 @@ import { Cars, type Lot, park } from './cars.ts';
 import { cargo } from './cargo.ts';
 import { clearOfWings, paved } from './clear.ts';
 import { PLAZA_OUTLINE, PLAZA_STAIRS, PLAZA_TOP, VERGE, plaza, plazaCars, plazaLamps, verge } from './plaza.ts';
-import { YARD_LOTS, YARD_ROADS, yard } from './yard.ts';
+import { YARD_LOTS, YARD_ROADS, yard, TOWER_BEDS, towerBed } from './yard.ts';
 import { PALMS, landside, underRoofs } from './landside.ts';
 import { type Road, newRoads, offRoads } from './roads.ts';
 import { lampPosts, lightStreets, streetLamps } from './streets.ts';
@@ -98,7 +98,7 @@ export class Airport implements View {
     const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), carParks(lots, height, quality === 'low' ? 0.4 : 1), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), approachFrames(), apron(), ...marks(max), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, quality === 'low' ? 0.35 : 1));
-    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420));
+    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, quality === 'low' ? 24 : 80));
     const lamps = streetLamps(roads, height, apronOrKerb, quality === 'low' ? 80 : 46); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps()], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));

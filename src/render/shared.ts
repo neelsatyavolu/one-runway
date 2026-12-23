@@ -95,7 +95,12 @@ if (uLampGain > .001) {
     vec3 pool = texture2D(uLamps, lampAt).rgb;
     float up = clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.);
     float reach = 1. - smoothstep(9., 26., vLampAt.y); reach *= 1. - .8 * smoothstep(.6, .95, up) * smoothstep(8.5, 11., vLampAt.y); // roofs stand above most lamps
-    totalEmissiveRadiance += (diffuseColor.rgb + .015 * up) * pool * pool * uLampGain * reach * (.6 + .4 * up);
+    // the pools brighten towards their lamps, so their slope says where the light comes from
+    vec3 facing = inverseTransformDirection(normal, viewMatrix); vec2 st = vec2(9.) / uLampRect.zw, side = facing.xz;
+    vec2 slope = vec2(texture2D(uLamps, lampAt + vec2(st.x, 0.)).g - texture2D(uLamps, lampAt - vec2(st.x, 0.)).g, texture2D(uLamps, lampAt + vec2(0., st.y)).g - texture2D(uLamps, lampAt - vec2(0., st.y)).g);
+    float lit = clamp(dot(side, slope) / (length(slope) + .06), -1., 1.), wall = 1. - smoothstep(.3, .85, abs(facing.y)); // -1 turned from the lamp .. 1 full on it
+    float shade = mix(facing.y > 0. ? 1. : .22, .62 + .5 * lit, wall);
+    totalEmissiveRadiance += (diffuseColor.rgb + .015 * up) * pool * pool * uLampGain * reach * shade;
   }
   totalEmissiveRadiance += (diffuseColor.rgb + .01) * vec3(.045, .04, .042) * uLampGain * .25; // the city's own glow
 }
