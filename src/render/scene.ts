@@ -27,12 +27,12 @@ import { PLAZA_OUTLINE, PLAZA_STAIRS, PLAZA_TOP, VERGE, plaza, plazaCars, plazaL
 import { YARD_LOTS, YARD_ROADS, yard, TOWER_BEDS, towerBed } from './yard.ts';
 import { PALMS, landside, underRoofs } from './landside.ts';
 import { type Road, newRoads, offRoads } from './roads.ts';
-import { lampPosts, lightStreets, streetLamps } from './streets.ts';
+import { LAMP_HEIGHT, lampPosts, lightStreets, streetLamps } from './streets.ts';
 import { type Things, cityMesh, seated } from './buildings.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
-import { solids, terminalMesh } from './terminals.ts';
+import { ROOF_LAMPS, solids, terminalMesh } from './terminals.ts';
 import { beds, hedges, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
@@ -105,7 +105,7 @@ export class Airport implements View {
     a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], quality === 'low' ? 40 : 170), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, quality === 'low' ? 24 : 80));
     const lamps = streetLamps(roads, height, apronOrKerb, quality === 'low' ? 80 : 46); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
-    a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps()], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
+    a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps(), ...ROOF_LAMPS.map(([x, z]) => ({ x, y: 20.4 - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     progress(1, 'Ready');
     return a;
   }

@@ -171,6 +171,7 @@ export function facade(): MeshStandardMaterial {
     emissive: /* glsl */ `totalEmissiveRadiance += gSeen; int kind = int(floor(vColor.a * 32. + .5));
       if (uDark > .01) {
         if (kind == 2) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .55) * uDark * .5 * (1. - smoothstep(0., .5, abs(fract(vSurf.x / 12.2) - .5))) * smoothstep(0., 4.4, vWorld.y);
+        if (kind == 13) { vec2 q = vec2(mod(vWorld.x - 884., 32.4) - 16.2, 0.); float a = q.x * q.x + (vWorld.z - 532.) * (vWorld.z - 532.), b = q.x * q.x + (vWorld.z - 566.) * (vWorld.z - 566.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .93, .8) * uDark * .75 * (1. / (1. + a / 40.) + 1. / (1. + b / 40.) + .04); }
         if (kind == 6) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .8, .55) * uDark * .5;
         if (kind == 5) totalEmissiveRadiance += vec3(1., .88, .66) * .13 * uDark * step(1.9, mod(vWorld.y + 3.1, 3.2));
         if (kind == 12) totalEmissiveRadiance += vec3(.5, .75, .8) * .05 * uDark; }`,
