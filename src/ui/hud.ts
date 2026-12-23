@@ -100,7 +100,8 @@ export class Hud {
     this.drawAlert();
     const fit = this.ribbon.draw(w, g.plane, hot), sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
-    this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null);
+    this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,
+      innerWidth <= NARROW && !this.board.folded); // the open list on a small screen names everyone who waits
   }
   /** What is left of the screen for cards and tags, and the panels standing in it. */
   private free: Box = { x: 12, y: 60, w: 600, h: 400 }; private fixed: Box[] = [];

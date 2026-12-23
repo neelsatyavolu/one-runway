@@ -29,7 +29,7 @@ export class Tags {
     if (p.phase === 'taxiOut' && d.side === '' && d.figure) return `${d.state === 'Taxiing' ? 'To' : `${d.state},`} ${d.figure}`;
     return d.state;
   }
-  draw(free: Box, taken: readonly Box[], hot: ReadonlySet<string>, card: Box | null): void {
+  draw(free: Box, taken: readonly Box[], hot: ReadonlySet<string>, card: Box | null, listed = false): void {
     const g = this.game, chosen = g.selected, labels: Label[] = [], away: { p: Plane; x: number; y: number }[] = [];
     const rank = (p: Plane) => (p.id === chosen ? 0 : p.id === this.hover ? 1 : describe(p).wants ? 2 : p.phase === 'gate' || p.phase === 'parked' ? 9 : 4);
     const planes = [...g.world.planes].sort((a, b) => rank(a) - rank(b)), wanted = new Set<string>();
@@ -60,7 +60,7 @@ export class Tags {
     this.lines.setAttribute('d', path);
     for (const [id, t] of this.tags) if (!wanted.has(id)) { t.root.remove(); this.tags.delete(id); } else if (!shown.has(id) && !t.root.hidden) t.root.hidden = true;
     this.brackets(this.mark, chosen); this.brackets(this.soft, this.hover === chosen ? null : this.hover);
-    this.point(away, free, [...taken, ...placed.map((q) => ({ x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 }))]);
+    this.point(listed ? [] : away, free, [...taken, ...placed.map((q) => ({ x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 }))]);
   }
   private brackets(path: SVGPathElement, id: string | null): void {
     const s = id ? this.view.spot(id) : null;
