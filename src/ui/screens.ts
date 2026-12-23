@@ -58,9 +58,9 @@ export function results(game: Game, record: boolean, again: () => void, leave: (
   box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),
     h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
     h('div.long', { tabIndex: 0, 'aria-label': 'The whole shift on the runway' }, unrolled(w, replay)),
-    replay ? h('p.tip', {}, 'Click anywhere on the runway strip to watch that moment again.') : null,
-    h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at - w.opened)), e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
-    h('div.row', {}, first, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
+    replay ? h('p.tip', {}, 'Click the runway strip, or a moment below, to watch it again.') : null,
+    h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at - w.opened)), replay ? h('button', { type: 'button', title: 'Watch it again', onclick: () => replay(e.at - 12) }, e.text) : e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),
+    h('div.row', {}, first, replay ? h('button.cmd', { type: 'button', onclick: () => replay(w.opened) }, 'Watch the shift') : null, h('button.cmd', { type: 'button', onclick: leave }, 'Back to shifts')))));
   first.focus();
 }
 

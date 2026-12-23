@@ -21,6 +21,9 @@ export class Sound {
 
   set(volume: number, voice: number): void { this.volume = volume; this.voice = voice; if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); if (this.muted || !voice) globalThis.speechSynthesis?.cancel(); }
   toggle(): boolean { this.muted = !this.muted; this.set(this.volume, this.voice); return this.muted; }
+  /** Stops whoever is talking. */
+  hush(): void { globalThis.speechSynthesis?.cancel(); }
+  private quiet = false;
   /** Browsers only allow sound after a click or a key. */
   wake(): void {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
@@ -51,6 +54,8 @@ export class Sound {
   }
 
   update(world: World, ear: Ear, dt: number, quiet: boolean): void {
+    if (world !== this.world || (quiet && !this.quiet)) this.hush();
+    this.quiet = quiet;
     if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
     if (!this.ctx) { this.events = world.events.length; this.radio = world.radio.length; return; }
     const t = this.ctx.currentTime;

@@ -57,7 +57,7 @@ export class Game {
   }
 
   get plane(): Plane | null { return (this.selected && this.world.plane(this.selected)) || null; }
-  select(id: string | null): void { if (id !== this.selected) { this.selected = id; this.menu = null; } }
+  select(id: string | null): void { if (id !== this.selected) { this.selected = id; this.menu = null; this.lastReply = null; } }
   /** On the button: round and round. With the keys: up or down, stopping at the ends. */
   nextSpeed(by?: 1 | -1): void { const i = SPEEDS.indexOf(this.speed as 1); this.speed = SPEEDS[by ? Math.max(0, Math.min(SPEEDS.length - 1, i + by)) : (i + 1) % SPEEDS.length]!; }
 

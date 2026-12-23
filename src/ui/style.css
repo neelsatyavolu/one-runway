@@ -140,6 +140,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .sheet h2 { margin: 0; font: 600 32px/1.1 var(--tight); } .sheet > p { color: var(--ink-soft); margin: 6px 0 18px; max-width: 65ch; }
 .sheet .figures { display: flex; flex-wrap: wrap; gap: 8px 36px; margin: 0 0 18px; } .figures div { min-width: 84px; } .figures dt { font-size: 14px; color: var(--ink-soft); } .figures dd { margin: 0; font-size: 20px; } .figures .big dd { font-size: 32px; line-height: 1.1; }
 .sheet .long { overflow-x: auto; background: var(--glass); margin: 0 0 6px; } .sheet .long canvas { display: block; }
+.results .moments button { flex: 1; padding: 4px 0; margin: -4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .results .moments button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sheet .moments { list-style: none; margin: 14px 0 20px; padding: 0; columns: 2; column-gap: 32px; font-size: 14px; } .moments li { display: flex; gap: 10px; padding: 4px 0; break-inside: avoid; } .moments .code { color: var(--ink-soft); } .moments .plus { color: var(--clear); margin-left: auto; } .moments .minus { color: var(--conflict); margin-left: auto; }
 .sheet .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .sheet pre { white-space: pre-wrap; font: 12px/1.5 var(--code); color: var(--ink-soft); }

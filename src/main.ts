@@ -24,7 +24,7 @@ import { Airport } from './render/scene.ts';
 const stage = document.getElementById('stage')!;
 const query = new URLSearchParams(location.search);
 let view: View;
-let game: Game, hud: Hud, playing: Scenario, ended = false, coach: Coach | null = null, replay: Replay | null = null;
+let game: Game, hud: Hud, playing: Scenario, ended = false, best = false, coach: Coach | null = null, replay: Replay | null = null;
 const sound = new Sound();
 const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
 sound.set(store.settings().volume, store.settings().voice);
@@ -35,7 +35,8 @@ function begin(scenario: Scenario, demo = false): void {
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
   ended = false; reach(true);
-  hud = new Hud(game, view, { pause, sound: () => sound.toggle() });
+  hud = new Hud(game, view, { pause, sound: () => sound.toggle(), muted: sound.muted });
+  view.setRoutes(null, []);
   game.onReply = (r) => sound.click(r.ok);
   coach = null; replay = null; document.body.classList.remove('replaying');
   if (view instanceof Airport) view.cameras.idle = demo;
@@ -57,24 +58,27 @@ function pause(): void {
   if (game.demo || ended) return;
   game.paused = !game.paused; reach(!game.paused);
   if (!game.paused) { screens.clearScreen(); return; }
+  sound.hush();
   screens.paused(store.settings(), change, pause, () => begin(playing), title);
 }
 function finish(): void {
   ended = true; reach(false);
-  const record = store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
-  results(record);
+  best = store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
+  results(best);
 }
 const results = (record: boolean) => screens.results(game, record, () => begin(playing), title, watch);
 function watch(at: number): void {
   const r = replay = new Replay(game, game.tape, at);
-  document.body.classList.add('replaying');
+  document.body.classList.add('replaying'); view.setRoutes(null, []);
   const near = game.world.events.filter((e) => e.planes.length && Math.abs(e.at - at - 12) < 30).sort((a, b) => Math.abs(a.at - at - 12) - Math.abs(b.at - at - 12))[0];
   view.setCamera('tower');
-  screens.replayBar(r, game.world, near ? near.planes[0]! : null, (m, id) => view.setCamera(m, id), () => { replay = null; document.body.classList.remove('replaying'); results(false); });
+  screens.replayBar(r, game.world, near ? near.planes[0]! : null, (m, id) => view.setCamera(m, id), () => { replay = null; document.body.classList.remove('replaying'); results(best); });
 }
 
 addEventListener('keydown', (e) => {
   if (!game || game.demo || ended || e.metaKey || e.ctrlKey || e.altKey) return;
+  // held down, Space would pause and at once press Resume
+  if (e.key === ' ' && e.repeat) { e.preventDefault(); return; }
   // in the pause sheet, Space presses whatever has the focus
   if (e.key === ' ' && game.paused && (e.target as Element).closest?.('.paused')) return;
   if (hud.roam(e)) return;
@@ -93,14 +97,14 @@ stage.addEventListener('pointermove', (e) => {
   const id = view.pick(e.clientX, e.clientY); hud.tags.hover = id; stage.style.cursor = id ? 'pointer' : '';
 });
 stage.addEventListener('pointerleave', () => { if (hud) hud.tags.hover = null; });
-let down: [number, number] = [0, 0], several = false; const touching = new Set<number>();
-addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; touching.add(e.pointerId); several = touching.size > 1; }, true);
+let down: [number, number] = [0, 0], several = false, onStage = false; const touching = new Set<number>();
+addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; touching.add(e.pointerId); several = touching.size > 1; onStage = stage.contains(e.target as Node); }, true);
 for (const e of ['pointerup', 'pointercancel'] as const) addEventListener(e, (p) => { touching.delete(p.pointerId); });
 // a drag that starts and ends on a name tag is a drag, not a choice
 document.getElementById('labels')!.addEventListener('click', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) e.stopPropagation(); }, true);
 stage.addEventListener('pointerup', (e) => {
-  // the end of a drag, a pinch or a right-click is no choice
-  if (!game || game.demo || e.button !== 0 || several || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  // the end of a drag, a pinch, a right-click or a press that began on a card is no choice
+  if (!game || game.demo || e.button !== 0 || several || !onStage || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const id = view.pick(e.clientX, e.clientY);
   if (id) game.select(id); else if (game.menu) game.menu = null; else game.select(null);
 });

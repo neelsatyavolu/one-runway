@@ -30,5 +30,16 @@ await Promise.all([
     const p = await open(390, 667, 'bay-breeze', '&flat'); const id = await until(p, "p.phase==='ready'&&p.delay<0"); await p.evaluate('one.game.speed=0'); await p.waitForTimeout(250); await p.evaluate(`one.view.show('${id}')`); await p.waitForTimeout(200); const s = await p.evaluate(`one.view.spot('${id}')`); check('plain map: Show me lands in sight', s.on && Math.abs(s.x - 195) < 3, `${s.x | 0},${s.y | 0}`);
     await p.evaluate(`one.game.select('${id}');one.game.run('taxi')`); await p.waitForTimeout(300); await p.evaluate("document.querySelector('.whole').click()"); await p.waitForTimeout(200); const c = await box(p, '.card'); const n = await p.evaluate(`one.view.onScreen(one.game.menu.items[0].points).filter(([x,y])=>x<0||x>390||y<80||y>${c.y}).length`); check('plain map: the whole route fits', n === 0, n);
   })(),
+  (async () => { // menus, mute, Space, drags and the results
+    const p = await open(1200, 800, 'bay-breeze'); let id = await until(p, "p.phase==='final'&&p.x>5000"); await p.evaluate(`one.game.speed=0;one.game.select('${id}');one.game.run('exit')`); await p.waitForTimeout(200);
+    await p.keyboard.press('9'); check('an order hidden behind a menu has no key', await p.evaluate(`one.game.world.plane('${id}').phase==='final'&&one.game.world.stats.goarounds===0&&!!one.game.menu`));
+    await p.evaluate("one.game.lastReply={reply:{ok:false,text:'No'},at:performance.now()};one.game.select(null)"); check('a refusal stays with its own plane', await p.evaluate('one.game.lastReply===null'));
+    await p.evaluate(`one.game.select('${id}')`); await p.waitForTimeout(500); const c = await box(p, '.card'); await p.mouse.move(c.x + 2, c.y + 30); await p.mouse.down(); await p.mouse.move(c.x - 3, c.y + 30); await p.mouse.up(); check('a press that began on the card is no click outside', await p.evaluate(`one.game.selected==='${id}'`));
+    await p.keyboard.press('v'); await p.keyboard.down(' '); for (let i = 0; i < 6; i++) await p.keyboard.down(' '); await p.keyboard.up(' '); await p.waitForTimeout(150); check('holding Space pauses once', await p.evaluate('one.game.paused'));
+    await p.click('text=Restart shift'); await p.waitForTimeout(200); check('still says Muted after a restart', await p.evaluate("document.querySelector('.sound').textContent==='Muted'"));
+    await p.evaluate("one.game.world.scenario.minutes;(()=>{for(let i=0;i<40&&!one.game.world.over;i++)one.skip(60)})()"); await p.waitForSelector('.results'); const n = await p.evaluate("document.querySelectorAll('.results .moments button').length");
+    await p.screenshot({ path: 'shots/results-new.png' }); await p.focus('text=Watch the shift'); await p.keyboard.press('Enter'); await p.waitForTimeout(400); check('a replay starts from the keyboard', await p.evaluate("!!document.querySelector('.replay')"), `${n} moments`);
+    for (let i = 0; i < 4; i++) await p.click('text=Back 10 s'); await p.waitForTimeout(200); const at = await p.evaluate("document.querySelector('.replay .clock').textContent"); check('the replay clock stays in the shift', at >= '15:0', at);
+  })(),
 ]);
 console.log(bad ? `${bad} BAD` : 'all good'); await b.close();

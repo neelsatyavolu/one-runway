@@ -11,7 +11,7 @@ import { Ribbon } from './ribbon.ts';
 import { Tags } from './tags.ts';
 import { ViewBar } from './viewbar.ts';
 
-export interface HudActions { pause(): void; sound(): boolean }
+export interface HudActions { pause(): void; sound(): boolean; muted: boolean }
 const NARROW = 860, RIBBON = 76;
 
 export class Hud {
@@ -39,7 +39,7 @@ export class Hud {
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
     this.speed.onclick = () => game.nextSpeed();
     this.pauseButton.onclick = act.pause;
-    const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': 'false' }, 'Sound');
+    const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.score);
     this.root.replaceChildren(this.board.root, this.points, this.radio, this.card.root, this.top, this.alert, h('div.ribbon', {}, this.ribbon.canvas));
@@ -64,6 +64,7 @@ export class Hud {
     if (m) {
       const n = Number(e.key);
       if (n >= 1 && n <= m.items.length) { g.choose(n - 1); return true; }
+      if (/^\d$/.test(e.key)) return true; // the plane's other orders are out of sight, so their keys do nothing
       if (m.items.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { m.on = (m.on + (e.key === 'ArrowDown' ? 1 : m.items.length - 1)) % m.items.length; return true; }
       if (e.key === 'Enter') { g.choose(m.on); return true; }
       if (e.key === 'Escape') { g.menu = null; return true; }

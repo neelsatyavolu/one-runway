@@ -4,6 +4,7 @@ import { commandsFor } from '../src/commands/commands.ts';
 import { places, spoken } from '../src/audio/sound.ts';
 import { Game } from '../src/game.ts';
 import { Replay } from '../src/replay.ts';
+import { scores, sensible } from '../src/store.ts';
 import { TYPES } from '../src/sim/aircraft.ts';
 import { Autopilot } from '../src/sim/autopilot.ts';
 import { fitNow, slots } from '../src/sim/forecast.ts';
@@ -27,6 +28,19 @@ group('files the game asks for', () => {
   });
 });
 
+group('what was saved', () => {
+  it('ignores settings and scores that make no sense', () => {
+    expect(sensible({ volume: 'loud', voice: 7, quality: 'ultra', autoTaxi: 'false', folded: 1, open: 3 })).toEqual(sensible(undefined));
+    expect(sensible({ volume: 0, voice: 1, quality: 'low', autoTaxi: true, folded: false })).toMatchObject({ volume: 0, voice: 1, quality: 'low', autoTaxi: true, folded: false });
+    expect(scores({ a: 900, b: '99999', c: NaN, d: -1 })).toEqual({ a: 900 }); expect(scores(null)).toEqual({}); expect(scores('x')).toEqual({});
+  });
+});
+group('an old moment', () => {
+  it('never runs outside what was recorded, playing or paused', () => {
+    const g = new Game({ ...scenarioOf('bay-breeze'), minutes: 2 }); play(g.world, 60, () => g.tape.take(g.world)); const r = new Replay(g, g.tape, 0);
+    r.at -= 500; r.tick(0.05); expect(r.at).toBeGreaterThanOrEqual(g.tape.from); r.paused = true; r.at += 5000; r.tick(0.05); expect(r.at).toBe(g.tape.to);
+  });
+});
 group('a shift as the player gets it', () => {
   it('opens with planes on the move and a clean record', () => {
     const g = new Game(scenarioOf('bay-breeze'));

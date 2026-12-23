@@ -100,3 +100,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Taxiways B, C, D, J and the east end of A were thinner than the lines planes follow, so wheels ran over the green edge; now at least 12.5 m of pavement each side, with a test. Taxiway names and arrows painted before every junction. (to 04:29)
 - Timeline: a callsign sits in the open part of its block, never half under another; wake tails go underneath. (to 04:32)
 - A three-plane lock-up at B9 that could end a shift's traffic is gone (one run: 22 landings an hour, was 5); trouble in 100 simulated hours 18 -> 13. (to 04:36)
+- Interface bug hunt by Codex: 10 findings, all fixed (hidden orders no longer answer to number keys, mute survives a restart, holding Space pauses once, voices stop on pause, replay stays in range and starts from the keyboard, bad saved data is ignored). Every notable moment on the results sheet can be clicked to watch it. (to 04:37)

@@ -31,7 +31,7 @@ export class Replay {
   private readonly end: World['crash'];
   get done(): boolean { return this.at >= this.tape.to; }
   tick(dt: number): void {
-    if (!this.paused) this.at = Math.min(this.tape.to, this.at + Math.min(dt, 0.1) * this.speed);
+    this.at = Math.max(this.tape.from, Math.min(this.tape.to, this.at + (this.paused ? 0 : Math.min(dt, 0.1) * this.speed)));
     const s = this.tape.shots; while (this.i > 0 && s[this.i]!.at > this.at) this.i--; while (this.i < s.length - 2 && s[this.i + 1]!.at <= this.at) this.i++;
     const a = s[this.i]!, b = s[this.i + 1] ?? a, k = b === a ? 0 : Math.max(0, Math.min(1, (this.at - a.at) / (b.at - a.at)));
     const w = this.world as unknown as { planes: Plane[]; time: number; crash: World['crash'] }; w.time = this.at; w.crash = this.done ? this.end : null;

@@ -7,10 +7,17 @@ const KEY = 'one-runway:1';
 interface Saved { settings: Settings; best: Record<string, number>; views: (Orbit | null)[] }
 const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, folded: null, open: OPEN }, best: {}, views: [null, null, null] };
 
+const share = (v: unknown, or: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
+/** What was saved may be old, or edited by hand: anything that makes no sense falls back to the usual. */
+export function sensible(s: Partial<Record<keyof Settings, unknown>> | undefined): Settings {
+  const f = fresh.settings, quality = (['auto', 'high', 'medium', 'low'] as const).find((q) => q === s?.quality) ?? f.quality;
+  return { volume: share(s?.volume, f.volume), voice: share(s?.voice, f.voice), quality, autoTaxi: s?.autoTaxi === true, folded: typeof s?.folded === 'boolean' ? s.folded : null, open: isOpenShift(s?.open) ? s.open : OPEN };
+}
+export const scores = (s: unknown): Record<string, number> => Object.fromEntries(Object.entries(s && typeof s === 'object' ? s : {}).filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v >= 0));
 let saved: Saved = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-    return { settings: { ...fresh.settings, ...s.settings, open: isOpenShift(s.settings?.open) ? s.settings.open : OPEN }, best: { ...s.best }, views: [0, 1, 2].map((i) => (isOrbit(s.views?.[i]) ? s.views[i] : null)) };
+    return { settings: sensible(s.settings), best: scores(s.best), views: [0, 1, 2].map((i) => (isOrbit(s.views?.[i]) ? s.views[i] : null)) };
   } catch { return fresh; }
 })();
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* private window: keep going without saving */ } };
