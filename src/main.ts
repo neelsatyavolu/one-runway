@@ -93,7 +93,9 @@ stage.addEventListener('pointermove', (e) => {
 });
 stage.addEventListener('pointerleave', () => { if (hud) hud.tags.hover = null; });
 let down: [number, number] = [0, 0];
-stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; }, true);
+// a drag that starts and ends on a name tag is a drag, not a choice
+document.getElementById('labels')!.addEventListener('click', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) e.stopPropagation(); }, true);
 stage.addEventListener('pointerup', (e) => {
   if (!game || game.demo || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const id = view.pick(e.clientX, e.clientY);

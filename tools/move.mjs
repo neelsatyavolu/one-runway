@@ -16,6 +16,11 @@ for (const m of ['tower', 't1', 't2', 'runway', 'overhead']) {
   await p.mouse.move(700, 480); for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(16); } await p.waitForTimeout(600); const e = await at();
   check(`${m}: wheel zooms in`, e.far < d.far * 0.5 && e.mode === 'free', `${d.far.toFixed(0)} to ${e.far.toFixed(0)}`);
 }
+// over a name tag: drags and the wheel still move the view, a drag does not choose, a click does
+{ const tag = async () => p.evaluate(`(()=>{const t=[...document.querySelectorAll('.tag')].find(e=>{if(e.hidden)return false;const r=e.getBoundingClientRect();return r.top>150&&r.bottom<700&&r.left>420&&r.right<1300&&document.elementFromPoint(r.x+r.width/2,r.y+12)?.closest('.tag')===e});if(!t)return null;const r=t.getBoundingClientRect();return [r.x+r.width/2,r.y+12,t.dataset.plane]})()`);
+  await set('runway'); let t = await tag(); let a = await at(); await p.mouse.move(t[0], t[1]); await p.mouse.down(); await p.mouse.move(t[0] + 90, t[1] + 6, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500); let c = await at(); check('tag: drag pans and does not choose', Math.hypot(c.x - a.x, c.z - a.z) > 5 && !(await p.evaluate('one.game.selected')));
+  t = await tag(); a = c; await p.mouse.move(t[0], t[1]); for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(16); } await p.waitForTimeout(500); c = await at(); check('tag: wheel zooms', c.far < a.far * 0.6);
+  await set('runway'); t = await tag(); await p.mouse.click(t[0], t[1]); await p.waitForTimeout(200); check('tag: click chooses', (await p.evaluate('one.game.selected')) === t[2]); await p.evaluate('one.game.select(null)'); }
 // from the map to each gate in one move
 await set('overhead'); let worst = 0;
 for (const [x, z] of [[1526, 257], [955, 257], [443, 296], [64, 539], [1659, -365]]) {

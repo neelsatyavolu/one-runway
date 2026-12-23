@@ -44,12 +44,16 @@ export class Cameras {
 
   constructor(camera: PerspectiveCamera, dom: HTMLElement) {
     this.camera = camera; this.dom = dom;
-    dom.addEventListener('pointerdown', (e) => { this.fingers.set(e.pointerId, [e.clientX, e.clientY]); });
     addEventListener('pointermove', (e) => this.pointer(e));
     const drop = (e: PointerEvent) => { this.fingers.delete(e.pointerId); if (!this.fingers.size) dom.style.cursor = ''; };
     addEventListener('pointerup', drop); addEventListener('pointercancel', drop); addEventListener('blur', () => { this.fingers.clear(); this.keys.clear(); });
-    dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    dom.addEventListener('wheel', (e) => {
+    this.listen(dom);
+  }
+  /** Drags and the wheel over this element move the view: the picture itself, and the name tags that lie on it. */
+  listen(on: HTMLElement): void {
+    on.addEventListener('pointerdown', (e) => { this.fingers.set(e.pointerId, [e.clientX, e.clientY]); });
+    on.addEventListener('contextmenu', (e) => e.preventDefault());
+    on.addEventListener('wheel', (e) => {
       e.preventDefault(); if (this.idle) return;
       // a pinch on a trackpad arrives as a wheel with ctrl held, in much smaller steps
       const by = clamp(e.deltaMode ? e.deltaY * 30 : e.deltaY, -160, 160) * (e.ctrlKey ? 0.01 : 0.0016);

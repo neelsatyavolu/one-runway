@@ -65,7 +65,7 @@ export class Airport implements View {
     stage.replaceChildren(r.domElement);
     this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
     this.fleet = new Fleet(this.scene, r.capabilities.getMaxAnisotropy());
-    this.cameras = new Cameras(this.camera, r.domElement);
+    this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
