@@ -47,6 +47,17 @@ export function trees(list: readonly number[], palms: readonly number[], share: 
   });
 }
 
+/** Leaves and stones low on the ground; a tag of 2 marks leaves. */
+const bedMaterial = (): MeshStandardMaterial => patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: 2 }), { key: 'beds', color: 'float leaf = texture2D(uNoise, (vWorld.xz + vWorld.yy) / .9).r, twig = texture2D(uNoise, (vWorld.zx - vWorld.yy * 1.3) / .37).r; diffuseColor.rgb *= mix(1., .4 + 1.2 * smoothstep(.25, .8, leaf * .5 + twig * .5), .5 + .5 * shown(.25)) * (.5 + .5 * smoothstep(-.05, .5, vWorld.y)); if (vColor.a > 1.5) diffuseColor.rgb *= (.5 + .95 * smoothstep(.3, .75, texture2D(uNoise, (vWorld.xz + vWorld.yy * .8) / 4.7).r * .6 + texture2D(uNoise, (vWorld.zx - vWorld.yy) / 11.).b * .4)) * (.62 + .5 * clamp(vWorldN.y + .35, 0., 1.)); float rim = 1. - abs(dot(normalize(vWorldN), normalize(cameraPosition - vWorld))); if (vColor.a > 1.5 && shown(.4) > .3 && twig > 1.12 - .75 * rim) discard;', normal: 'if (!gl_FrontFacing) normal = -normal;' });
+/** Hedges and scrub as mapped from the picture: many, so each is one rough lump, and they grow into each other. */
+export function hedges(at: readonly number[], height: (x: number, z: number) => number, share: number): InstancedMesh {
+  const b = new Builder(), g = new IcosahedronGeometry(1, 1), p = g.getAttribute('position'), n = g.getAttribute('normal'); b.tag = 2;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.85 + 0.3 * Math.sin(x * 7 + 1) * Math.sin(z * 6 + y * 5); p.setXYZ(i, x * k, (y * k + 0.6) * 0.75, z * k); n.setXYZ(i, x, y, z); }
+  (g as BufferGeometry).deleteAttribute('uv'); b.add(g, [0.07, 0.095, 0.04]);
+  const each = share < 1 ? 2 : 1, count = Math.floor(at.length / 2 / each), m = new InstancedMesh(b.build(), bedMaterial(), count), o = new Object3D(), c = new Color();
+  for (let i = 0; i < count; i++) { const x = at[i * each * 2]!, z = at[i * each * 2 + 1]!, r = Math.abs(Math.sin(i * 78.2)), s = (1.5 + r * 1.1) * (each > 1 ? 1.3 : 1); o.position.set(x, height(x, z) - 0.1, z); o.rotation.y = i * 2.4; o.scale.set(s, s * (0.8 + 0.6 * r), s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.setRGB(0.8 + r * 0.6, 0.85 + r * 0.4, 0.75 + r * 0.5)); }
+  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); return m;
+}
 /** Low planting and boulders in the dry beds, kept off the roads. */
 export function beds(inside: (x: number, z: number) => boolean, clear: (x: number, z: number) => boolean, area: readonly [number, number, number, number], count: number): InstancedMesh[] {
   let seed = 311; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), at: [number, number, number][][] = [[], [], []], [x0, z0, x1, z1] = area;
@@ -62,7 +73,7 @@ export function beds(inside: (x: number, z: number) => boolean, clear: (x: numbe
     (g as BufferGeometry).deleteAttribute('uv'); b.add(g, [0.085, 0.115, 0.05]); }); return b.build(); })();
   // a boulder keeps its flat faces
   const boulder = (() => { const b = new Builder(), g = new IcosahedronGeometry(1, 1), p = g.getAttribute('position'); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.28 * Math.sin(x * 4.1 + 1) * Math.sin(z * 3.7 + y * 2.9) - 0.12 * Math.max(0, y); p.setXYZ(i, x * k * 1.15, (y * k + 0.45) * 0.62, z * k * 0.9); } (g as BufferGeometry).deleteAttribute('uv'); g.computeVertexNormals(); return b.add(g, [0.27, 0.235, 0.19]).build(); })();
-  const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: 2 }), { key: 'beds', color: 'float leaf = texture2D(uNoise, (vWorld.xz + vWorld.yy) / .9).r, twig = texture2D(uNoise, (vWorld.zx - vWorld.yy * 1.3) / .37).r; diffuseColor.rgb *= mix(1., .4 + 1.2 * smoothstep(.25, .8, leaf * .5 + twig * .5), .5 + .5 * shown(.25)) * (.5 + .5 * smoothstep(-.05, .5, vWorld.y)); float rim = 1. - abs(dot(normalize(vWorldN), normalize(cameraPosition - vWorld))); if (vColor.a > 1.5 && shown(.4) > .3 && twig > 1.12 - .75 * rim) discard;', normal: 'if (!gl_FrontFacing) normal = -normal;' }), o = new Object3D(), c = new Color();
+  const m = bedMaterial(), o = new Object3D(), c = new Color();
   // here and there a bougainvillea
   return [shrub, agave.build(), boulder].map((g, kind) => {
     const set = at[kind]!, mesh = new InstancedMesh(g, m, Math.max(1, set.length)); mesh.count = set.length;

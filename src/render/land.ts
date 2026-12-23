@@ -85,6 +85,9 @@ const COLOR = /* glsl */ `
   { float dry = texture2D(uNoise, p / 7.3).b, tuft = texture2D(uNoise, p / .9).r; float close = shown(.1);
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
+  if (p.x > 60. && p.x < 1330. && p.y > -900. && p.y < -118. && c.r > c.b + .03) { // the open sand north of the runway: tufts of dry scrub, thicker in places, and old wheel tracks
+    float patchy = smoothstep(.38, .62, texture2D(uNoise, p / 61.).g + n1 * .06), tuft = smoothstep(.6, .72, texture2D(uNoise, p / 2.9).r * .7 + texture2D(uNoise, p.yx / .9).b * .35);
+    c = mix(c, vec3(.16, .15, .08) * (.8 + .5 * gGrain.r), tuft * patchy * .75 * shown(1.2)); c = mix(c, vec3(.2, .175, .1), patchy * .22); float bend = p.y + 34. * sin(p.x / 137.) + n2 * 6.; c *= 1. - .17 * max(line(mod(bend, 173.) - 80., .3), line(mod(bend, 173.) - 82.1, .3)); }
   { float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
   if (p.x > -340. && p.x < -50. && abs(p.y) < 170.) { // the overrun at the bay end, blue in the picture
     float in_ = smoothstep(-340., -320., p.x) * smoothstep(-.012, .012, c.b - c.r + n1 * .01) * (1. - smoothstep(140., 170., abs(p.y)));
