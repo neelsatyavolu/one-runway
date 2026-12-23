@@ -141,11 +141,15 @@ if 'things' in step:
     ndvi = (nir - rgb[..., 0]) / (nir + rgb[..., 0] + 1); dark = rgb.mean(-1)
     leaf = nd.uniform_filter(((ndvi > .12) & (dark < 105)).astype(float), 5)
     js, is_ = np.nonzero(leaf > .72); order = rng.permutation(len(js))[:200000]; taken = np.zeros(leaf.shape, bool); trees = []
+    sea = water('mid', 8.0, False); deep = signed(sea, 8.0); mid = AREAS['mid']
+    def wet(x, z):  # weed and shadows on the bay look green too
+        a, c = int((z - mid['z0']) / 8), int((x - mid['x0']) / 8); return 0 <= a < deep.shape[0] and 0 <= c < deep.shape[1] and deep[a, c] > 5
     for k in order:
         j, i = js[k], is_[k]
         if taken[max(0, j - 4):j + 5, max(0, i - 4):i + 5].any(): continue
         x, z = n['x0'] + (i + .5) * n['m'], n['z0'] + (j + .5) * n['m']
         if -200 < x < 3000 and -330 < z < 330 or 525 < x < 2080 and 126 < z < 605: continue
+        if wet(x, z): continue
         taken[j, i] = True; trees.append((x, z))
         if len(trees) >= 9000: break
     hs = elevation(np.array([[t[0] for t in trees]]), np.array([[t[1] for t in trees]]))[0] - FIELD

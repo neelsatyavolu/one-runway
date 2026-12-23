@@ -1,6 +1,7 @@
 // The ground, the bay and the airfield's pavement: one mesh and one shader, so no layer can flicker
 // against another. Aerial pictures colour the city; the airfield is drawn from distance maps, which
 // keep paint and edges sharp from any height.
+import { get } from './early.ts';
 import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { RUNWAY } from '../sim/network.ts';
 import { patch } from './shared.ts';
@@ -10,7 +11,7 @@ const rect = (x0: number, z0: number, w: number, h: number) => ({ value: new Vec
 const RECTS = { near: rect(-1130, -1280, 5120, 2560), mid: rect(-6760, -6144, 16384, 12288), far: rect(-29290, -30720, 61440, 61440), field: rect(-260, -640, 3360, 1320) };
 
 export async function picture(url: string, colour: boolean, anisotropy = 8): Promise<Texture> {
-  const reply = await fetch(url);
+  const reply = await get(url);
   if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
   const t = new Texture(await createImageBitmap(await reply.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   t.flipY = false; t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;

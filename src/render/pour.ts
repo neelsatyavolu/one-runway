@@ -11,7 +11,7 @@ export class Pourer {
   async load(url: string, colourSpace: string, anisotropy: number): Promise<Texture> {
     const reply = await fetch(url); if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
     const whole = await createImageBitmap(await reply.blob(), HOW), { width, height } = whole;
-    const to = new DataTexture(null, width, height); // room for it, still empty
+    const to = new DataTexture(null, width, height); to.source.dataReady = false; // room for it, still empty
     to.colorSpace = colourSpace; to.anisotropy = anisotropy; to.magFilter = LinearFilter; to.minFilter = LinearMipmapLinearFilter; to.generateMipmaps = true; to.needsUpdate = true;
     return new Promise((then) => { this.jobs.push({ to, from: new Texture(whole), whole, row: 0, then }); });
   }

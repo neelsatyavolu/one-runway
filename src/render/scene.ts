@@ -10,6 +10,7 @@ import type { World } from '../sim/world.ts';
 import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
 import { Fleet } from './fleet.ts';
+import { get } from './early.ts';
 import { landMesh, picture } from './land.ts';
 import { AirfieldLights, MAST_GAP, approachFrames, mastMesh } from './lights.ts';
 import { marks } from './marks.ts';
@@ -93,11 +94,11 @@ export class Airport implements View {
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 16.7, 'Rolling out San Diego'); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
     const [land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
-      step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic(matchMedia('(pointer: coarse)').matches ? 'mid.small' : 'mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
-      step(fetch(`${base}world/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
-      step(fetch(`${base}world/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
-      step(fetch(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
-      step(fetch(`${base}world/lots.json`).then((r) => found<CarParks>(r)).catch((): CarParks => ({ lots: [], cars: [] }))),
+      step(get(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic(matchMedia('(pointer: coarse)').matches ? 'mid.small' : 'mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}world/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
+      step(get(`${base}world/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
+      step(get(`${base}world/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
+      step(get(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
+      step(get(`${base}world/lots.json`).then((r) => found<CarParks>(r)).catch((): CarParks => ({ lots: [], cars: [] }))),
     ]);
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
