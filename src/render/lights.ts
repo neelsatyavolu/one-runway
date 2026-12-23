@@ -97,7 +97,7 @@ export class AirfieldLights {
     // blue along every edge of the taxiways, not where two mapped pieces of pavement meet
     for (const poly of airfield.pavement as number[][][]) { let run = 0; for (let i = 0; i < poly.length; i++) {
       const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue; const nx = (-(b[1]! - a[1]!) / len) * 3, nz = ((b[0]! - a[0]!) / len) * 3;
-      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200 && !(paved(x + nx, z + nz) && paved(x - nx, z - nz))) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }
+      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200 && ![1, 0.12].some((k) => paved(x + nx * k, z + nz * k) && paved(x - nx * k, z - nz * k))) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }
       run = (run + len) % 26;
     } }
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) s.put([c.hold[0] + side * (15 + k), 0.7, c.hold[1]], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5);

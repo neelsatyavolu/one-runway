@@ -97,3 +97,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Tyre tracks and drips on the gate stands. (to 03:56)
 - Outside review of the last hour: 9 findings worth acting on, all fixed with tests (two planes lining up could lock each other out or touch wings; 'Runway is yours' with a stopped plane on it; a crossing racing a takeoff; a held plane told to cross; a changed route losing its hold line). Random orders: 1 crash in 486 shifts. (to 04:23)
 - New title picture, just after sunset with the ramp lights on; 'Start here' on First Light until a score exists. (to 04:25)
+- Taxiways B, C, D, J and the east end of A were thinner than the lines planes follow, so wheels ran over the green edge; now at least 12.5 m of pavement each side, with a test. Taxiway names and arrows painted before every junction. (to 04:29)

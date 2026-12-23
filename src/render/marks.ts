@@ -1,6 +1,6 @@
 // Painted numbers, hold lines and lit signs.
 import { BufferAttribute, BufferGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
-import { CONNECTORS, RUNWAY, STANDS } from '../sim/network.ts';
+import { CONNECTORS, EDGES, NODES, RUNWAY, STANDS, edgesAt, leaving, pointsFrom } from '../sim/network.ts';
 import type { P2 } from '../sim/geom.ts';
 import { patch } from './shared.ts';
 import { Builder } from './solids.ts';
@@ -12,6 +12,7 @@ class Sheet {
   /** Draws once and returns the corners u0, v0, u1, v1. */
   cell(key: string, draw: (c: CanvasRenderingContext2D) => void): number[] {
     const old = this.known.get(key); if (old) return old;
+    if (this.n >= COLUMNS * ROWS) throw new Error(`no room on the sheet for ${key}`);
     const i = this.n++, x = (i % COLUMNS) * CELL_W, y = Math.floor(i / COLUMNS) * CELL_H, c = this.c;
     c.save(); c.beginPath(); c.rect(x, y, CELL_W, CELL_H); c.clip(); c.translate(x, y); draw(c); c.restore();
     const uv = [(x + 1) / this.canvas.width, (y + 1) / this.canvas.height, (x + CELL_W - 1) / this.canvas.width, (y + CELL_H - 1) / this.canvas.height];
@@ -41,6 +42,19 @@ class Quads {
   }
   build(): BufferGeometry { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.n), 3)); return g; }
 }
+const NAMED = /^[A-Z]\d*$/, BEFORE = 44, BESIDE = 3.4;
+/** Painted before a junction: the taxiway you are on, left of the line, and the one ahead with its way to turn. */
+function names(paint: Quads, sheet: Sheet): void {
+  for (const e of EDGES) for (const node of [e.a, e.b]) {
+    if (!NAMED.test(e.via) || e.length < 70 || node.startsWith('H:')) continue;
+    const across = edgesAt(node).filter((f) => f.via !== e.via && NAMED.test(f.via) && !CONNECTORS[f.via]), path = pointsFrom(e, node), [a, b] = [path[0]!, path[1]!], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!across.length || L < BEFORE + 6) continue;
+    const up: P2 = [(a[0] - b[0]) / L, (a[1] - b[1]) / L], right: P2 = [-up[1], up[0]], at = (side: number): P2 => [NODES[node]![0] - up[0] * BEFORE + right[0] * side, NODES[node]![1] - up[1] * BEFORE + right[1] * side];
+    const sides = new Set(across.map((f) => { const h = leaving(f, node); return Math.sign(Math.cos(h) * right[0] + Math.sin(h) * right[1]); })), name = across[0]!.via;
+    paint.flat(at(-BESIDE), up, 4.6, 2.6, label(sheet, e.via, '#f0bd1a', '#17181b'));
+    paint.flat(at(BESIDE), up, 4.6, 2.6, label(sheet, sides.size > 1 ? `← ${name} →` : sides.has(-1) ? `← ${name}` : `${name} →`, '#17181b', '#dba51c'));
+  }
+}
 /** Direction from the runway toward the hold line. */
 const away = (hold: P2): P2 => [0, Math.sign(hold[1])];
 
@@ -61,6 +75,7 @@ export function marks(anisotropy: number): Mesh[] {
       posts.box(at[0] + side * 1, 0.25, at[1] - n[1] * 0.17, 5.6, 1.25, 0.24, [0.05, 0.05, 0.055]);
     }
   }
+  names(paint, sheet);
   for (const s of Object.values(STANDS)) {
     const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
     const back = s.area === 'T1' || s.area === 'T2' ? -40 : 7.5, side = back < 0 ? 5 : 0; // read by the crew turning in

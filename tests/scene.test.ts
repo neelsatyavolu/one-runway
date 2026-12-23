@@ -4,9 +4,9 @@ import { Game } from '../src/game.ts';
 import { park } from '../src/render/cars.ts';
 import { outline } from '../src/render/apron.ts';
 import { PALMS, openRoof, underRoofs } from '../src/render/landside.ts';
-import { clearOfWings } from '../src/render/clear.ts';
+import { clearOfWings, paved } from '../src/render/clear.ts';
 import { MASTS } from '../src/render/lights.ts';
-import { STANDS } from '../src/sim/network.ts';
+import { EDGES, RUNWAY, STANDS, isCrossing } from '../src/sim/network.ts';
 
 import { type Road, midline, offRoads } from '../src/render/roads.ts';
 import { streetLamps } from '../src/render/streets.ts';
@@ -17,6 +17,16 @@ import { SCENARIOS } from '../src/sim/scenario.ts';
 const roads = JSON.parse(readFileSync('public/world/roads.json', 'utf8')) as Road[];
 const things = JSON.parse(readFileSync('public/world/things.json', 'utf8')) as { buildings: { p: number[]; h: number }[] };
 
+group('taxiways', () => {
+  it('have pavement under both wheels wherever a plane can taxi', () => {
+    const bare: string[] = [];
+    for (const e of EDGES.filter((x) => !isCrossing(x))) e.points.slice(1).forEach((b, i) => {
+      const a = e.points[i]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+      for (let d = 0; d <= L; d += 5) for (const k of [-9, 9]) { const x = a[0] + ((b[0] - a[0]) * d) / L + nx * k, z = a[1] + ((b[1] - a[1]) * d) / L + nz * k; if (!paved(x, z) && Math.abs(z) > RUNWAY.width / 2) bare.push(`${e.via} ${x | 0},${z | 0}`); }
+    });
+    expect(bare).toEqual([]);
+  });
+});
 group('roads', () => {
   it('keeps both ends where they join other roads', () => {
     for (const r of roads) { const m = midline(r), n = r.p.length; expect([m[0]![0], m[0]![1]]).toEqual([r.p[0], r.p[1]]); expect([m.at(-1)![0], m.at(-1)![1]]).toEqual([r.p[n - 3], r.p[n - 2]]); }
