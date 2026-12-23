@@ -156,8 +156,10 @@ const COLOR = /* glsl */ `
       concrete *= 1. - .34 * exp(-pow(gate / 1.6, 2.)) * smoothstep(.35, .7, texture2D(uNoise, p / 9.).b + .2); // oil under parked noses
       vec3 asphalt = vec3(.118, .117, .114) * (1. + n2 * .2 + n3 * .35) * gGrain.r;
       asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.); // paving seams
-      float crack = 1. - smoothstep(0., .012, abs(texture2D(uNoise, p / 61.).b - .5));
-      asphalt *= 1. - crack * .28 * shown(1.);
+      // sealed cracks: across the lanes at uneven distances, wandering a little, and not everywhere
+      vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
+      float crack = step(.72, hash12(vec2(bit, cr.y + 40.))) * (1. - smoothstep(.02, .05 + fwidth(p.x), abs(cr.x - where)));
+      asphalt *= 1. - crack * .38 * shown(.5);
       asphalt *= 1. - .2 * exp(-pow((abs(taxi) - 0.) / 3., 2.)); // where the wheels go
       vec3 k = mix(asphalt, concrete, slab);
       if (runway > 0.) {
