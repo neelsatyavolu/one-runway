@@ -132,16 +132,16 @@ export class Airport implements View {
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[]): void { this.routes.set(on, others, this.camera.position.distanceTo(this.cameras.focus)); }
 
   draw(game: Shown, dt: number): void {
-    const w = game.world, c = this.camera;
+    const w = game.seen, c = this.camera;
     this.pace(dt);
     if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setScenario(w.scenario, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
-    this.cameras.follow(game.selected);
+    this.cameras.follow(game.selected); if (!game.selected && this.chosen) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
     this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
-    this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
+    this.fleet.update(w, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
     const moved = game.paused ? 0 : dt * game.speed;
     this.bridges.update(w, moved); this.service.update(w, moved, (t) => this.fleet.has(t)); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio());
     if (this.tower) this.tower.visible = !this.cameras.inCab;
@@ -170,6 +170,11 @@ export class Airport implements View {
   get kept(): Orbit { return this.cameras.kept; }
   recall(o: Orbit): void { this.cameras.recall(o); }
   spot(id: string): Spot | null { return this.spots.get(id) ?? null; }
+  landing(id: string): Spot | null {
+    const c = this.cameras, p = c.bound === id ? this.world?.plane(id) : undefined; if (!p) return null;
+    const far = c.destination, size = (p.type.length * innerHeight) / (2 * Math.tan((c.destinationLens * Math.PI) / 360)) / far;
+    return { x: innerWidth / 2, y: innerHeight * (innerWidth <= 560 ? 0.35 : 0.5), on: true, near: far, size };
+  }
   pick(x: number, y: number): string | null {
     // forgiving: at least a fingertip round a small plane, and most of a big one
     let best: string | null = null, near = 1;
@@ -180,6 +185,8 @@ export class Airport implements View {
   goTo(x: number, y: number): void { this.cameras.goTo(x, y); }
   frame(points: readonly P2[], free: Box): void { this.cameras.frame(points, free); }
   look(x: number, z: number): void { this.cameras.show({ id: '', x, z, alt: 0 }); }
+  private chosen: string | null = null;
+  release(): void { this.cameras.release(); }
   show(id: string): void { const p = this.world?.plane(id); if (p) this.cameras.show(p); }
   /** Where the player's ears are, for the sound. */
   get ear(): { x: number; y: number; z: number; rx: number; rz: number; inside: boolean } {

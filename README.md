@@ -11,8 +11,9 @@ A tower-control game that runs in the browser. You have San Diego's only runway,
 - Tell arrivals to speed up, slow down, extend, land or go around, then pick their exit and the way to the gate.
 - Departures push back and ask to taxi. Hover over a route to see it on the airport. Line them up, clear them, or make it immediate.
 - Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
-- Drag to move, right-drag to turn, scroll to zoom: from the whole airport down to a single gate. Click a plane and its options open beside it; click one still in the air and the camera goes to it.
-- The minimap shows every plane on the way in, landing and taxiing. Click a plane to choose it, or the ground to go there. B folds it.
+- Drag to move. Right-drag, or slide two fingers, to turn and tilt. Scroll or pinch to zoom, from the whole airport down to a single gate. O shows the whole airport. Click a plane and its options open beside it; click one still in the air and the camera goes to it. Click away, or just drag, to let go.
+- Two minimaps: Approach shows each arrival's way in, Airport shows every taxi path. Click a plane to choose it, or the ground to go there. B folds them.
+- Flights are those of a real day at San Diego: numbers, times, cities, types and gates.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; the card's advice is safe to follow, but beating it scores more.
 - Six shifts: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, the 23:30 curfew, and an open shift with your own traffic, sky and hour that lasts until your third close call.
 
@@ -24,6 +25,7 @@ Not affiliated with, or endorsed by, any airline, San Diego International Airpor
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # static site in dist/
+npm run deploy   # build and publish to atc.n3el.dev (Cloudflare)
 npm test
 npm run soak     # simulated shifts with a plain controller, looking for lock-ups
 ```
@@ -46,3 +48,7 @@ Node 22 or later. There is no server: `dist/` works from any static host. Add `?
 ## Licence
 
 GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their authors, sources and conversion scripts are in `licences/aircraft`. Ground grain is from Poly Haven, CC0. Map data © OpenStreetMap contributors, ODbL. Airline names and liveries belong to their owners.
+
+## Flights and voices
+
+`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). A test fails when a line has no recording.

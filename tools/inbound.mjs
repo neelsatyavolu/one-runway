@@ -2,11 +2,11 @@
 import { chromium } from 'playwright';
 const shots = process.argv[2], b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }); let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', name, more); };
-for (const [width, height] of [[1440, 900], [1000, 760], [390, 844]]) {
+await Promise.all([[1440, 900], [1000, 760], [390, 844]].map(async ([width, height]) => {
   const p = await b.newPage({ viewport: { width, height } }); p.on('pageerror', (e) => check('no errors', false, e.message));
-  await p.goto('http://localhost:5199/?shift=bay-breeze&test&quality=low'); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.waitForTimeout(1500);
-  const reset = async () => { await p.evaluate("one.game.select(null);one.view.setCamera('tower')"); await p.waitForTimeout(1400); };
-  const seen = async (how, id) => { await p.waitForTimeout(1500); const s = await p.evaluate(`({m:one.view.mode,w:one.view.cameras.plane,sel:one.game.selected,s:one.view.spot('${id}')})`); check(`${width} ${how}`, s.m === 'follow' && s.w === id && s.sel === id && s.s.on && s.s.size > 60, JSON.stringify(s)); };
+  await p.goto('http://localhost:5199/?shift=bay-breeze&test&quality=low'); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.waitForTimeout(800); await p.evaluate('one.skip(330)'); await p.waitForTimeout(700);
+  const reset = async () => { await p.evaluate("one.game.select(null);one.view.setCamera('field')"); await p.waitForTimeout(2300); };
+  const seen = async (how, id) => { await p.waitForTimeout(2600); const s = await p.evaluate(`({m:one.view.mode,w:one.view.cameras.plane,sel:one.game.selected,s:one.view.spot('${id}')})`); check(`${width} ${how}`, s.m === 'follow' && s.w === id && s.sel === id && s.s.on && s.s.size > 60, JSON.stringify(s)); };
   const air = `one.game.world.planes.filter(p=>p.arrival&&['pattern','final'].includes(p.phase)).map(p=>p.id)`;
   for (const [how, sel, dbl] of [['strip', '.strip', 0], ['strip twice', '.strip', 1], ['tag', '.tag', 0], ['tag twice', '.tag', 1], ['ribbon', '#hud .ribbon [data-plane]', 0]]) {
     await reset();
@@ -23,7 +23,7 @@ for (const [width, height] of [[1440, 900], [1000, 760], [390, 844]]) {
   }
   // a plane on the ground is chosen without moving the view
   await reset(); const g = await p.evaluate(`(()=>{const w=one.game.world;for(const e of document.querySelectorAll('.strip,.tag')){const q=w.plane(e.dataset.plane);if(!q||q.arrival)continue;const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(r.width&&e.contains(document.elementFromPoint(x,y)))return[x,y]}return null})()`);
-  if (g) { await p.mouse.click(g[0], g[1]); await p.waitForTimeout(500); check(`${width} ground plane: view stays`, (await p.evaluate('one.view.mode')) === 'tower' && !!(await p.evaluate('one.game.selected'))); }
+  if (g) { await p.mouse.click(g[0], g[1]); await p.waitForTimeout(500); check(`${width} ground plane: view stays`, (await p.evaluate('one.view.mode')) === 'field' && !!(await p.evaluate('one.game.selected'))); }
   await p.close();
-}
+}));
 console.log(bad ? `${bad} BAD` : 'all good'); await b.close();

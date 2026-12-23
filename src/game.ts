@@ -7,6 +7,7 @@ import type { Plane } from './sim/plane.ts';
 import { type Choice, type Route, routePoints } from './sim/routes.ts';
 import type { Scenario } from './sim/scenario.ts';
 import { Recorder } from './replay.ts';
+import { Eased } from './eased.ts';
 import { STEP, World } from './sim/world.ts';
 
 export type MenuKind = 'exits' | 'routes';
@@ -27,13 +28,16 @@ export class Game {
   paused = false;
   speed: number = 1;
   lastReply: { reply: Reply; at: number } | null = null;
-  /** Fraction of a step not yet simulated, for smooth drawing. */
-  rest = 0;
+  /** Time not yet simulated, less than a step. */
+  private rest = 0; private readonly eased: Eased;
+  /** The world as it is drawn, between two steps. */
+  get seen(): World { return this.eased.world; }
   onReply: (r: Reply) => void = () => {};
 
   constructor(scenario: Scenario, demo = false, seed?: number) {
     this.world = demo || scenario.assist ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed);
     this.demo = demo ? new Autopilot(this.world) : null;
+    this.eased = new Eased(this.world); this.eased.show(1);
   }
 
   /** The last controller worked the first minutes, so the shift opens with planes on the move. */
@@ -50,10 +54,11 @@ export class Game {
     this.rest += Math.min(dt, 0.1) * this.speed;
     while (this.rest >= STEP) {
       this.rest -= STEP;
-      this.world.step();
+      this.eased.keep(); this.world.step();
       this.demo?.step();
       if (!this.demo) this.tape.take(this.world);
     }
+    this.eased.show(this.rest / STEP);
     if (this.selected && !this.world.plane(this.selected)) this.select(null);
     if (this.menu) this.refreshMenu();
   }

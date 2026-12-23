@@ -4,7 +4,7 @@ import type { CameraMode, View } from '../view.ts';
 import * as store from '../store.ts';
 import { h } from './dom.ts';
 
-const PLACES: readonly [CameraMode, string, string][] = [['tower', 'Tower', 'T'], ['t1', 'Terminal 1', 'Y'], ['t2', 'Terminal 2', 'U'], ['runway', 'Runway', 'G'], ['overhead', 'Map', 'M'], ['follow', 'Follow', 'C']];
+const PLACES: readonly [CameraMode, string, string][] = [['field', 'Airport', 'O'], ['tower', 'Tower', 'T'], ['t1', 'Terminal 1', 'Y'], ['t2', 'Terminal 2', 'U'], ['runway', 'Runway', 'G'], ['overhead', 'Map', 'M'], ['follow', 'Follow', 'C']];
 export const placeFor = (key: string): CameraMode | null => PLACES.find(([, , k]) => k === key.toUpperCase())?.[0] ?? null;
 
 export class ViewBar {
@@ -14,7 +14,7 @@ export class ViewBar {
   private readonly view: View; private readonly chosen: () => string | null;
   constructor(view: View, chosen: () => string | null) {
     this.view = view; this.chosen = chosen;
-    for (const [mode, name, key] of PLACES) { const b = h('button', { type: 'button', title: `${name} view (${key})`, onclick: () => view.setCamera(mode, chosen()) }, name); this.buttons.set(mode, b); this.root.append(b); }
+    for (const [mode, name, key] of PLACES) { const b = h('button', { type: 'button', title: `${name} view (${key})`, onclick: () => view.setCamera(mode, chosen()), 'aria-label': `${name} view` }, ...(name.startsWith('Terminal') ? ['T', h('span.wide', {}, 'erminal '), name.slice(-1)] : [name])); this.buttons.set(mode, b); this.root.append(b); }
     this.open.onclick = () => { this.mine.hidden = !this.mine.hidden; this.open.setAttribute('aria-expanded', String(!this.mine.hidden)); this.list(); };
     if (view.kept) this.root.append(h('span.own', {}, this.open, this.mine));
   }

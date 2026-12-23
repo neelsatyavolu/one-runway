@@ -42,6 +42,7 @@ export type SpeedMode = 'slow' | 'normal' | 'fast';
 export interface Plane {
   id: string; // callsign, SWA1423
   airline: string; // livery code
+  city: string; // where it comes from or goes to; empty when nobody knows
   type: AircraftType;
   arrival: boolean;
   phase: Phase;

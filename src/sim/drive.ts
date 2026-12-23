@@ -12,6 +12,12 @@ const TURN_G = 1.05; // sideways, m/s2
 const BRAKE = 0.95;
 const ACCEL = 0.62;
 const PUSH_SPEED = 1.7;
+/** A tug swings the nose no faster than this, in radians a second. */
+const SWING = 0.062;
+/** Metres either side over which the heading is evened out while pushed back. */
+const EVEN = 11, FINE = 0.5;
+/** How far the nose wheel can turn in one metre, in radians. */
+const STEERING = 0.12;
 /** Kept between a stopped nose and the end of the ground it holds. */
 const MARGIN = 9;
 
@@ -62,15 +68,23 @@ export interface DriveOptions {
   brake?: number;
 }
 
+/** Which way the tail points at `s` on the way back: the line's own heading, evened out so the nose swings gently. */
+function tailAt(path: Path, s: number): number {
+  const h = path.at(s).h; let bend = 0, all = 0;
+  for (let k = -EVEN; k <= EVEN; k += FINE) { const much = EVEN + FINE - Math.abs(k); bend += wrap(path.at(clamp(s + k, 0, path.length)).h - h) * much; all += much; }
+  return wrap(h + bend / all);
+}
+
 export function makeDrive(way: Way, { radius = 30, reverse = false, zones = [], brake = BRAKE }: DriveOptions = {}): Drive {
   const path = new Path(way.points, radius);
   const n = path.xs.length, limits = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const zone = zones.find((z) => path.us[i]! >= z.from && path.us[i]! <= z.to);
     // look a little either side, so one sharp sample cannot make a plane twitch
-    const bend = (path.bend[Math.max(0, i - 1)]! + path.bend[i]! * 2 + path.bend[Math.min(n - 1, i + 1)]!) / 4;
+    const s = path.ss[i]!, bend = reverse ? Math.abs(wrap(tailAt(path, Math.min(s + 1, path.length)) - tailAt(path, Math.max(s - 1, 0)))) / 2
+      : (path.bend[Math.max(0, i - 1)]! + path.bend[i]! * 2 + path.bend[Math.min(n - 1, i + 1)]!) / 4;
     const turning = Math.sqrt(TURN_G / Math.max(bend, 1e-5));
-    limits[i] = zone ? zone.speed : Math.min(reverse ? PUSH_SPEED : TAXI_SPEED, Math.max(2.2, turning));
+    limits[i] = zone ? zone.speed : reverse ? clamp(SWING / Math.max(bend, 1e-5), 0.25, PUSH_SPEED) : Math.min(TAXI_SPEED, Math.max(2.2, turning));
   }
   for (let i = n - 2; i >= 0; i--) {
     const d = path.ss[i + 1]! - path.ss[i]!;
@@ -162,7 +176,7 @@ export function roll(p: Plane, dt: number, options: { accel?: number; brake?: nu
   const gap = (p.holdPosition || d.brakeFor) && !d.reverse ? Math.min(room(p), (p.v * p.v) / (2 * brake)) : room(p);
   const target = Math.min(limitAt(d, d.s) * (options.quick ? 1.2 : 1), Math.sqrt(2 * brake * 0.92 * Math.max(0, gap)));
   const before = p.v;
-  if (target >= p.v) p.v = Math.min(target, p.v + (options.accel ?? (d.reverse ? 0.3 : ACCEL)) * dt);
+  if (target >= p.v) p.v = Math.min(target, p.v + (options.accel ?? (d.reverse ? 0.13 : ACCEL)) * dt);
   else p.v = Math.max(target, p.v - Math.max(brake * 1.25, options.coast ?? 0) * dt);
   if (p.v < 0.12 && gap < 0.4) p.v = 0;
   p.brakes = clamp((before - p.v) / dt / 2.5, 0, 1);
@@ -175,16 +189,18 @@ export function follow(p: Plane, moved: number): void {
   const d = p.drive!;
   const q = d.path.at(d.s);
   if (d.reverse) {
+    const was = p.h;
     // pushed back: the main wheels follow the line, the nose swings
-    p.h = wrap(q.h + Math.PI);
+    p.h = wrap(tailAt(d.path, d.s) + Math.PI);
     p.x = q.x + Math.cos(p.h) * p.type.wheelbase; p.z = q.z + Math.sin(p.h) * p.type.wheelbase;
-    p.steer = 0;
+    // the tug turns the nose wheel to whatever angle swings the nose this fast
+    if (moved > 1e-3) p.steer += clamp(clamp(-Math.atan((p.type.wheelbase * wrap(p.h - was)) / moved), -1.1, 1.1) - p.steer, -0.03, 0.03);
     return;
   }
   p.x = q.x; p.z = q.z;
   const off = wrap(q.h - p.h);
-  p.steer = clamp(off, -1.2, 1.2);
-  p.h = wrap(p.h + (Math.sin(off) * moved) / p.type.wheelbase);
+  p.steer += clamp(clamp(off, -1.2, 1.2) - p.steer, -STEERING * Math.min(moved, 0.3), STEERING * Math.min(moved, 0.3));
+  p.h = wrap(p.h + (Math.sin(p.steer) * moved) / p.type.wheelbase);
 }
 
 /** Put the plane on a new way, keeping any ground it already holds there. */

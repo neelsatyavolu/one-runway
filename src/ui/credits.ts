@@ -20,4 +20,8 @@ Barlow by Jeremy Tribby and Martian Mono by Evil Martians, SIL Open Font License
 CODE
 three.js, MIT License.
 
-Sounds are made by the game as it runs. Radio voices are your browser's own.`;
+FLIGHTS
+Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from the airport's public flight board of December 23, 2026. Cargo and private flights are made up.
+
+SOUND
+Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard. Every other sound is made by the game as it runs.`;

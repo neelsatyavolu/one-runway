@@ -85,7 +85,7 @@ export class Fleet {
   /** Is there anything to draw for this type yet? */
   has(type: string): boolean { return this.ready.has(type); }
 
-  update(world: World, rest: number, camera: Vector3, pixels: number, tick: number, quality: number): void {
+  update(world: World, camera: Vector3, pixels: number, tick: number, quality: number): void {
     for (const p of [...world.planes, ...STORED]) {
       const m = this.ready.get(p.type.id);
       if (!m) { void this.model(p.type.id); continue; }
@@ -93,8 +93,7 @@ export class Fleet {
       if (c && (c.type !== p.type.id || c.airline !== p.airline)) { this.drop(p.id, c); c = undefined; } // same callsign, new shift
       if (!c) { c = this.make(p, m); this.crafts.set(p.id, c); }
       c.seen = tick;
-      const g = c.group, ahead = rest * p.v * Math.cos(p.climb), gone = p.phase === 'push' ? -1 : 1;
-      g.position.set(p.x + Math.cos(p.h) * ahead * gone, p.alt + rest * p.v * Math.sin(p.climb), p.z + Math.sin(p.h) * ahead * gone);
+      const g = c.group; g.position.set(p.x, p.alt, p.z);
       g.rotation.y = -p.h; g.rotation.z = 0; g.rotation.x = p.roll;
       // pitch about the main wheels, not the nose
       if (Math.abs(p.pitch) > 1e-4) {

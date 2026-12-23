@@ -21,6 +21,8 @@ export class Path {
   readonly zs: number[] = [];
   readonly ss: number[] = [];
   readonly us: number[] = [];
+  /** The way the line runs at each point: halfway between the pieces that meet there. */
+  private readonly hs: number[] = [];
   /** 1 / turn radius at each point. */
   readonly bend: number[] = [];
 
@@ -51,7 +53,9 @@ export class Path {
     }
     this.line(pts[pts.length - 1]!, u[u.length - 1]!, step);
     this.measureBends();
+    for (let i = 0, n = this.xs.length; i < n; i++) { const a = this.piece(Math.max(0, i - 1)), b = this.piece(Math.min(n - 2, i)); this.hs.push(a + wrap(b - a) / 2); }
   }
+  private piece(i: number): number { return Math.atan2(this.zs[i + 1]! - this.zs[i]!, this.xs[i + 1]! - this.xs[i]!); }
 
   private push(p: P2, u: number): void {
     const n = this.xs.length;
@@ -90,7 +94,9 @@ export class Path {
     const i = Math.min(Path.find(this.ss, s), this.xs.length - 2);
     const L = this.ss[i + 1]! - this.ss[i]!, t = (s - this.ss[i]!) / L;
     const dx = this.xs[i + 1]! - this.xs[i]!, dz = this.zs[i + 1]! - this.zs[i]!;
-    return { x: this.xs[i]! + dx * t, z: this.zs[i]! + dz * t, h: Math.atan2(dz, dx) };
+    // the heading turns evenly from point to point; a line of short straight pieces would snap at each one
+    const h = this.hs[i]!, k = clamp(t, 0, 1);
+    return { x: this.xs[i]! + dx * t, z: this.zs[i]! + dz * t, h: wrap(h + wrap(this.hs[i + 1]! - h) * k) };
   }
 
   indexAt(s: number): number { return Path.find(this.ss, s); }

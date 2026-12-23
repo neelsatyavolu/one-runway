@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe as group, expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
-import { places, spoken } from '../src/audio/sound.ts';
+import { BANKS, bank, CALLSIGNS, callsign, grouped, pieces } from '../src/audio/phrases.ts';
+import { places } from '../src/audio/sound.ts';
+import voices from '../public/voices/index.json';
 import { Game } from '../src/game.ts';
 import { Replay } from '../src/replay.ts';
 import { scores, sensible } from '../src/store.ts';
@@ -57,7 +59,7 @@ group('a shift as the player gets it', () => {
 group('forecast', () => {
   it('lists the runway in order and never claims a takeoff fits over a landing', () => {
     const w = new World(scenarioOf('bay-breeze')); let seen = 0;
-    play(w, 700, () => {
+    play(w, 880, () => {
       if (!w.planes.some((p) => p.phase === 'lined' || p.phase === 'holding')) return;
       const s = slots(w); for (let i = 1; i < s.length; i++) expect(s[i]!.from).toBeGreaterThanOrEqual(s[i - 1]!.from);
       for (const p of w.planes) { const f = ['holding', 'lined'].includes(p.phase) && fitNow(w, p); if (!f || !f.ok) continue; seen++; const land = s.find((x) => x.kind === 'land' && x.from > 0); if (land) expect(f.to).toBeLessThanOrEqual(land.from + 1); }
@@ -87,8 +89,15 @@ group('replay', () => {
 
 group('words', () => {
   it('says callsigns and runways the way they are spoken', () => {
-    expect(spoken('SWA892, runway 27, cleared to land')).toBe('Southwest 8 92, runway two seven, cleared to land');
-    expect(spoken('taxi via A, A2, B, B1')).toContain('alpha 2, bravo, bravo 1');
+    expect(callsign('SWA3465')).toBe('Southwest thirty-four sixty-five'); expect(callsign('BAW273')).toBe('Speedbird two seventy-three heavy');
+    expect([grouped('209'), grouped('1200'), grouped('2000'), grouped('66')]).toEqual(['two oh nine', 'twelve hundred', 'two thousand', 'sixty-six']);
+    expect(pieces('SWA3465, runway 27 at B1, taxi via A, A2, B, B1', 'tower', 'SWA3465')!.map((p) => p.key)).toEqual(['tower', 'runway 27 at', 'B1', 'taxi via', 'A', 'A2', 'B', 'B1.']);
+  });
+  it('has a recording for every word on the radio', () => {
+    const index = voices as unknown as { banks: Record<string, Record<string, number[]>>; flights: Record<string, number[][]> };
+    for (const b of BANKS) for (const k of bank(b.side).keys()) expect(index.banks[b.voice]?.[k], `${b.voice} ${k}`).toBeDefined();
+    for (const id of CALLSIGNS) expect(index.flights[id], id).toHaveLength(3);
+    for (const s of SCENARIOS) { const w = new World(s); play(w, 1000, () => {}); for (const l of w.radio) { const p = pieces(l.text, l.from, l.plane); expect(p, l.text).not.toBeNull(); for (const q of p!) if (q.flight) expect(index.flights[q.flight], q.flight).toBeDefined(); else expect(bank(l.from).has(q.key), `${l.text}: ${q.key}`).toBe(true); } }
   });
   it('describes every plane in every shift', () => {
     for (const s of SCENARIOS) { const w = new World(s); play(w, 500, () => { if (Math.round(w.time * 20) % 200) return; for (const p of w.planes) { const d = describe(p); expect(d.state.length).toBeGreaterThan(2); expect(`${d.figure}${d.side}`).not.toMatch(/NaN|undefined/); } }); }

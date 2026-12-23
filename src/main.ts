@@ -42,7 +42,7 @@ function begin(scenario: Scenario, demo = false): void {
   coach = null; replay = null; document.body.classList.remove('replaying');
   if (view instanceof Airport) view.cameras.idle = demo;
   if (demo) return;
-  view.setCamera('tower');
+  view.setCamera('field');
   screens.clearScreen();
   if (scenario.id === 'first-light' && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
 }

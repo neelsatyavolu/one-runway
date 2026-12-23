@@ -7,7 +7,7 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import { type Box, type Label, clearOf, holds, nearestOn, onEdge, placeLabels } from './layout.ts';
 
-interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; w: number; key: string }
+interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; w: number; key: string; dx: number; dy: number; at: number }
 const NS = 'http://www.w3.org/2000/svg';
 const line = (name: string) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', name); return p; };
 
@@ -48,11 +48,17 @@ export class Tags {
       labels.push({ id: p.id, x: s.x, y: s.y, w: t.w, h: 24, lift: Math.min(60, 16 + s.size * 0.16) });
     }
     const placed = placeLabels(labels, free, taken, this.last); this.last = new Map(placed.map((q) => [q.id, q.spot]));
-    let path = '';
+    let path = ''; const now = performance.now(), drawn: Box[] = [];
     const shown = new Set(placed.map((q) => q.id));
     for (const q of placed) {
       const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; if (t.root.hidden) t.root.hidden = false;
-      t.root.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px)`;
+      // it keeps its place beside the plane, and slides over when it has to change sides
+      const k = now - t.at > 250 ? 1 : 1 - Math.exp(-(now - t.at) / 90); t.at = now; t.dx += (q.x - s.x - t.dx) * k; t.dy += (q.y - s.y - t.dy) * k; 
+      const to = { x: q.x, y: q.y }, at = { x: s.x + t.dx, y: s.y + t.dy }, meets = (b: Box) => at.x < b.x + b.w && b.x < at.x + t.w && at.y < b.y + b.h && b.y < at.y + 24;
+      // never through the card, a panel or the edge on the way
+      if (at.x < free.x || at.y < free.y || at.x + t.w > free.x + free.w || at.y + 24 > free.y + free.h || taken.some(meets) || drawn.some(meets)) { t.dx = to.x - s.x; t.dy = to.y - s.y; } else { q.x = at.x; q.y = at.y; }
+      drawn.push({ x: q.x, y: q.y, w: t.w, h: 24 });
+      t.root.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`;
       const x = Math.min(q.x + t.w - 6, Math.max(q.x + 6, s.x)), y = q.y > s.y ? q.y : q.y + 24;
       path += `M${x.toFixed(1)} ${y.toFixed(1)}L${s.x.toFixed(1)} ${s.y.toFixed(1)}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0`; // ending in a dot on the plane
     }
@@ -72,7 +78,7 @@ export class Tags {
   private tag(p: Plane): Tag {
     let t = this.tags.get(p.id); if (t) return t;
     const name = h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), more = h('span');
-    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, this.view, p.id), ondblclick: () => this.view.setCamera('follow', p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more), name, more, w: 0, key: '' };
+    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, this.view, p.id), ondblclick: () => this.view.setCamera('follow', p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more), name, more, w: 0, key: '', dx: 0, dy: 0, at: 0 };
     this.tags.set(p.id, t); this.box.append(t.root); return t;
   }
   /** Buttons on the edge for planes that need an answer and cannot be seen. */

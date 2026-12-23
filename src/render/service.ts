@@ -2,6 +2,7 @@
 // the tug that pushes it, equipment waiting by the wall, and baggage trains on the service road.
 import { Group } from 'three';
 import { STANDS } from '../sim/network.ts';
+import { clamp, lerp } from '../sim/geom.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { SERVICE_ROADS } from './apron.ts';
@@ -23,10 +24,16 @@ const ease = (k: number) => k * k * (3 - 2 * k);
 /** A steady number from a name, so each gate keeps its own habits. */
 const seedOf = (id: string): number => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
 
+/** A tug on its way back to its stand after a push: from the nose, forward and round to the wall. */
+interface Homeward { from: V2; by: V2; to: V2; length: number; gone: number; wait: number }
+type V2 = readonly [number, number];
+const TUG = 3.1, TUG_SPEED = 4.5, UNHOOK = 5;
+
 export class Service {
   readonly group = new Group();
   private readonly under = new Contacts(1600);
   private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35, ROUND.has(k) ? 0 : 1)])) as Record<Kind, Set3>;
+  private readonly homeward = new Map<string, Homeward>(); // by stand
   private readonly here = new Map<string, number>(); private time = 0;
   constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); this.group.add(this.under.mesh); }
 
@@ -36,6 +43,7 @@ export class Service {
     const taken = new Set<string>();
     for (const p of [...world.planes, ...STORED]) if (p.alt < 0.5 && drawn(p.type.id)) this.belly(p);
     for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
+    this.goHome(dt, taken);
     for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
     for (const [a, b] of SERVICE_ROADS) this.trains(a, b);
     for (const s of Object.values(this.sets)) s.done();
@@ -48,11 +56,19 @@ export class Service {
     const w = p.type.wheelbase, r = Math.min(4.4, 2 + L * 0.045); at(0, 1.5, 1.2, 0.8); for (const side of [-1, 1]) this.under.put(p.x - c * w - s * r * side, p.z - s * w + c * r * side, p.h, 2.4, 1.9, 0.8, 0.35); // and under each set of wheels
   }
   private round(world: World, p: Plane, dt: number): void {
-    const c = Math.cos(p.h), s = Math.sin(p.h), S = this.sets, id = seedOf(p.id), len = p.type.length, half = p.type.span / 2, airliner = p.type.jetway;
+    const c = Math.cos(p.h), s = Math.sin(p.h), S = this.sets, id = seedOf(p.id), len = p.type.length, half = p.type.span / 2, half2 = Math.PI / 2, airliner = p.type.jetway;
     /** f ahead of the nose wheel, r to the right of it. */
     const put = (kind: Kind, f: number, r: number, turn = 0, colour?: readonly number[]) => S[kind].put(p.x + c * f - s * r, p.z + s * f + c * r, p.h + turn, colour);
-    if (p.phase === 'push') { put('tug', 3.1, 0); put('walk', 2, half * 0.55, Math.PI, VEST[1]); return; }
-    if (p.phase === 'taxiIn' || p.phase === 'ready') return;
+    if (p.phase === 'push') {
+      // the marshaller walks from in front of the nose to the wing, and stays beside it
+      const q = ease(clamp((world.time - p.since) / 9, 0, 1)); put('tug', TUG * Math.cos(p.steer), TUG * Math.sin(p.steer), p.steer); put('walk', lerp(11, 2, q), lerp(1.5, half * 0.55, q), Math.PI, VEST[1]); return;
+    }
+    if (p.phase === 'ready') {
+      const q = clamp((world.time - p.since) / UNHOOK, 0, 1); if (q < 1) put('walk', lerp(2, TUG, q), lerp(half * 0.55, 1.6, q), -half2, VEST[1]);
+      if (world.time - p.since < 1 && !this.homeward.has(p.stand)) this.sendHome(p);
+      return;
+    }
+    if (p.phase === 'taxiIn') return;
     if (p.phase !== 'gate' && p.phase !== 'parked') return;
     const left = p.phase === 'gate' && p.due < 1e8 ? p.due - world.time : 1e9, stands = p.phase === 'gate' ? left > 6 : world.time - p.since > 14;
     const k = Math.min(1, Math.max(0, (this.here.get(p.id) ?? (p.born < 5 ? 1 : 0)) + (stands ? dt / 26 : -dt / 12))); this.here.set(p.id, k);
@@ -60,6 +76,23 @@ export class Service {
     if (p.phase === 'parked' && world.time - p.since < 20) put('stand', 7, 1, Math.PI, VEST[1]);
     if (!k || !airliner) return;
     this.crew(put, k, id, len, half);
+  }
+  private sendHome(p: Plane): void {
+    const s = STANDS[p.stand]!, c = Math.cos(p.h + p.steer), n = Math.sin(p.h + p.steer), from: V2 = [p.x + c * TUG, p.z + n * TUG], wall = s.area === 'T1' ? 14 : 5;
+    const to: V2 = [s.stop[0] + Math.cos(s.heading) * wall, s.stop[1] + Math.sin(s.heading) * wall], reach = Math.min(30, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.6);
+    const by: V2 = [from[0] + c * reach, from[1] + n * reach];
+    const length = (Math.hypot(by[0] - from[0], by[1] - from[1]) + Math.hypot(to[0] - by[0], to[1] - by[1]) + Math.hypot(to[0] - from[0], to[1] - from[1])) / 2;
+    this.homeward.set(p.stand, { from, by, to, length, gone: 0, wait: UNHOOK });
+  }
+  /** Tugs drive home, and stand by the wall until the next plane comes in. */
+  private goHome(dt: number, taken: ReadonlySet<string>): void {
+    for (const [stand, t] of this.homeward) {
+      if (taken.has(stand) && t.gone >= t.length) { this.homeward.delete(stand); continue; }
+      t.wait -= dt; if (t.wait < 0) t.gone = Math.min(t.length, t.gone + dt * clamp(Math.min(-t.wait, (t.length - t.gone) * 0.6 + 0.15), 0, TUG_SPEED));
+      const k = t.gone / t.length, u = 1 - k, x = u * u * t.from[0] + 2 * u * k * t.by[0] + k * k * t.to[0], z = u * u * t.from[1] + 2 * u * k * t.by[1] + k * k * t.to[1];
+      const dx = u * (t.by[0] - t.from[0]) + k * (t.to[0] - t.by[0]), dz = u * (t.by[1] - t.from[1]) + k * (t.to[1] - t.by[1]);
+      this.sets.tug.put(x, z, Math.atan2(dz, dx));
+    }
   }
   private crew(put: (k: Kind, f: number, r: number, t?: number, c?: readonly number[]) => void, k: number, id: number, len: number, half: number): void {
     const t = this.time, away = (from: number, to: number) => (1 - ease(Math.min(1, Math.max(0, (k - from) / (to - from))))) * 38, fleet = FLEETS[id % FLEETS.length]!, half2 = Math.PI / 2, bob = (n: number, speed: number) => { const q = (t * speed + n) % 2; return q < 1 ? q : 2 - q; };

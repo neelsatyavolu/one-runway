@@ -20,8 +20,9 @@ export class Recorder {
 }
 /** Stands in for a Game while an old moment is on screen. */
 export class Replay {
-  at: number; speed = 1; paused = false; selected: string | null = null; readonly rest = 0; readonly menu = null;
-  readonly world: World; private readonly tape: Recorder; private i = 0; private readonly ghosts = new Map<string, Plane>();
+  at: number; speed = 1; paused = false; selected: string | null = null; readonly menu = null;
+  readonly world: World; get seen(): World { return this.world; }
+  private readonly tape: Recorder; private i = 0; private readonly ghosts = new Map<string, Plane>();
   constructor(game: Game, tape: Recorder, at: number) {
     this.tape = tape; this.at = Math.max(tape.from, Math.min(at, tape.to - 2));
     // the finished world with its planes and clock replaced

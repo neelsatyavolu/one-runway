@@ -1,5 +1,6 @@
-// All sound is made here, nothing is recorded: engines from shaped noise and fan tones, tyres, the cab's room tone,
-// the interface, and radio voices from the browser's own speech.
+// All sound but the voices is made here: engines from shaped noise and fan tones, tyres, the cab's room tone,
+// and the interface. The radio plays recorded voices.
+import { Radio } from './radio.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
@@ -21,11 +22,11 @@ export class Sound {
   private volume = 0.6; private voice = 0.5; muted = false;
   private world: World | null = null; private events = 0; private radio = 0; private readonly touched = new Set<string>(); private warned = 0;
 
-  set(volume: number, voice: number): void { this.volume = volume; this.voice = voice; if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); if (this.muted || !voice) globalThis.speechSynthesis?.cancel(); }
+  set(volume: number, voice: number): void { this.volume = volume; this.voice = voice; if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); this.talk?.set(this.muted ? 0 : voice * 1.1); }
   toggle(): boolean { this.muted = !this.muted; this.set(this.volume, this.voice); return this.muted; }
   /** Stops whoever is talking. */
-  hush(): void { globalThis.speechSynthesis?.cancel(); }
-  private quiet = false;
+  hush(): void { this.talk?.hush(); }
+  private quiet = false; private talk: Radio | null = null;
   /** Browsers only allow sound after a click or a key. */
   wake(): void {
     if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
@@ -35,6 +36,7 @@ export class Sound {
     this.glass.connect(this.master); this.master.connect(squash).connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
+    this.talk = new Radio(c, this.noise, this.master); this.talk.set(this.muted ? 0 : this.voice * 1.1);
     const room = this.hiss(180, 'lowpass'); room.gain.value = 0.035; room.connect(this.master);
     this.beds = { wind: this.hiss(420, 'bandpass', 0.7), road: this.hiss(700, 'lowpass', 0.3), water: this.hiss(950, 'bandpass', 0.4), ramp: this.hum() };
     for (const b of Object.values(this.beds)) { b.gain.value = 0; b.connect(this.master); }
@@ -98,20 +100,7 @@ export class Sound {
     if (world.alerts.some((a) => a.severe) && !quiet && performance.now() - this.warned > 1150) { this.warned = performance.now(); for (const k of [0, 0.16]) this.tone(740, k, 0.12, 0.1, 'square'); }
     for (; this.radio < world.radio.length; this.radio++) { const l = world.radio[this.radio]!; if (!quiet) this.speak(l.text, l.from, l.plane); }
   }
-  /** A voice per plane. Lines are dropped rather than queued up when the frequency is busy. */
   private speak(text: string, from: 'tower' | 'pilot', plane: string): void {
-    const s = globalThis.speechSynthesis; if (!s || TESTED || this.muted || !this.voice || !this.volume) return;
-    this.burst(2400, 0.7, 0.16 * this.voice, 0.09, this.master); if (s.pending) return;
-    const all = s.getVoices().filter((v) => v.lang.startsWith('en') && v.localService && !/Bells|Boing|Bubbles|Cellos|Wobble|Whisper|Zarvox|Trinoids|Bad News|Good News|Jester|Organ|Superstar|Albert|Bahh|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Shelley|Sandy|Flo|Eddy|Reed/.test(v.name)), k = [...plane].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
-    const u = new SpeechSynthesisUtterance(spoken(text)); const v = all[from === 'tower' ? 0 : 1 + (k % Math.max(1, all.length - 1))] ?? all[0]; if (v) u.voice = v;
-    u.rate = 1.22; u.pitch = from === 'tower' ? 1 : 0.85 + (k % 7) * 0.05; u.volume = this.voice * this.volume; s.speak(u);
+    if (!TESTED && !this.muted && this.voice && this.volume) this.talk?.say(text, from, plane);
   }
-}
-const AIRLINE: Record<string, string> = { SWA: 'Southwest', ASA: 'Alaska', UAL: 'United', AAL: 'American', DAL: 'Delta', JBU: 'JetBlue', NKS: 'Spirit wings', FFT: 'Frontier', HAL: 'Hawaiian', BAW: 'Speedbird', DLH: 'Lufthansa', JAL: 'Japan Air', WJA: 'WestJet', ACA: 'Air Canada', FDX: 'FedEx', UPS: 'U P S', MXY: 'Moxy', EJA: 'Exec Jet', SKW: 'SkyWest', AAY: 'Allegiant', KLM: 'K L M', SCX: 'Sun Country' };
-const DIGIT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'];
-/** Callsigns and runways the way they are said: "Southwest eight ninety-two", "runway two seven". */
-export function spoken(text: string): string {
-  const flight = (n: string) => (n.length > 2 ? [n.slice(0, -2), n.slice(-2)] : [n]).map((k) => (k.startsWith('0') ? [...k].map((d) => DIGIT[Number(d)]).join(' ') : k)).join(' ');
-  return text.replace(/\b([A-Z]{3})(\d+)\b/g, (_, a: string, n: string) => `${AIRLINE[a] ?? [...a].join(' ')} ${flight(n)}`)
-    .replace(/\b(27|09)\b/g, (n) => [...n].map((d) => DIGIT[Number(d)]).join(' ')).replace(/\b([A-D])(\d{1,2})\b/g, (_, l: string, n: string) => `${({ A: 'alpha', B: 'bravo', C: 'charlie', D: 'delta' } as Record<string, string>)[l]} ${n}`).replace(/\b([BC])\b/g, (_, l: string) => (l === 'B' ? 'bravo' : 'charlie'));
 }

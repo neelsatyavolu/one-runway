@@ -67,7 +67,7 @@ export class MapView implements View {
     for (const r of this.routes.others) this.route(r, '#f2b84b66', 5);
     if (this.routes.on) this.route(this.routes.on, C.out, 12);
     this.spots.clear();
-    for (const p of game.world.planes) this.plane(p, p.id === game.selected);
+    for (const p of game.seen.planes) this.plane(p, p.id === game.selected);
   }
   private route(points: readonly P2[], colour: string, width: number): void {
     const { c } = this; c.beginPath(); points.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));

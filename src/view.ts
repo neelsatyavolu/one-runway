@@ -1,7 +1,7 @@
 import type { Game } from './game.ts';
 
 /** What a view needs to know to draw: a game, or a replay standing in for one. */
-export type Shown = Pick<Game, 'world' | 'rest' | 'paused' | 'speed' | 'selected'>;
+export type Shown = Pick<Game, 'world' | 'seen' | 'paused' | 'speed' | 'selected'>;
 import type { P2 } from './sim/geom.ts';
 import type { Box } from './ui/layout.ts';
 import type { Orbit } from './render/rig.ts';
@@ -13,6 +13,8 @@ export interface View {
   draw(game: Shown, dt: number): void;
   /** Where a plane is on screen, in CSS pixels. */
   spot(id: string): Spot | null;
+  /** Where a plane will be on screen once the camera, now flying to it, has arrived; null when it is not on its way. */
+  landing?(id: string): Spot | null;
   /** Ground points in CSS pixels; those behind the camera are left out. */
   onScreen(points: readonly P2[]): [number, number][];
   /** The view as it stands, to keep, and back to one that was kept. */
@@ -27,9 +29,11 @@ export interface View {
   /** Flies to a place on the ground, in metres. */
   look(x: number, z: number): void;
   frame(points: readonly P2[], free: Box): void;
+  /** Lets go of a followed plane and stays where it is. */
+  release?(): void;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;
   dispose(): void;
 }
 /** Places to look from. 'free' is wherever the player has moved to since. */
-export type CameraMode = 'tower' | 't1' | 't2' | 'runway' | 'overhead' | 'follow' | 'free';
+export type CameraMode = 'field' | 'tower' | 't1' | 't2' | 'runway' | 'overhead' | 'follow' | 'free';

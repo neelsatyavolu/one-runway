@@ -16,7 +16,7 @@ export function secondsOut(p: Plane): number {
 const LANDING = 48;
 const ROLL = 44;
 /** An arrival breaks off this long before the runway if someone is still on it, and nobody times a call to the second. */
-const CLEAR = 13;
+const CLEAR = 16;
 
 export function slots(world: World): Slot[] {
   const out: Slot[] = [];

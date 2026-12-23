@@ -80,7 +80,7 @@ export class World {
     const type = typeOf(typeId);
     const load = this.random.between(0.94, 1.03);
     return {
-      id, airline, type, arrival, phase: arrival ? 'pattern' : 'gate', since: this.time, born: this.time,
+      id, airline, city: '', type, arrival, phase: arrival ? 'pattern' : 'gate', since: this.time, born: this.time,
       x: 0, z: 0, alt: 0, h: 0, pitch: 0, roll: 0, steer: 0, v: 0, climb: 0,
       power: 0, flaps: 0, gear: 1, brakes: 0, spoilers: 0, reverse: 0,
       mass: (arrival ? type.landingMass : type.takeoffMass) * load,
@@ -96,7 +96,7 @@ export class World {
     const q = p.air.path.at(0);
     p.x = q.x; p.z = q.z; p.h = q.h; p.alt = 2600 * 0.3048; p.v = 200 * KT; p.power = 0.2; p.gear = 0;
     this.planes.push(p);
-    this.say(p, `${p.id}, ${p.type.name}, inbound runway ${this.end}`);
+    this.say(p, `${p.id}, inbound runway ${this.end}`);
   }
 
   addAtGate(p: Plane): void {
@@ -356,7 +356,7 @@ export class World {
     p.drive = makeDrive(plan.way, plan.options);
     p.drive.clearTo = Infinity;
     this.pushed.set(p.id, { blocks: plan.blocks, node: plan.node, heading: plan.heading, route: plan.route });
-    this.enter(p, 'push');
+    this.enter(p, 'push'); this.say(p, `${p.id}, gate ${p.stand}, pushing back`);
   }
   private pushed = new Map<string, { blocks: string[]; node: string; heading: number; route: Route }>();
 
@@ -510,7 +510,7 @@ export class World {
       case 'push': {
         const d = p.drive!;
         roll(p, STEP);
-        if (d.path.length - d.s < 0.15) this.finishPush(p);
+        if (d.path.length - d.s < 0.15 && p.v < 0.12) this.finishPush(p);
         break;
       }
       case 'ready':
@@ -700,7 +700,7 @@ export class World {
       return;
     }
     if (p.phase === 'lined') {
-      this.waitFor(p, true, `${p.id}, lined up and waiting`, 50);
+      this.waitFor(p, true, `${p.id}, holding position, ready`, 50);
       if (!p.takeoff) return;
       p.delay -= STEP; p.blockedBy = this.standing(p);
       if (p.delay <= 0 && !p.blockedBy) this.beginRoll(p);
@@ -713,7 +713,7 @@ export class World {
     d.s += p.v * STEP;
     follow(p, p.v * STEP);
     const dir = direction(this.end) === 1 ? 0 : Math.PI;
-    if (Math.abs(wrap(p.h - dir)) < 0.02) { p.h = dir; p.z *= 1 - STEP; }
+    if (Math.abs(wrap(p.h - dir)) < 0.02) { p.h = wrap(p.h + wrap(dir - p.h) * STEP); p.z *= 1 - STEP; }
     if (air >= p.type.rotate) p.pitch = Math.min(0.16, p.pitch + STEP * 0.05);
     if (p.pitch > 0.11) { this.enter(p, 'climb'); p.alt = 0.05; p.climb = 0.01; this.departed(p); }
   }

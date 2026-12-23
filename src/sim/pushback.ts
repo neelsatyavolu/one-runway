@@ -59,7 +59,7 @@ export function pushPlan(world: World, p: Plane): PushPlan | null {
       cutPts.push(b); left -= L;
     }
     const outward = [...lead].reverse().slice(1, -1).filter((q) => dist(q, s.stop) > wb + 2);
-    best = { way: plain([start, ...outward, ...cutPts]), options: { reverse: true, radius: 24 }, blocks, node: s.node, heading, route };
+    best = { way: plain([start, ...outward, ...cutPts]), options: { reverse: true, radius: 24, brake: 0.2 }, blocks, node: s.node, heading, route };
     bestCost = cost;
   }
   return best;

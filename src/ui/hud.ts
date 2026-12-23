@@ -102,7 +102,7 @@ export class Hud {
     text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${w.end}`); text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.measure(); }
-    this.drawAlert(); this.mini.draw(now, w, g.selected, hot);
+    this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
     const fit = this.ribbon.draw(w, g.plane, hot), sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
     this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,

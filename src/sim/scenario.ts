@@ -20,6 +20,8 @@ export interface Scenario {
   assist: boolean; // planes taxi by the usual route when not told otherwise
   switchAt: number | null; // seconds into the shift when the wind turns
   target: number; // score for a good shift
+  /** Flights come and go at their real times, rather than at the shift's own pace. */
+  asScheduled?: boolean;
   /** Best scores are kept under this name when it is not the id. */
   slot?: string;
   lives?: number; // the shift ends at this many close calls
@@ -28,17 +30,17 @@ export interface Scenario {
 const at = (h: number, m = 0) => h * 3600 + m * 60;
 
 export const SCENARIOS: readonly Scenario[] = [
-  { id: 'first-light', name: 'First Light', line: 'A quiet morning to learn the ropes', seed: 42, start: at(7, 5), minutes: 10, runway: '27', wind: 5, gust: 0.1, arrivals: [120, 100], departures: [120, 100], parked: 30, queue: 3, heavies: 0.05, fog: 0.05, cloud: 0.25, curfew: null, assist: true, switchAt: null, target: 600 },
-  { id: 'bay-breeze', name: 'Bay Breeze', line: 'A steady afternoon at full stretch', seed: 5, start: at(15, 10), minutes: 15, runway: '27', wind: 11, gust: 0.35, arrivals: [125, 98], departures: [118, 92], parked: 34, queue: 6, heavies: 0.12, fog: 0, cloud: 0.35, curfew: null, assist: false, switchAt: null, target: 1450 },
-  { id: 'marine-layer', name: 'Marine Layer', line: 'Fog hides the final, and heavies need room behind them', seed: 36, start: at(8, 20), minutes: 15, runway: '27', wind: 4, gust: 0.05, arrivals: [150, 122], departures: [140, 112], parked: 32, queue: 5, heavies: 0.3, fog: 0.85, cloud: 0.9, curfew: null, assist: false, switchAt: null, target: 1450 },
-  { id: 'turnaround', name: 'Turnaround', line: 'The wind swings and the runway reverses', seed: 31, start: at(11, 5), minutes: 18, runway: '27', wind: 7, gust: 0.5, arrivals: [140, 112], departures: [132, 105], parked: 32, queue: 5, heavies: 0.1, fog: 0, cloud: 0.6, curfew: null, assist: false, switchAt: 4 * 60, target: 1450 },
-  { id: 'last-call', name: 'Last Call', line: 'Get everyone out before the 23:30 curfew', seed: 24, start: at(23, 8), minutes: 22, runway: '27', wind: 6, gust: 0.15, arrivals: [190, 240], departures: [70, 60], parked: 34, queue: 8, heavies: 0.2, fog: 0.05, cloud: 0.2, curfew: at(23, 30), assist: false, switchAt: null, target: 1900 },
+  { id: 'first-light', name: 'First Light', line: 'A quiet morning to learn the ropes', seed: 4, start: at(7, 5), minutes: 10, runway: '27', wind: 5, gust: 0.1, arrivals: [120, 100], departures: [120, 100], parked: 30, queue: 3, heavies: 0.05, fog: 0.05, cloud: 0.25, curfew: null, assist: true, switchAt: null, target: 550 },
+  { id: 'bay-breeze', name: 'Bay Breeze', line: 'A steady afternoon at full stretch', seed: 16, start: at(15, 10), minutes: 15, runway: '27', wind: 11, gust: 0.35, arrivals: [125, 98], departures: [118, 92], parked: 34, queue: 6, heavies: 0.12, fog: 0, cloud: 0.35, curfew: null, assist: false, switchAt: null, target: 1300 },
+  { id: 'marine-layer', name: 'Marine Layer', line: 'Fog hides the final as the big jets come in from Europe and Hawaii', seed: 50, start: at(15, 40), minutes: 15, runway: '27', wind: 4, gust: 0.05, arrivals: [150, 122], departures: [140, 112], parked: 32, queue: 5, heavies: 0.3, fog: 0.85, cloud: 0.9, curfew: null, assist: false, switchAt: null, target: 1250 },
+  { id: 'turnaround', name: 'Turnaround', line: 'The wind swings and the runway reverses', seed: 50, start: at(11, 5), minutes: 18, runway: '27', wind: 7, gust: 0.5, arrivals: [140, 112], departures: [132, 105], parked: 32, queue: 5, heavies: 0.1, fog: 0, cloud: 0.6, curfew: null, assist: false, switchAt: 4 * 60, target: 1300 },
+  { id: 'last-call', name: 'Last Call', line: 'Get everyone out before the 23:30 curfew', seed: 49, start: at(23, 8), minutes: 22, runway: '27', wind: 6, gust: 0.15, arrivals: [190, 240], departures: [70, 60], parked: 34, queue: 8, heavies: 0.2, fog: 0.05, cloud: 0.2, curfew: at(23, 30), assist: false, switchAt: null, target: 1700 },
   { id: 'open-shift', name: 'Open Shift', line: 'No clock. It ends at your third close call', seed: 0, start: at(17, 0), minutes: Infinity, runway: '27', wind: 9, gust: 0.3, arrivals: [140, 95], departures: [135, 92], parked: 34, queue: 7, heavies: 0.15, fog: 0, cloud: 0.4, curfew: null, assist: false, switchAt: null, target: 3000, lives: 3 },
 ];
 export const scenarioOf = (id: string): Scenario => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[1]!;
 
 /** What the player picks for an open shift, and what each pick means. */
-export const TRAFFIC = { light: { name: 'Light', gap: 1.4, target: 4500 }, steady: { name: 'Steady', gap: 1, target: 3000 }, rush: { name: 'Rush', gap: 0.82, target: 1600 } } as const;
+export const TRAFFIC = { real: { name: 'As scheduled', gap: 1, target: 4500 },  light: { name: 'Light', gap: 1.4, target: 4500 }, steady: { name: 'Steady', gap: 1, target: 3000 }, rush: { name: 'Rush', gap: 0.82, target: 1600 } } as const;
 export const SKY = { clear: { name: 'Clear', cloud: 0.1, fog: 0 }, cloudy: { name: 'Cloudy', cloud: 0.75, fog: 0.1 }, fog: { name: 'Fog', cloud: 0.9, fog: 0.8 } } as const;
 export const HOUR = { morning: { name: 'Morning', start: at(8) }, afternoon: { name: 'Afternoon', start: at(14) }, sunset: { name: 'Sunset', start: at(17, 45) }, night: { name: 'Night', start: at(20) } } as const;
 export interface OpenShift { traffic: keyof typeof TRAFFIC; sky: keyof typeof SKY; hour: keyof typeof HOUR }
@@ -46,5 +48,5 @@ export const OPEN: OpenShift = { traffic: 'steady', sky: 'clear', hour: 'sunset'
 export const isOpenShift = (o: unknown): o is OpenShift => { const q = o as OpenShift | null; return !!q && typeof q === 'object' && ([[TRAFFIC, q.traffic], [SKY, q.sky], [HOUR, q.hour]] as const).every(([all, k]) => typeof k === 'string' && Object.hasOwn(all, k)); };
 export function openShift(o: OpenShift): Scenario {
   const s = scenarioOf('open-shift'), t = TRAFFIC[o.traffic], sky = SKY[o.sky], by = (r: readonly [number, number]) => [r[0] * t.gap, r[1] * t.gap] as const;
-  return { ...s, start: HOUR[o.hour].start, cloud: sky.cloud, fog: sky.fog, arrivals: by(s.arrivals), departures: by(s.departures), target: t.target, slot: o.traffic === 'steady' ? s.id : `${s.id}:${o.traffic}` };
+  return { ...s, start: HOUR[o.hour].start, cloud: sky.cloud, fog: sky.fog, arrivals: by(s.arrivals), departures: by(s.departures), target: t.target, asScheduled: o.traffic === 'real', slot: o.traffic === 'steady' ? s.id : `${s.id}:${o.traffic}` };
 }

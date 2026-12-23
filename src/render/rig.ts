@@ -20,6 +20,12 @@ export function eyeOf(o: Orbit): Point {
 export function lookOf(o: Orbit): Point {
   return { x: o.x, y: o.y + (o.tilt < FLAT ? Math.tan(FLAT - o.tilt) * o.far : 0), z: o.z };
 }
+/** The same eye looking the same way, but holding on to the ground it looks at rather than to something in the air. */
+export function grounded(o: Orbit): Orbit {
+  if (o.y < 12) return o;
+  const e = eyeOf(o), tilt = Math.max(0.06, o.tilt), far = Math.min(LIMITS.far, (e.y - 2) / Math.sin(tilt)), c = Math.cos(tilt) * far;
+  return { ...o, x: e.x + Math.cos(o.yaw) * c, y: e.y - Math.sin(tilt) * far, z: e.z + Math.sin(o.yaw) * c, far, tilt };
+}
 /** Slides over the ground: right and forward as seen on screen, in metres. */
 export function slide(o: Orbit, right: number, forward: number): Orbit {
   const c = Math.cos(o.yaw), n = Math.sin(o.yaw);

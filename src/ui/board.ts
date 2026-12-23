@@ -62,7 +62,8 @@ export class Board {
   private make(p: Plane): Strip {
     const s: Strip = { root: h('button.strip', { type: 'button', tabIndex: -1, 'data-plane': p.id }), num: h('span.num.code'), state: h('span.state'), side: h('span.side') };
     s.root.append(h('span', {}, h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), h('small', {}, p.type.icao)), s.num, s.state, s.side);
-    s.root.onclick = () => choose(this.game, this.view, p.id); s.root.ondblclick = () => this.view.show(p.id);
+    // on a small screen the open list would lie over the plane it takes you to
+    s.root.onclick = () => { choose(this.game, this.view, p.id); if (innerWidth <= 560 && !this.folded) { this.folded = true; this.draw(new Set()); } }; s.root.ondblclick = () => this.view.show(p.id);
     this.strips.set(p.id, s); return s;
   }
 }

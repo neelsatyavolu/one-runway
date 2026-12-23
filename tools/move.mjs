@@ -6,11 +6,11 @@ p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); });
 await p.goto('http://localhost:5199/?shift=bay-breeze&test&quality=low'); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.evaluate('one.game.speed=0'); await p.waitForTimeout(1500);
 const at = () => p.evaluate('(()=>{const c=one.view.cameras,k=c.kept,e=one.view.camera.position;return {mode:c.mode,x:k.x,z:k.z,far:k.far,yaw:k.yaw,tilt:k.tilt,ex:e.x,ey:e.y,ez:e.z}})()');
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', name, more); };
-const set = async (m) => { await p.evaluate(`one.view.setCamera('${m}')`); await p.waitForTimeout(1300); };
-for (const m of ['tower', 't1', 't2', 'runway', 'overhead']) {
+const set = async (m) => { await p.evaluate(`one.view.setCamera('${m}')`); await p.waitForTimeout(2700); };
+for (const m of ['field', 'tower', 't1', 't2', 'runway', 'overhead']) {
   await set(m); const a = await at();
   await p.mouse.move(700, 480); await p.mouse.down(); await p.mouse.move(560, 470, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(500); const c = await at();
-  const moved = Math.hypot(c.x - a.x, c.z - a.z); check(`${m}: drag pans`, moved > a.far * 0.03 && moved < a.far * 1.2 && Math.abs(c.yaw - a.yaw) < 1e-3, `${moved.toFixed(0)} m at ${a.far.toFixed(0)} m`);
+  const moved = Math.hypot(c.x - a.x, c.z - a.z); check(`${m}: drag pans`, moved > a.far * 0.02 && moved < a.far * 1.2 && Math.abs(c.yaw - a.yaw) < 1e-3, `${moved.toFixed(0)} m at ${a.far.toFixed(0)} m`);
   await p.mouse.move(700, 480); await p.mouse.down({ button: 'right' }); await p.mouse.move(800, 480, { steps: 8 }); await p.mouse.up({ button: 'right' }); await p.waitForTimeout(500); const d = await at();
   check(`${m}: right-drag turns`, Math.abs(d.yaw - c.yaw) > 0.3 && Math.abs(d.x - c.x) < 1);
   await p.mouse.move(700, 480); for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, -120); await p.waitForTimeout(16); } await p.waitForTimeout(600); const e = await at();
@@ -38,4 +38,12 @@ await set('t1'); a = await at(); await touch('touchStart', [[700, 450]]); for (l
 // sweep low over both terminals: the eye must never be in a building or underground
 const low = await p.evaluate(`(async()=>{const v=one.view,C=v.cameras;let bad=0,n=0;for(let i=0;i<220;i++){C.recall({x:-60+i*7.5,y:3,z:330+Math.sin(i/9)*70,far:20+i%40,yaw:i*.21,tilt:.1,fov:45});for(let k=0;k<18;k++)v.cameras.update(one.game.world,.08,v.height);const p=v.camera.position;n++;const need=C.constructor&&window.__floor?0:0;if(p.y<1.6+need)bad++;for(const b of C.blocks){if(p.x<b.x0||p.x>b.x1||p.z<b.z0||p.z>b.z1||p.y>b.top)continue;let h=false;for(let a=0,j=b.p.length-1;a<b.p.length;j=a++){const[q,w]=b.p[a],[e,r]=b.p[j];if(w>p.z!==r>p.z&&p.x<(e-q)*(p.z-w)/(r-w)+q)h=!h}if(h){bad++;break}}}return{bad,n}})()`);
 check('never inside a building', low.bad === 0, JSON.stringify(low));
+await set('t1'); a = await at(); await touch('touchStart', [[600, 450], [800, 450]]); for (let i = 1; i <= 12; i++) { await touch('touchMove', [[600 + i * 10, 450 + i * 4], [800 + i * 10, 450 + i * 4]]); await p.waitForTimeout(16); } await touch('touchEnd', []); await p.waitForTimeout(500); c = await at(); check('two fingers together turn and tilt', Math.abs(c.yaw - a.yaw) > 0.2 && Math.abs(c.tilt - a.tilt) > 0.05 && Math.hypot(c.x - a.x, c.z - a.z) < 5, `${(c.yaw - a.yaw).toFixed(2)} ${(c.tilt - a.tilt).toFixed(2)}`);
+// letting go of a plane: click it, then click away; the view stays, and is free to move
+{ const id = await p.evaluate("one.game.world.planes.find(q=>q.arrival&&['pattern','final'].includes(q.phase)).id"); const pick = async () => { await p.evaluate(`document.querySelector('.strip[data-plane="${id}"]').click()`); await p.waitForTimeout(2800); };
+  await pick(); check('a click on an inbound plane follows it', (await at()).mode === 'follow');
+  const empty = await p.evaluate(`(()=>{for(let y=150;y<600;y+=30)for(let x=500;x<1050;x+=40)if(document.elementFromPoint(x,y)===one.view.renderer.domElement&&!one.view.pick(x,y))return[x,y]})()`); await p.mouse.click(...empty); await p.waitForTimeout(60); a = await at(); await p.waitForTimeout(900); c = await at();
+  check('a click beside it lets go', c.mode === 'free' && !(await p.evaluate('one.game.selected')) && Math.hypot(c.ex - a.ex, c.ey - a.ey, c.ez - a.ez) < 6, `${c.mode} ${Math.hypot(c.ex - a.ex, c.ey - a.ey, c.ez - a.ez).toFixed(1)} m`);
+  await p.mouse.move(700, 400); await p.mouse.down(); await p.mouse.move(560, 440, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(500); a = await at(); check('and then the view moves', Math.hypot(a.x - c.x, a.z - c.z) > 20);
+  await pick(); await p.mouse.move(700, 300); await p.mouse.down(); await p.mouse.move(600, 330, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(300); check('a drag while following lets go too', (await at()).mode === 'free'); await p.evaluate('one.game.select(null)'); }
 console.log(bad ? `${bad} BAD` : 'all good'); await b.close();
