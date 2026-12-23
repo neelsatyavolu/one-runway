@@ -33,6 +33,8 @@ import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
 import { ROOF_LAMPS, solids, terminalMesh } from './terminals.ts';
+import { Pourer } from './pour.ts';
+import { type Scatter, sides } from './scatter.ts';
 import { beds, hedges, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
@@ -53,6 +55,8 @@ const LOTS: readonly Lot[] = [...YARD_LOTS, { x: 884, z: 515, y: 13.4, bays: 152
 const apronOrKerb = (x: number, z: number): boolean => x > -60 && x < 2930 && z > -200 && z < (x < 1560 ? 505 : 200);
 /** A missing file must fail here, where there is something to fall back on. */
 const found = <T>(r: Response): Promise<T> => { if (!r.ok) throw new Error(`${r.url}: ${r.status}`); return r.json() as Promise<T>; };
+/** Pixels drawn for each one on the page, at most, and how early things far off turn plain. */
+const RUNGS = [{ ratio: 2, detail: 1 }, { ratio: 1.5, detail: 0.9 }, { ratio: 1.2, detail: 0.75 }, { ratio: 1, detail: 0.6 }, { ratio: 0.8, detail: 0.45 }] as const;
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -65,29 +69,28 @@ export class Airport implements View {
   private tower: Mesh | null = null;
   private cars: Cars | null = null; private sailing: Sailing | null = null;
   private lights: AirfieldLights | null = null;
-  private readonly routes = new RouteLines();
+  private readonly routes = new RouteLines(); private scatters: Scatter[] = [];
   private spots = new Map<string, Spot>();
   private world: World | null = null;
   private tick = 0;
   private readonly service = new Service();
   private readonly smoke = new Smoke(this.scene);
   private readonly v = new Vector3(); private readonly w = new Vector3(); private readonly front = new Vector3();
-  private quality: Quality;
 
   private constructor(stage: HTMLElement, quality: Quality) {
-    this.quality = quality;
+    this.rung = quality === 'low' ? 3 : quality === 'medium' ? 1 : 0;
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
     const r = this.renderer;
-    r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.toneMapping = ACESFilmicToneMapping;
+    r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = ACESFilmicToneMapping;
     stage.replaceChildren(r.domElement);
     this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
-    this.fleet = new Fleet(this.scene, r.capabilities.getMaxAnisotropy());
+    this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), new Pourer(r), !matchMedia('(pointer: coarse)').matches);
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 16, 'Rolling out San Diego'); return v; });
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 16.7, 'Rolling out San Diego'); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}world/${n}.webp`, colour, max));
     const [land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
       step(fetch(`${base}world/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(fetch(`${base}world/things.json`).then((r) => r.json() as Promise<Things>)), step(fetch(`${base}world/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
@@ -96,34 +99,53 @@ export class Airport implements View {
       step(fetch(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
       step(fetch(`${base}world/lots.json`).then((r) => found<CarParks>(r)).catch((): CarParks => ({ lots: [], cars: [] }))),
     ]);
-    const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, detail });
+    // built in slices, so the page stays alive and the bar keeps moving
+    let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
+    const share = (low: number, high: number) => (quality === 'low' ? low : high);
+    await rest(); const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, detail });
     const things = seated(mapped, height);
-    const built = terminalMesh(); a.tower = built.tower;
+    await rest(); const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - 1497, b.p[1]! + 358) > 40).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
-    a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), carParks(lots, height, quality === 'low' ? 0.4 : 1), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1, dryGround(height, things.buildings)), hedges(bushes, height, quality === 'low' ? 0.5 : 1), mastMesh(), approachFrames(), apron(), ...marks(max), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, quality === 'low' ? 0.35 : 1));
+    await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
+    a.height = height; a.scene.add(mesh, lotsIn.ground);
+    await rest(); a.scene.add(cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), homes(estate, height, share(0.5, 1)));
+    await rest(); a.scene.add(built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max));
+    await rest(); a.scene.add(...harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)));
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
-    a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], quality === 'low' ? 40 : 170), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, quality === 'low' ? 24 : 80));
-    const lamps = streetLamps(roads, height, apronOrKerb, quality === 'low' ? 80 : 46); lightStreets(lamps); a.scene.add(lampPosts(lamps));
+    await rest(); a.cars = new Cars(roads, height, share(0.4, 1), [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
+    await rest(); a.scene.add(newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height));
+    await rest(); a.scene.add(yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings));
+    await rest(); const planted = [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
+    await rest(); a.scatters = [lotsIn.cars, hedges(bushes, height, share(0.5, 1)), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
+    await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps(), ...ROOF_LAMPS.map(([x, z]) => ({ x, y: 20.4 - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
+    // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
+    for (const t of [near, mid, far, mask, maskFar, field, detail]) { await rest(); a.renderer.initTexture(t); }
+    const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     progress(1, 'Ready');
     return a;
   }
 
   get mode(): CameraMode { return this.cameras.mode; }
   setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
-  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; if (q !== 'auto') { this.quality = q; this.resize(); } }
-  /** On automatic, drops the sharpness when frames come slowly. */
-  private auto = false; private slow = 0; private settled = 0;
+  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 0) : { high: 0, medium: 1, low: 3 }[q]; this.resize(); }
+  /** On automatic, gives up a little sharpness and far detail at a time while frames come slowly. */
+  private auto = false; private slow = 0; private settled = 0; private rung = 0;
   private pace(dt: number): void {
     if (!this.auto || dt > 0.25 || document.hidden) return;
-    this.settled += dt; if (this.settled < 6) return;
+    this.settled += dt; if (this.settled < 3) { this.slow = 1 / 60; return; }
     this.slow = this.slow * 0.98 + dt * 0.02;
-    if (this.slow > 1 / 38 && this.quality !== 'low') { this.quality = this.quality === 'high' ? 'medium' : 'low'; this.settled = 0; this.slow = 0; this.resize(); }
+    if (this.slow > 1 / 48 && this.rung < RUNGS.length - 1) { this.rung++; this.settled = 0; this.resize(); }
+  }
+  /** The shadow map shows as coarse a grain as its reach is wide: a plane far off needs several frames to move by one. */
+  private shade(): void {
+    const m = this.renderer.shadowMap; if (!m.enabled) return;
+    const every = Math.min(4, (this.cameras.reach < 260 ? 1 : this.cameras.reach < 800 ? 2 : 3) + (this.rung > 1 ? 1 : 0)), dark = this.weather.key.shadow.intensity < 0.01;
+    m.needsUpdate = this.tick % (dark ? 60 : every) === 0;
   }
   resize(): void {
-    const cap = { high: 2, medium: 1.5, low: 1 }[this.quality];
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, cap)); this.renderer.setSize(innerWidth, innerHeight, false);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, RUNGS[this.rung]!.ratio)); this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     // on a phone the strips cover the lower half: aim at the middle of what is left
     if (innerWidth <= 560) this.camera.setViewOffset(innerWidth, innerHeight, 0, Math.round(innerHeight * 0.15), innerWidth, innerHeight); else this.camera.clearViewOffset();
@@ -141,14 +163,15 @@ export class Airport implements View {
     this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
-    this.fleet.update(w, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
+    this.fleet.update(w, c.position, pixels, this.tick, RUNGS[this.rung]!.detail);
     const moved = game.paused ? 0 : dt * game.speed;
-    this.bridges.update(w, moved); this.service.update(w, moved, (t) => this.fleet.has(t)); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio());
+    this.bridges.update(w, moved); this.service.update(w, moved, (t) => this.fleet.has(t)); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
+    c.updateMatrixWorld(); const planes = sides(c), detail = pixels * RUNGS[this.rung]!.detail; for (const s of this.scatters) s.update(planes, c.position, detail);
+    this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
-    c.updateMatrixWorld();
     this.placeSpots(w, pixels);
-    this.renderer.render(this.scene, c);
+    this.shade(); this.renderer.render(this.scene, c);
   }
   private placeSpots(w: World, pixels: number): void {
     this.spots.clear(); this.camera.getWorldDirection(this.front);

@@ -122,7 +122,7 @@ document.addEventListener('visibilitychange', () => { if (game && document.hidde
 let last = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame); // first, so one bad frame cannot stop the game
-  const dt = (now - last) / 1000; last = now;
+  const dt = Math.max(0, now - last) / 1000; last = now; // a frame can have begun before the clock was first read
   if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
   if (view instanceof Airport) sound.update((replay ?? game).world, view.ear, dt, game.paused || (ended && !replay));

@@ -15,7 +15,9 @@ function hull(b: Builder, sail: boolean, side: RGB): BufferGeometry {
 /** Land, or within a few metres of a building. */
 export function dryGround(height: (x: number, z: number) => number, buildings: readonly { p: readonly number[] }[]): (x: number, z: number) => boolean {
   const near = buildings.map(({ p }) => { const o: [number, number][] = []; for (let k = 0; k < p.length; k += 2) o.push([p[k]!, p[k + 1]!]); const xs = o.map((v) => v[0]), zs = o.map((v) => v[1]); return { o, x0: Math.min(...xs) - 3, x1: Math.max(...xs) + 3, z0: Math.min(...zs) - 3, z1: Math.max(...zs) + 3 }; });
-  return (x, z) => height(x, z) > -4.2 || near.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && within(outset(b.o, 3), x, z));
+  const cells = new Map<string, typeof near>(), W = 60; // by tile, as there are thousands of buildings
+  for (const b of near) for (let i = Math.floor(b.x0 / W); i <= Math.floor(b.x1 / W); i++) for (let j = Math.floor(b.z0 / W); j <= Math.floor(b.z1 / W); j++) { const k = `${i},${j}`, c = cells.get(k); if (c) c.push(b); else cells.set(k, [b]); }
+  return (x, z) => height(x, z) > -4.2 || (cells.get(`${Math.floor(x / W)},${Math.floor(z / W)}`) ?? []).some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && within(outset(b.o, 3), x, z));
 }
 /** Boats moored along the piers of the map, piers under them. `dry`: land or a building, where no boat can lie. */
 export function harbour(piers: readonly (readonly number[])[], share: number, dry: (x: number, z: number) => boolean): (Mesh | InstancedMesh)[] {
@@ -28,7 +30,7 @@ export function harbour(piers: readonly (readonly number[])[], share: number, dr
   // no boat lies over a quay, another pier or its neighbour
   const planks: [number, number][] = piers.flatMap((p) => { const out: [number, number][] = []; for (let i = 0; i + 3 < p.length; i += 2) { const L = Math.hypot(p[i + 2]! - p[i]!, p[i + 3]! - p[i + 1]!); for (let d = 0; d <= L; d += 2) out.push([p[i]! + ((p[i + 2]! - p[i]!) * d) / (L || 1), p[i + 1]! + ((p[i + 3]! - p[i + 1]!) * d) / (L || 1)]); } return out; });
   const taken = new Map<string, [number, number][]>(), cell = (x: number, z: number) => `${Math.floor(x / 8)},${Math.floor(z / 8)}`, close = (x: number, z: number, gap: number) => { const i = Math.floor(x / 8), j = Math.floor(z / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [u, v] of taken.get(`${i + a},${j + b}`) ?? []) if (Math.hypot(u - x, v - z) < gap) return true; return false; };
-  const put = (x: number, z: number) => { const k = cell(x, z); taken.set(k, [...(taken.get(k) ?? []), [x, z]]); };
+  const put = (x: number, z: number) => { const k = cell(x, z), c = taken.get(k); if (c) c.push([x, z]); else taken.set(k, [[x, z]]); };
   for (const [x, z] of planks) put(x, z);
   const free = spots.filter(([x, z, h]) => { const along = [-4.5, 0, 4.5].map((d) => [x + Math.cos(h) * d, z + Math.sin(h) * d] as const); if (along.some(([u, v]) => dry(u, v)) || along.slice(1).some(([u, v]) => close(u, v, 3.4)) || close(x, z, 4.2)) return false; put(x, z); put(...(along[2] as [number, number])); return true; });
   const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), { key: 'plain-colour' }), q = new Quaternion(), M = new Matrix4();

@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, BoxGeometry, 
 export type RGB = readonly [number, number, number];
 const m = new Matrix4(), q = new Quaternion(), e = new Euler(), one = new Vector3(), at = new Vector3();
 
+const UNIT = new BoxGeometry(1, 1, 1), CORNERS = UNIT.getAttribute('position').array, FACING = UNIT.getAttribute('normal').array, ORDER = [...UNIT.index!.array];
 /** Collects triangles with normals, a colour and two numbers per corner. */
 export class Builder {
   private p: number[] = []; private n: number[] = []; private c: number[] = []; private u: number[] = []; private ix: number[] = [];
@@ -21,7 +22,12 @@ export class Builder {
   }
   /** A box resting at (x, y, z), its length along the heading. */
   box(x: number, y: number, z: number, long: number, high: number, wide: number, colour: RGB, turn = 0, u = 0): this {
-    return this.add(new BoxGeometry(long, high, wide), colour, m.compose(at.set(x, y + high / 2, z), q.setFromEuler(e.set(0, -turn, 0)), one.set(1, 1, 1)), u);
+    const base = this.p.length / 3, c = Math.cos(turn), s = Math.sin(turn); // straight from the unit box: there are tens of thousands of these
+    for (let i = 0; i < 72; i += 3) {
+      const px = CORNERS[i]! * long, pz = CORNERS[i + 2]! * wide, nx = FACING[i]!, nz = FACING[i + 2]!;
+      this.p.push(x + px * c - pz * s, y + high / 2 + CORNERS[i + 1]! * high, z + px * s + pz * c); this.n.push(nx * c - nz * s, FACING[i + 1]!, nx * s + nz * c); this.c.push(colour[0], colour[1], colour[2]); this.u.push(u, 0); this.tags.push(this.tag);
+    }
+    for (const i of ORDER) this.ix.push(base + i); return this;
   }
   tube(x: number, y: number, z: number, r: number, high: number, colour: RGB, top = r, sides = 10, u = 0): this {
     return this.add(new CylinderGeometry(top, r, high, sides), colour, m.compose(at.set(x, y + high / 2, z), q.identity(), one.set(1, 1, 1)), u);

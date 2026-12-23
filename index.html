@@ -19,6 +19,14 @@
 <link rel="icon" href="/icon.svg" sizes="any" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script type="module" src="/src/main.ts"></script>
+<!-- fetched beside the script, not after it -->
+<link rel="preload" href="/world/mid.webp" as="fetch" crossorigin>
+<link rel="preload" href="/world/near.webp" as="fetch" crossorigin>
+<link rel="preload" href="/world/far.webp" as="fetch" crossorigin>
+<link rel="preload" href="/world/land.bin" as="fetch" crossorigin>
+<link rel="preload" href="/world/things.json" as="fetch" crossorigin>
+<link rel="preload" href="/world/homes.json" as="fetch" crossorigin>
+<link rel="preload" href="/world/lots.json" as="fetch" crossorigin>
 </head>
 <body>
 <div id="stage"></div>

@@ -75,21 +75,30 @@ const COLOR = /* glsl */ `
   vec2 un = inside(p, uNearR), um = inside(p, uMidR), uf = inside(p, uFieldR);
   float inNear = within(un), inMid = within(um), inField = within(uf);
   vec2 dx = dFdx(p), dy = dFdy(p);
-  vec3 c = texture2D(uFar, inside(p, uFarR)).rgb;
-  if (inMid > 0.) c = mix(c, textureGrad(uMid, um, dx / uMidR.zw, dy / uMidR.zw).rgb, inMid);
-  if (inNear > 0.) c = mix(c, textureGrad(uNear, un, dx / uNearR.zw, dy / uNearR.zw).rgb, inNear);
-  float sea = mix((texture2D(uMaskFar, inside(p, uFarR)).r - .502) * 640., (texture2D(uMask, um).r - .502) * 127., inMid);
-  // the picture is coarse close up: break it with grit
-  gGrain = grain(p);
+  float wide = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))) * 1.4; // metres to a pixel
+  vec4 f = inField > 0. ? textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw) : vec4(0.);
+  float edge = (f.r * 255. - 128.) / 8.;
+  // what is wholly under paving or deep water is painted over below, so nothing is worked out for it here
+  bool covered = inField >= 1. && edge > 3. + wide && !(p.y > 112. && p.y < 192. && p.x > 690.);
+  float sea = covered ? -60. : mix((texture2D(uMaskFar, inside(p, uFarR)).r - .502) * 640., (textureGrad(uMask, um, dx / uMidR.zw, dy / uMidR.zw).r - .502) * 127., inMid);
+  bool deep = sea > 15.;
   float n1 = texture2D(uNoise, p / 3.1).r - .5, n2 = texture2D(uNoise, p.yx / 23. + .3).b - .5, n3 = texture2D(uNoise, p / 170.).g - .5;
+  // the picture is coarse close up: break it with grit; far off it all comes to its average
+  gGrain = textureLod(uDetail, vec2(.5), 12.).rgb * 2.; if (!deep && wide < 5.) gGrain = mix(grain(p), gGrain, smoothstep(2.5, 5., wide));
+  vec3 c = vec3(0.); gGloss = 0.; gPave = 0.;
+  if (!deep) {
+  if (!covered) {
+  if (inNear < 1.) { c = texture2D(uFar, inside(p, uFarR)).rgb; if (inMid > 0.) c = mix(c, textureGrad(uMid, um, dx / uMidR.zw, dy / uMidR.zw).rgb, inMid); }
+  if (inNear > 0.) c = mix(c, textureGrad(uNear, un, dx / uNearR.zw, dy / uNearR.zw).rgb, inNear);
   c *= 1. + n1 * .42 * shown(.12) + n2 * .22;
-  { float dry = texture2D(uNoise, p / 7.3).b, tuft = texture2D(uNoise, p / .9).r; float close = shown(.1);
+  float close = shown(.1);
+  if (close > 0.) { float dry = texture2D(uNoise, p / 7.3).b, tuft = texture2D(uNoise, p / .9).r;
     c *= mix(1., .8 + .4 * smoothstep(.3, .7, dry), close); c = mix(c, c * vec3(.78, .84, .6), close * smoothstep(.55, .75, dry) * smoothstep(.4, .7, tuft) * .7); }
   c *= mix(1., gGrain.b, .8);
   if (p.x > 60. && p.x < 1330. && p.y > -900. && p.y < -118. && c.r > c.b + .03) { // the open sand north of the runway: tufts of dry scrub, thicker in places, and old wheel tracks
     float patchy = smoothstep(.38, .62, texture2D(uNoise, p / 61.).g + n1 * .06), tuft = smoothstep(.6, .72, texture2D(uNoise, p / 2.9).r * .7 + texture2D(uNoise, p.yx / .9).b * .35);
     c = mix(c, vec3(.16, .15, .08) * (.8 + .5 * gGrain.r), tuft * patchy * .75 * shown(1.2)); c = mix(c, vec3(.2, .175, .1), patchy * .22); float bend = p.y + 34. * sin(p.x / 137.) + n2 * 6.; c *= 1. - .17 * max(line(mod(bend, 173.) - 80., .3), line(mod(bend, 173.) - 82.1, .3)); }
-  { float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
+  float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); if (lawn > 0.) { c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn); } // blades and clumps in the parks
   if (p.x > -340. && p.x < -50. && abs(p.y) < 170.) { // the overrun at the bay end, blue in the picture
     float in_ = smoothstep(-340., -320., p.x) * smoothstep(-.012, .012, c.b - c.r + n1 * .01) * (1. - smoothstep(140., 170., abs(p.y)));
     c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), in_); }
@@ -103,7 +112,6 @@ const COLOR = /* glsl */ `
       t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3;
       c = mix(c, mix(t, vec3(light), .22), town * .88); }
   }
-  gGloss = 0.; gPave = 0.;
   if (p.x > -206. && p.x < 155. && p.y > 630. && p.y < 780.) { // Terminal 2's car park, too coarse in the picture
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
       vec2 l = mat2(.978, -.208, .208, .978) * p; vec3 tar = vec3(.085, .086, .088) * (1. + n2 * .3 + n3 * .3) * gGrain.r; tar = mix(tar, vec3(.5), stripe(l.y, 2.7, 0., .11) * step(.34, fract(l.x / 16.4)) * .8);
@@ -145,9 +153,9 @@ const COLOR = /* glsl */ `
       float bay = p.x < 1600. ? stripe(p.x - 1464. + 1.4, 2.8, 0., .11) * step(1464., p.x) * step(p.x, 1518.) * step(abs(p.y + 281.), 2.6) : stripe(p.x - 1672. + 1.4, 2.8, 0., .11) * step(abs(p.y + 262.), 2.6); e = mix(e, mix(tar, vec3(.55), bay * .8), paved);
       c = mix(c, e, yard); }
   }
+  } // not covered
   if (inField > 0.) {
-    vec4 f = textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw);
-    float edge = (f.r * 255. - 128.) / 8., taxi = f.g * 6., gate = f.b * 6.;
+    float taxi = f.g * 6., gate = f.b * 6.;
     if (p.y > 118. && p.y < 186. && p.x > 700.) { // the islands on the ramp: averaging the distance rounds their corners
       float sum = 0.; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; sum += textureLod(uField, uf + vec2(cos(a), sin(a)) * 11. / uFieldR.zw, 0.).r; }
       edge = mix(edge, (sum / 6. * 255. - 128.) / 8., smoothstep(118., 124., p.y) * (1. - smoothstep(180., 186., p.y))); }
@@ -191,8 +199,10 @@ const COLOR = /* glsl */ `
       // concrete on the aprons, asphalt where planes roll
       float slab = max(smoothstep(131., 133., p.y), max((1. - smoothstep(-152., -150., p.y)), (1. - smoothstep(520., 523., p.x)) * smoothstep(84., 86., p.y)));
       vec2 q = p / 7.62, cell = floor(q);
+      vec3 concrete = vec3(0.), asphalt = vec3(0.);
+      if (slab > 0.) {
       float own = hash12(cell);
-      vec3 concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .19 * shown(9.) + (hash12(floor(q / vec2(5., 3.)) + 9.) - .5) * .1 * shown(20.) + n2 * .16 + n3 * .2) * gGrain.g;
+      concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .19 * shown(9.) + (hash12(floor(q / vec2(5., 3.)) + 9.) - .5) * .1 * shown(20.) + n2 * .16 + n3 * .2) * gGrain.g;
       concrete = mix(concrete, concrete * vec3(1.1, 1.09, 1.07), step(.955, own) * shown(9.)); // slabs replaced later
       vec2 inSlab = (abs(fract(q) - .5)) * 7.62; float rim = max(inSlab.x, inSlab.y);
       { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.8, .8, .82), step(.93, hash12(bigger + 31.)) * shown(20.)); } // whole bays relaid in another mix
@@ -209,13 +219,16 @@ const COLOR = /* glsl */ `
         float lane = min(min(toSegment(p, vec2(1509., -578.), vec2(1631., -494.)), toSegment(p, vec2(1631., -494.), vec2(1700., -441.))), min(min(toSegment(p, vec2(1585., -604.), vec2(1612., -531.)), toSegment(p, vec2(1612., -531.), vec2(1637., -490.))), toSegment(p, vec2(1668., -540.), vec2(1703., -446.)))) + n1 * .5;
         vec3 old = vec3(.165, .156, .146) * (1. + n2 * .24 + n3 * .3) * gGrain.r; old *= 1. - .16 * smoothstep(.4, .85, texture2D(uNoise, p / 23.).b + n1 * .12); float seam = min(abs(mod(p.x * .33 + p.y * .94, 6.1) - 3.05), abs(mod(p.x * .94 - p.y * .33, 31.) - 15.5)); old *= 1. - .35 * (1. - smoothstep(.03, .07 + fwidth(p.x), seam)) * shown(1.);
         old = mix(old, vec3(.045, .046, .047), 1. - smoothstep(12.6, 13.2, lane)); concrete = mix(concrete, old, smoothstep(9.8, 10.1, lane)); }
-      vec3 asphalt = vec3(.118, .117, .114) * (1. + n2 * .2 + n3 * .35) * gGrain.r;
+      }
+      if (slab < 1.) {
+      asphalt = vec3(.118, .117, .114) * (1. + n2 * .2 + n3 * .35) * gGrain.r;
       asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.); // paving seams
       // sealed cracks: across the lanes at uneven distances, wandering a little, and not everywhere
       vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
       float crack = step(.72, hash12(vec2(bit, cr.y + 40.))) * (1. - smoothstep(.02, .05 + fwidth(p.x), abs(cr.x - where)));
       asphalt *= 1. - crack * .38 * shown(.5);
       asphalt *= 1. - .2 * exp(-pow((abs(taxi) - 0.) / 3., 2.)); // where the wheels go
+      }
       vec3 k = mix(asphalt, concrete, slab);
       if (runway > 0.) {
         float lane = floor((p.y + 200.) / 7.62);
@@ -238,6 +251,7 @@ const COLOR = /* glsl */ `
       gGloss = (1. - slab) * .12;
     }
   }
+  } // not deep
   gWater = smoothstep(-.8, .8, sea + n2 * 1.2) * (1. - gPave);
   if (gWater > 0.) {
     float depth = smoothstep(0., 90., sea);
@@ -321,7 +335,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
     key: 'land', pars: PARS, color: COLOR, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
     uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
   });
-  const mesh = new Mesh(g, material); mesh.receiveShadow = true;
+  const mesh = new Mesh(g, material); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing
   const find = (v: Float32Array, a: number) => { let lo = 0, hi = v.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (v[m]! <= a) lo = m; else hi = m - 1; } return lo; };
   const height = (x: number, z: number) => {
     const i = find(xs, x), j = find(zs, z), u = (x - xs[i]!) / (xs[i + 1]! - xs[i]!), v = (z - zs[j]!) / (zs[j + 1]! - zs[j]!), at = (a: number, b: number) => hs[b * nx + a]! / 10, B = at(i + 1, j), C = at(i, j + 1);

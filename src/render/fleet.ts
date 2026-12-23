@@ -1,11 +1,12 @@
 // Draws the planes: model, livery, wheels, lights, and where each one stands on screen.
-import { BufferGeometry, Color, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, type Scene, SRGBColorSpace, Texture, Vector3, DataTexture } from 'three';
+import { BufferGeometry, Color, Group, Mesh, NoColorSpace, type Scene, SRGBColorSpace, type Texture, Vector3, DataTexture } from 'three';
 import type { Plane } from '../sim/plane.ts';
 import { Reversers } from './reversers.ts';
 import { STORED } from './stored.ts';
 import type { World } from '../sim/world.ts';
 import { type SkinPlace, loadModel } from './modelFile.ts';
 import { Surfaces, measure } from './wings.ts';
+import type { Pourer } from './pour.ts';
 import { type PlaneMaterial, planeMaterial } from './planeMaterial.ts';
 
 export type V3 = [number, number, number];
@@ -15,6 +16,8 @@ interface Model { low: Map<string, BufferGeometry>; high: Map<string, BufferGeom
 export interface Craft { group: Group; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null; reversers: Reversers }
 
 const white = new DataTexture(new Uint8Array([225, 228, 230, 255]), 1, 1); white.colorSpace = SRGBColorSpace; white.needsUpdate = true;
+/** Full-size liveries kept at once. */
+const KEPT = 12;
 const DETAILED = new Set(['b737', 'b738', 'b38m', 'b739', 'b39m', 'e75l']);
 
 export class Fleet {
@@ -29,7 +32,16 @@ export class Fleet {
   private readonly scene: Scene; private readonly anisotropy: number;
   private readonly base = import.meta.env.BASE_URL;
 
-  constructor(scene: Scene, anisotropy: number) { this.scene = scene; this.anisotropy = anisotropy; }
+  private readonly pour: Pourer; private readonly fine: boolean;
+  /** When each full-size livery was last on screen. Each takes 22 MB, so only so many are kept. */
+  private readonly used = new Map<string, number>(); private now = 0;
+  constructor(scene: Scene, anisotropy: number, pour: Pourer, fine: boolean) { this.scene = scene; this.anisotropy = anisotropy; this.pour = pour; this.fine = fine; }
+  private settle(): void {
+    this.pour.step();
+    if (this.used.size <= KEPT) return;
+    const [key, at] = [...this.used].reduce((a, b) => (b[1] < a[1] ? b : a)); if (this.now - at < 600) return;
+    this.liveries.get(key)?.dispose(); this.liveries.delete(key); this.used.delete(key); this.asked.delete(key);
+  }
 
   async load(types: readonly string[], progress: (done: number) => void): Promise<void> {
     const json = async <T>(u: string) => (await fetch(this.base + u)).json() as Promise<T>;
@@ -45,29 +57,23 @@ export class Fleet {
     }
     return m;
   }
-  private async texture(url: string, colour: boolean): Promise<Texture> {
-    const image = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    const t = new Texture(image);
-    t.flipY = false; t.colorSpace = colour ? SRGBColorSpace : NoColorSpace; t.anisotropy = this.anisotropy; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.needsUpdate = true;
-    t.onUpdate = () => image.close();
-    return t;
-  }
   /** The livery at this size, or the best one loaded so far. */
   private livery(type: string, airline: string, large: boolean): Texture {
     const key = `${type}/${airline}`, big = this.liveries.get(key), small = this.liveries.get(`${key}.small`);
     const want = large ? key : `${key}.small`;
     if (!(large ? big : small ?? big) && !this.asked.has(want)) {
       this.asked.add(want);
-      void this.texture(`${this.base}liveries/${want}.webp`, true).then((t) => this.liveries.set(want, t), (e: unknown) => console.warn('livery', want, e));
+      void this.pour.load(`${this.base}liveries/${want}.webp`, SRGBColorSpace, this.anisotropy).then((t) => { this.liveries.set(want, t); if (large) this.used.set(want, this.now); }, (e: unknown) => console.warn('livery', want, e));
     }
+    if (large && big) this.used.set(key, this.now);
     return (large ? big ?? small : small ?? big) ?? white;
   }
   private detail(type: string): { normal: Texture; orm: Texture } | undefined {
-    if (!DETAILED.has(type)) return undefined;
+    if (!this.fine || !DETAILED.has(type)) return undefined;
     const d = this.details.get(type);
     if (d || this.asked.has(`d:${type}`)) return d;
     this.asked.add(`d:${type}`);
-    void Promise.all(['normal', 'orm'].map((k) => this.texture(`${this.base}models/detail/${type}.${k}.webp`, false))).then(([normal, orm]) => this.details.set(type, { normal: normal!, orm: orm! }), () => {});
+    void Promise.all(['normal', 'orm'].map((k) => this.pour.load(`${this.base}models/detail/${type}.${k}.webp`, NoColorSpace, this.anisotropy))).then(([normal, orm]) => this.details.set(type, { normal: normal!, orm: orm! }), () => {});
     return undefined;
   }
 
@@ -82,10 +88,17 @@ export class Fleet {
   }
   private skin(p: Plane, g: BufferGeometry): SkinPlace | null { return this.index[p.type.id]?.[p.airline]?.freighter ?? (g.userData.skin as SkinPlace | null); }
 
+  /** Stands in one plane of each finish, so that their shaders are ready before the first one is seen; call the answer to take them away. */
+  warm(scene: Scene): () => void {
+    const g = this.ready.values().next().value?.low.values().next().value; if (!g) return () => {};
+    const made = [undefined, { normal: white, orm: white }].map((detail) => { const m = new Mesh(g, planeMaterial({ livery: white, skin: null, freighter: false, ...(detail ? { detail } : {}) }).material); m.receiveShadow = true; scene.add(m); return m; });
+    return () => { for (const m of made) scene.remove(m); }; // the materials stay, and with them the shaders
+  }
   /** Is there anything to draw for this type yet? */
   has(type: string): boolean { return this.ready.has(type); }
 
   update(world: World, camera: Vector3, pixels: number, tick: number, quality: number): void {
+    this.now = tick; this.settle();
     for (const p of [...world.planes, ...STORED]) {
       const m = this.ready.get(p.type.id);
       if (!m) { void this.model(p.type.id); continue; }

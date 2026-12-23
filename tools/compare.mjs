@@ -1,0 +1,8 @@
+// The same moments from two builds, to see what a change did to the picture. node tools/compare.mjs <old port> <new port> <out folder> [quality] -> <view>-old.png, <view>-new.png
+import { chromium } from 'playwright';
+const [a = '5211', c = '5199', out = 'shots', q = 'high'] = process.argv.slice(2), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const SPOTS = { park: { x: 1500, y: 3, z: 470, far: 120, yaw: 2.2, tilt: 0.16, fov: 45 }, palms: { x: 700, y: 3, z: 560, far: 90, yaw: 0.6, tilt: 0.14, fov: 45 }, city: { x: 2300, y: 3, z: 900, far: 700, yaw: 2.4, tilt: 0.3, fov: 45 } };
+await Promise.all([[a, 'old'], [c, 'new']].map(async ([port, name]) => { const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.on('pageerror', (e) => console.log(name, e.message));
+  await p.goto(`http://localhost:${port}/?shift=bay-breeze&test&quality=${q}`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 60000 }); await p.waitForTimeout(1500); await p.evaluate("document.getElementById('hud').style.display=document.getElementById('labels').style.display='none';one.skip(400);one.game.paused=true"); await p.addStyleTag({ content: '#screen,.sheet{display:none!important}' });
+  for (const v of ['field', 't1', 'tower', 'overhead', ...Object.keys(SPOTS)]) { await p.evaluate(SPOTS[v] ? `one.view.recall(${JSON.stringify(SPOTS[v])})` : `one.view.setCamera('${v}')`); await p.waitForTimeout(3000); await p.screenshot({ path: `${out}/${v}-${name}.png` }); } }));
+await b.close();

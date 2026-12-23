@@ -32,7 +32,8 @@ export function lightStreets(lamps: readonly StreetLamp[]): void {
   for (const l of lamps) {
     const cx = l.x + l.ax * 2.4, cz = l.z + l.az * 2.4;
     for (let j = Math.max(0, Math.floor((cz - z0 - REACH) / PIXEL)); j < Math.min(nz, (cz - z0 + REACH) / PIXEL); j++) for (let i = Math.max(0, Math.floor((cx - x0 - REACH) / PIXEL)); i < Math.min(nx, (cx - x0 + REACH) / PIXEL); i++) {
-      const d = Math.hypot(x0 + (i + 0.5) * PIXEL - cx, z0 + (j + 0.5) * PIXEL - cz); if (d < REACH) light[j * nx + i]! += (1 / (1 + (d / 8) ** 2) ** 1.5) * (1 - d / REACH);
+      const dx = x0 + (i + 0.5) * PIXEL - cx, dz = z0 + (j + 0.5) * PIXEL - cz, dd = dx * dx + dz * dz; if (dd >= REACH * REACH) continue;
+      const k = 1 + dd / 64; light[j * nx + i]! += (1 / (k * Math.sqrt(k))) * (1 - Math.sqrt(dd) / REACH);
     }
   }
   const t = new DataTexture(Uint8Array.from(light, (v) => Math.min(255, Math.sqrt(v) * 190)), nx, nz, RedFormat, UnsignedByteType);

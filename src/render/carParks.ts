@@ -1,13 +1,14 @@
 // The open car parks of the city round the airport: marked asphalt in each mapped outline, and cars that never move.
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector2 } from 'three';
-import { PAINT, plain } from './cars.ts';
+import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Object3D, ShapeUtils, Vector2 } from 'three';
+import { block, PAINT, plain } from './cars.ts';
+import { Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
-import { Set3, tint, unlit } from './vehicles/fleet.ts';
+import { tint, unlit, vehicleMaterial } from './vehicles/fleet.ts';
 
 type Ring = readonly number[];
 /** `p` outline, `h` holes, `t` the way the rows run, `x` and `z` where they begin along and across that way; cars are x, z in decimetres and heading in hundredths. */
 export interface CarParks { lots: readonly { p: Ring; h: readonly Ring[]; t: number; x: number; z: number }[]; cars: readonly number[] }
-const CELL = 800, LONGEST = 24, LIFT = 0.05;
+const LONGEST = 24, LIFT = 0.05;
 type Height = (x: number, z: number) => number;
 
 function surface(lots: CarParks['lots'], height: Height): Mesh {
@@ -39,14 +40,12 @@ function surface(lots: CarParks['lots'], height: Height): Mesh {
   });
   const mesh = new Mesh(g, m); mesh.receiveShadow = true; return mesh;
 }
-function parked(cars: readonly number[], height: Height, share: number): Group {
-  const cells = new Map<string, number[]>(), out = new Group();
-  for (let i = 0; i < cars.length; i += 3) { if (((i / 3) * 0.618) % 1 >= share) continue; const k = `${Math.floor(cars[i]! / 10 / CELL)},${Math.floor(cars[i + 1]! / 10 / CELL)}`; const cell = cells.get(k); if (cell) cell.push(i); else cells.set(k, [i]); }
-  for (const list of cells.values()) {
-    const set = new Set3(plain(), list.length, false);
-    for (const i of list) { const x = cars[i]! / 10, z = cars[i + 1]! / 10; set.put(x, z, cars[i + 2]! / 100, unlit(tint(PAINT[(i * 7 + Math.floor(Math.abs(x))) % PAINT.length]!)), height(x, z) + LIFT); }
-    set.done(); set.mesh.computeBoundingSphere(); set.mesh.frustumCulled = true; out.add(set.mesh);
-  }
-  return out;
+function parked(cars: readonly number[], height: Height, share: number): Scatter {
+  const list = Array.from({ length: cars.length / 3 }, (_, i) => i * 3).filter((i) => ((i / 3) * 0.618) % 1 < share), matrices = new Float32Array(list.length * 16), colours = new Float32Array(list.length * 3), o = new Object3D();
+  list.forEach((i, n) => {
+    const x = cars[i]! / 10, z = cars[i + 1]! / 10; o.position.set(x, height(x, z) + LIFT, z); o.rotation.y = -cars[i + 2]! / 100; o.updateMatrix(); o.matrix.toArray(matrices, n * 16);
+    colours.set(unlit(tint(PAINT[(i * 7 + Math.floor(Math.abs(x))) % PAINT.length]!)), n * 3);
+  });
+  return new Scatter({ levels: [{ shape: plain(), from: 9 }, { shape: block(), from: 1.6 }, { shape: null, from: 0 }], material: vehicleMaterial(), matrices, colours, tall: 1.5, shadow: false, tint: 'tint' });
 }
-export const carParks = (file: CarParks, height: Height, share: number): Group => new Group().add(surface(file.lots, height), parked(file.cars, height, share));
+export const carParks = (file: CarParks, height: Height, share: number): { ground: Mesh; cars: Scatter } => ({ ground: surface(file.lots, height), cars: parked(file.cars, height, share) });

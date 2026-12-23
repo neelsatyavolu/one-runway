@@ -35,7 +35,7 @@ export class Sound {
     const c = this.ctx = new C(); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.volume;
     const squash = c.createDynamicsCompressor(); this.glass = c.createBiquadFilter(); this.glass.type = 'lowpass'; this.glass.frequency.value = 9000;
     this.glass.connect(this.master); this.master.connect(squash).connect(c.destination);
-    this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
     this.talk = new Radio(c, this.noise, this.master); this.talk.set(this.muted ? 0 : this.voice * 1.1);
     this.samples = new Samples(c);
@@ -85,7 +85,7 @@ export class Sound {
   }
   private burst(f: number, q: number, gain: number, long: number, to: AudioNode, slide = 1): void {
     const c = this.ctx!, t = c.currentTime, s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; k.type = 'bandpass'; k.frequency.setValueAtTime(f, t); k.frequency.exponentialRampToValueAtTime(f * slide, t + long); k.Q.value = q;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + long); s.connect(k).connect(g).connect(to); s.start(t, Math.random() * 3, long + 0.1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + long); s.connect(k).connect(g).connect(to); s.start(t, Math.random() * 1.2, long + 0.1);
   }
   private tone(f: number, at: number, long: number, gain: number, type: OscillatorType = 'sine'): void { const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0006, t + long); o.connect(g).connect(this.master); o.start(t); o.stop(t + long + 0.05); }
   private chirp(p: Plane, ear: Ear): void { const dx = p.x - ear.x, dz = p.z - ear.z, far = Math.hypot(dx, p.alt - ear.y, dz), g = Math.min(1, 160 / (far + 40)), side = Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / (far || 1))); this.shot('tyre', g * 0.9, this.glass, p.type.wake === 'heavy' ? 0.8 : 0.95 + Math.random() * 0.1, side); setTimeout(() => this.shot('tyre', g * 0.45, this.glass, 0.85, side), 140); this.burst(90, 1, g * 1.5, 0.4, this.glass); }

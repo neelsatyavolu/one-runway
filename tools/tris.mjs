@@ -1,0 +1,8 @@
+// Where the triangles are: by object, in the view asked for, and how many of them are drawn again for the shadows. node tools/tris.mjs [view] [quality]
+import { chromium } from 'playwright';
+const [v = 'field', q = 'high'] = process.argv.slice(2), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+await p.goto(`http://localhost:5199/?shift=bay-breeze&test&quality=${q}`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 60000 }); await p.waitForTimeout(1500); await p.evaluate('one.skip(400)'); await p.evaluate(`one.view.setCamera('${v}')`); await p.waitForTimeout(2300);
+console.log(await p.evaluate(`(()=>{const out=[];const n=(o)=>{let t=0;o.traverseVisible(m=>{if(!m.isMesh)return;const g=m.geometry,c=Math.min((g.index??g.attributes.position)?.count??0,g.drawRange.count)/3*(m.isInstancedMesh?m.count:1);t+=c});return t};
+  const label=(o)=>o.name||o.userData.name||(o.isMesh?(o.isInstancedMesh?'x'+o.count+' ':'')+(o.geometry.attributes.position?.count)+'v '+o.material.constructor.name+' '+String(o.material.customProgramCacheKey?.()).replace(/\\s+/g,' ').slice(0,40):o.type+' '+o.children.length);
+  for(const o of one.view.scene.children)for(const k of (o.isGroup&&o.children.length<60?o.children:[o])){const t=n(k);if(t>20000)out.push([t,label(k)+(o!==k?'  in '+label(o):''),k.castShadow,k.frustumCulled])}
+  out.sort((a,b)=>b[0]-a[0]);const s=one.view.weather;return out.slice(0,34).map(x=>(x[0]/1e3).toFixed(0).padStart(6)+'k  shadow '+x[2]+'  culled '+x[3]+'  '+x[1]).join('\\n')})()`)); await b.close();

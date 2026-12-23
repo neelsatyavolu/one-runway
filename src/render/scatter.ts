@@ -1,0 +1,60 @@
+// Thousands of the same small thing (trees, hedges, parked cars): the ground is cut into tiles, tiles out of view are left
+// out, and each tile takes a plainer shape the smaller it looks.
+import { type BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, type PerspectiveCamera } from 'three';
+
+/** A shape (or null: too small to see), and the least height on screen, in pixels, at which it is used. */
+export interface Level { shape: BufferGeometry | null; from: number }
+/** `matrices` 16 numbers each, `colours` 3 each; `tall` is the usual height in metres. `tint` names the attribute that takes the colour, if not three's own. */
+export interface Things { levels: readonly Level[]; material: Material; matrices: Float32Array; colours: Float32Array; tall: number; tile?: number; shadow?: boolean; tint?: string }
+interface Tile { first: number; count: number; x: number; y: number; z: number; r: number }
+
+/** The four side planes of what a camera sees, as (nx, ny, nz, d) pointing inwards. */
+export function sides(camera: PerspectiveCamera): number[][] {
+  const e = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements, row = (i: number) => [e[i]!, e[i + 4]!, e[i + 8]!, e[i + 12]!], w = row(3);
+  return [0, 1].flatMap((i) => [1, -1].map((s) => { const p = row(i).map((v, k) => w[k]! + s * v), l = Math.hypot(p[0]!, p[1]!, p[2]!) || 1; return p.map((v) => v / l); }));
+}
+export const inside = (planes: readonly number[][], x: number, y: number, z: number, r: number): boolean => { for (const p of planes) if (p[0]! * x + p[1]! * y + p[2]! * z + p[3]! < -r) return false; return true; };
+/** The level for something this many pixels tall: levels run from fine to plain, and the last takes the rest. */
+export const levelFor = (levels: readonly { from: number }[], size: number): number => { const i = levels.findIndex((l) => size >= l.from); return i < 0 ? levels.length - 1 : i; };
+
+/** Things out of view this near still throw a shadow into it. */
+const SHADE = 45;
+export class Scatter {
+  readonly group = new Group();
+  private readonly meshes: (InstancedMesh | null)[]; private readonly tints: (InstancedBufferAttribute | null)[] = []; private readonly tiles: Tile[] = []; private readonly things: Things; private was = '';
+  constructor(things: Things) {
+    const size = things.tile ?? 160, n = things.matrices.length / 16, cells = new Map<string, number[]>(), m = things.matrices;
+    for (let i = 0; i < n; i++) { const k = `${Math.floor(m[i * 16 + 12]! / size)},${Math.floor(m[i * 16 + 14]! / size)}`, c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); }
+    const matrices = new Float32Array(n * 16), colours = new Float32Array(n * 3); let at = 0; // the same things, tile by tile, so that a tile is one copy
+    for (const list of cells.values()) {
+      const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], first = at;
+      for (const i of list) { matrices.set(m.subarray(i * 16, i * 16 + 16), at * 16); colours.set(things.colours.subarray(i * 3, i * 3 + 3), at * 3); at++; for (let k = 0; k < 3; k++) { const v = m[i * 16 + 12 + k]!; low[k] = Math.min(low[k]!, v); high[k] = Math.max(high[k]!, v); } }
+      const [x, y, z] = low.map((v, k) => (v + high[k]!) / 2) as [number, number, number]; this.tiles.push({ first, count: list.length, x, y, z, r: Math.hypot(high[0]! - x, high[1]! - y, high[2]! - z) + things.tall });
+    }
+    this.things = { ...things, matrices, colours };
+    this.meshes = things.levels.map(({ shape }) => {
+      if (!shape) { this.tints.push(null); return null; }
+      const mesh = new InstancedMesh(shape, things.material, n), tint = new InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      if (things.tint) shape.setAttribute(things.tint, tint); else mesh.instanceColor = tint; this.tints.push(tint);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage); tint.setUsage(DynamicDrawUsage); mesh.castShadow = things.shadow ?? true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; this.group.add(mesh); return mesh;
+    });
+  }
+  /** `pixels`: how many a thing one metre tall takes at one metre. Copies only when some tile comes, goes or changes its shape. */
+  update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number): void {
+    const { levels, tall, matrices, colours, shadow = true } = this.things, pick: number[] = []; let now = '';
+    for (const t of this.tiles) {
+      const far = Math.max(1, Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r), level = inside(planes, t.x, t.y, t.z, t.r + (shadow ? SHADE : 0)) ? levelFor(levels, (tall * pixels) / far) : -1;
+      pick.push(level); now += String.fromCharCode(level + 66);
+    }
+    if (now === this.was) return; this.was = now;
+    const n = this.meshes.map(() => 0);
+    this.tiles.forEach((t, i) => {
+      const l = pick[i]!, mesh = this.meshes[l]; if (!mesh) return; const k = n[l]!;
+      (mesh.instanceMatrix.array as Float32Array).set(matrices.subarray(t.first * 16, (t.first + t.count) * 16), k * 16); (this.tints[l]!.array as Float32Array).set(colours.subarray(t.first * 3, (t.first + t.count) * 3), k * 3); n[l] = k + t.count;
+    });
+    this.meshes.forEach((mesh, l) => {
+      if (!mesh) return; mesh.count = n[l]!; mesh.visible = mesh.count > 0; if (!mesh.count) return;
+      for (const [a, size] of [[mesh.instanceMatrix, 16], [this.tints[l]!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, mesh.count * size); a.needsUpdate = true; }
+    });
+  }
+}

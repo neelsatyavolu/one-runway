@@ -1,6 +1,7 @@
 // The soft dark patch under everything that stands on the ramp. Sun shadows miss it, and at night, with no sun,
 // carts and people would seem to float without it.
 import { DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, PlaneGeometry, ShaderMaterial } from 'three';
+import { send } from './vehicles/fleet.ts';
 
 export class Contacts {
   readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>; private n = 0; private readonly most: number; private readonly m: Float32Array; private readonly k: InstancedBufferAttribute;
@@ -24,5 +25,5 @@ export class Contacts {
     if (this.n >= this.most) return; const c = Math.cos(heading), s = Math.sin(heading);
     this.m.set([c * along, 0, s * along, 0, 0, 1, 0, 0, -s * across, 0, c * across, 0, x, y, z, 1], this.n * 16); this.k.setXY(this.n, dark, solid); this.n++;
   }
-  done(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.k.needsUpdate = true; }
+  done(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) { send(this.mesh.instanceMatrix, this.n); send(this.k, this.n); } }
 }

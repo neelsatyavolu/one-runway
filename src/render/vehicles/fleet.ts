@@ -16,6 +16,9 @@ export const tint = (hex: number): readonly [number, number, number] => { c.setH
 export const unlit = (paint: readonly number[]): readonly number[] => paint.map((v) => -v - 1e-3);
 const PLAIN = [1, 1, 1] as const;
 
+/** Sends the first `n` of a set to the graphics card, not the whole of it. */
+export function send(a: InstancedBufferAttribute, n: number): void { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+
 /** Up to `most` copies of one shape. Call `clear`, `put` each, then `done`, every frame. */
 export class Set3 {
   readonly mesh: InstancedMesh; private n = 0; private readonly most: number; private readonly m: Float32Array; private readonly t: InstancedBufferAttribute;
@@ -34,11 +37,13 @@ export class Set3 {
   /** At (x, y, z), nose along (dx, dy, dz), a unit vector. */
   aim(x: number, y: number, z: number, dx: number, dy: number, dz: number, colour: readonly number[] = PLAIN, size = 1): void {
     if (this.n >= this.most) return; const L = Math.hypot(dx, dz) || 1, rx = -dz / L, rz = dx / L, ux = -dy * (dx / L), uz = -dy * (dz / L);
-    this.m.set([dx * size, dy * size, dz * size, 0, ux * size, L * size, uz * size, 0, rx * size, 0, rz * size, 0, x, y, z, 1], this.n * 16); this.t.array.set(colour as number[], this.n * 3); this.n++;
+    const m = this.m, i = this.n * 16, t = this.t.array, j = this.n * 3; this.n++; // written out: this runs thousands of times a frame
+    m[i] = dx * size; m[i + 1] = dy * size; m[i + 2] = dz * size; m[i + 3] = 0; m[i + 4] = ux * size; m[i + 5] = L * size; m[i + 6] = uz * size; m[i + 7] = 0;
+    m[i + 8] = rx * size; m[i + 9] = 0; m[i + 10] = rz * size; m[i + 11] = 0; m[i + 12] = x; m[i + 13] = y; m[i + 14] = z; m[i + 15] = 1; t[j] = colour[0]!; t[j + 1] = colour[1]!; t[j + 2] = colour[2]!;
   }
   put(x: number, z: number, heading: number, colour?: readonly number[], y = 0, size = 1): void {
     const c = Math.cos(heading), s = Math.sin(heading), u = this.under; this.aim(x, y, z, c, 0, s, colour, size);
     if (u) u.on.put(x + c * u.x - s * u.z, z + s * u.x + c * u.z, heading, u.along, u.across, 0.62, u.solid);
   }
-  done(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.t.needsUpdate = true; }
+  done(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) { send(this.mesh.instanceMatrix, this.n); send(this.t, this.n); } }
 }

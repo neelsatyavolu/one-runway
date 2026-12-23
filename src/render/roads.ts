@@ -29,7 +29,9 @@ export function midline(r: Road, gap = 6): P3[] {
 /** True where no road runs within `gap` metres. */
 export function offRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, gap: number): (x: number, z: number) => boolean {
   const pts = roads.flatMap((r) => midline(r, 3).filter(([x, z]) => inside(x, z)).map(([x, z]) => [x, z, (r.one ? r.n * 1.75 : r.n * 3.5) + gap] as const));
-  return (x, z) => pts.every(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 > d * d);
+  const size = Math.max(8, ...pts.map((p) => p[2])), cells = new Map<string, (typeof pts)[number][]>(); // no road reaches past the next cell
+  for (const p of pts) { const k = `${Math.floor(p[0] / size)},${Math.floor(p[1] / size)}`, c = cells.get(k); if (c) c.push(p); else cells.set(k, [p]); }
+  return (x, z) => { const i = Math.floor(x / size), j = Math.floor(z / size); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [u, v, d] of cells.get(`${i + a},${j + b}`) ?? []) if ((u - x) ** 2 + (v - z) ** 2 <= d * d) return false; return true; };
 }
 export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, height: (x: number, z: number) => number): Group {
   const p: number[] = [], uv: number[] = [], size: number[] = [], up: number[] = [], nor: number[] = [], ix: number[] = [], b = new Builder(); b.tag = 0.6;
