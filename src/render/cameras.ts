@@ -2,7 +2,7 @@
 // drag, turn and zoom work in all of them. The arithmetic is in rig.ts.
 import type { Box } from '../ui/layout.ts';
 import { type PerspectiveCamera, Plane as Flat, Ray, Raycaster, Vector2, Vector3 } from 'three';
-import { clamp } from '../sim/geom.ts';
+import { clamp, wrap } from '../sim/geom.ts';
 import { RUNWAY, direction } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
@@ -35,7 +35,7 @@ export class Cameras {
   readonly focus = new Vector3(1400, 0, 0);
   /** Where the camera is going, and where it is. */
   private goal: Orbit = start('tower', '27'); private now: Orbit = this.goal;
-  private from: Orbit | null = null; private moved = 1;
+  private from: Orbit | null = null; private moved = 1; private fresh = false;
   private plane: string | null = null;
   private lift = 0; private blocks: readonly Block[] = [];
   private readonly keys = new Set<Held>(); private quick = false;
@@ -152,7 +152,7 @@ export class Cameras {
     if (mode === 'free' || (mode === 'follow' && !plane)) return;
     if (mode === 'follow' && this.mode === 'follow' && plane === this.plane) return;
     this.leave(); this.keys.clear();
-    if (mode === 'follow') { if (this.mode !== 'follow') this.goal = { x: 0, y: 0, z: 0, far: 95, yaw: 2.5, tilt: 0.2, fov: 45 }; } else this.goal = start(mode, this.end);
+    if (mode === 'follow') { if (this.mode !== 'follow') this.goal = { x: 0, y: 0, z: 0, far: 95, yaw: 2.5, tilt: 0.2, fov: 45 }; this.fresh = true; } else this.goal = start(mode, this.end);
     this.mode = mode; this.plane = mode === 'follow' ? plane : null;
   }
   follow(id: string | null): void { if (this.mode === 'follow' && id && id !== this.plane) this.set('follow', id); }
@@ -165,6 +165,8 @@ export class Cameras {
     if (this.mode !== 'follow') return this.goal;
     const p = this.plane && world.plane(this.plane);
     if (!p) { this.goal = this.now; this.mode = 'free'; this.plane = null; return this.goal; }
+    // at a gate the terminal is in front of the plane: look from the ramp, behind it
+    if (this.fresh) { this.fresh = false; if (['gate', 'parked', 'push'].includes(p.phase) && Math.abs(wrap(this.goal.yaw)) > Math.PI / 2) this.goal = { ...this.goal, yaw: 0.62, tilt: 0.26 }; }
     const back = p.type.length * 0.4;
     return { ...this.goal, x: p.x - Math.cos(p.h) * back, y: p.alt + 4, z: p.z - Math.sin(p.h) * back, yaw: this.goal.yaw + p.h };
   }
