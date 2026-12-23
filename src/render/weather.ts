@@ -64,7 +64,7 @@ export class Weather {
     this.sky.drift.x += dt * 0.0006; this.sky.drift.y += dt * 0.0003;
     // the shadow map follows what is being looked at, in whole texels so edges do not crawl
     const s = this.key.shadow, texel = (reach * 2) / s.mapSize.x;
-    if (Math.abs(s.camera.right - reach) > reach * 0.02) { s.camera.left = s.camera.bottom = -reach; s.camera.right = s.camera.top = reach; s.camera.updateProjectionMatrix(); s.normalBias = Math.max(0.1, texel * 0.9); }
+    if (Math.abs(s.camera.right - reach) > reach * 0.02) { s.camera.left = s.camera.bottom = -reach; s.camera.right = s.camera.top = reach; s.camera.near = Math.max(100, 3000 - reach * 1.5 - 300); s.camera.far = 3300 + reach * 1.5; s.camera.updateProjectionMatrix(); s.normalBias = Math.max(0.1, texel * 0.9); s.bias = -Math.max(0.12, texel * 0.5) / (s.camera.far - s.camera.near); } // held to centimetres near by, or shadows part from what casts them
     const t = this.key.target.position; t.set(Math.round(focus.x / texel / 8) * texel * 8, 0, Math.round(focus.z / texel / 8) * texel * 8);
     this.key.position.copy(t).addScaledVector(this.keyWay, 3000);
     void camera;

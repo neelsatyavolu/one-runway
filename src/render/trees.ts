@@ -1,8 +1,19 @@
 // Trees where the aerial picture shows them: round crowns, and the palms that say San Diego.
-import { BufferAttribute, type BufferGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, PlaneGeometry, Color } from 'three';
+import { BufferAttribute, BufferGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Object3D, PlaneGeometry, Color } from 'three';
 import { patch } from './shared.ts';
 import { Builder } from './solids.ts';
 
+/** Clusters of leaves standing out of a lump, so its edge is ragged. */
+function sprays([cx, cy, cz]: readonly [number, number, number], r: number, seed: number): BufferGeometry {
+  const at: number[] = [], out: number[] = [], roll = (k: number) => { const v = Math.sin(k * 127.1 + seed * 311.7) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0; i < 34; i++) {
+    const u = roll(i) * 2 - 0.75, a = roll(i + 50) * Math.PI * 2, y = Math.max(-0.7, Math.min(1, u)), f = Math.sqrt(1 - y * y), n = [f * Math.cos(a), y, f * Math.sin(a)] as const, turn = roll(i + 90) * 6.3, size = 0.13 + 0.12 * roll(i + 130);
+    for (let c = 0; c < 3; c++) { // a leaf cluster: one corner in the crown, two out in the light
+      const w = turn + c * 2.1, k = r * (c ? 1.08 : 0.86); at.push(cx + n[0] * k + Math.cos(w) * size, cy + n[1] * k * 0.85 + Math.sin(w) * size, cz + n[2] * k + Math.sin(w + 1) * size); out.push(...n);
+    }
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(out), 3)); return g;
+}
 /** A crown of several lumps; `fine` for trees that are seen from close by, a single ball for the far ones. */
 function crown(fine: boolean, far = false): BufferGeometry {
   const b = new Builder(), lumps = fine ? [[0, 1.75, 0, 0.72], [0.5, 1.45, 0.15, 0.55], [-0.42, 1.4, 0.35, 0.55], [-0.15, 1.35, -0.5, 0.58], [0.3, 2.05, -0.3, 0.45]] : far ? [[0, 1.55, 0, 1]] : [[0.1, 1.75, 0, 0.8], [-0.5, 1.4, 0.3, 0.62], [0.35, 1.35, -0.5, 0.6]];
@@ -12,6 +23,7 @@ function crown(fine: boolean, far = false): BufferGeometry {
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = r! * (0.8 + 0.3 * Math.abs(Math.sin(x * 7.1 + y * 5.3 + z * 9.7 + n)) + (fine ? 0.14 * Math.sin(x * 23 + n) * Math.sin(z * 19 + y * 21) : 0)); p.setXYZ(i, cx! + x * k, cy! + y * k * 0.85, cz! + z * k); }
     const nor = g.getAttribute('normal'); for (let i = 0; i < p.count; i++) { const x = p.getX(i) - cx!, y = p.getY(i) - cy!, z = p.getZ(i) - cz!, l = Math.hypot(x, y, z) || 1; nor.setXYZ(i, x / l, y / l, z / l); } // smooth, as if lit through leaves
     (g as BufferGeometry).deleteAttribute('uv'); const s = 0.8 + 0.12 * n; b.add(g, [0.06 * s, 0.088 * s, 0.034 * s]);
+    if (fine) for (const lit of [0.75, 1.05, 1.45]) b.add(sprays([cx!, cy!, cz!], r!, n * 3 + lit), [0.06 * lit, 0.09 * lit, 0.034 * lit]);
   });
   return b.build();
 }

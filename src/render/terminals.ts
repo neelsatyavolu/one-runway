@@ -45,10 +45,10 @@ function machinery(b: Builder, o: Outline, y: number, seed: number, tries: numbe
     const fits = [[-w, -w], [w, -w], [w, w], [-w, w]].every(([a, c]) => inside(x + a!, z + c!, o) && !keepOut.some((q) => inside(x + a!, z + c!, q))) && !taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + w + 2);
     if (!fits) continue; taken.push([x, z, w]);
     if (kind < 0.55) {
-      const high = 1.5 + next() * 1.1; b.box(x, y + 0.25, z, w * 1.6, high, w * 0.8, k % 3 ? [0.52, 0.53, 0.53] : [0.42, 0.44, 0.45]);
+      const high = 1.5 + next() * 1.1; b.box(x, y - 0.7, z, w * 1.5, 1, w * 0.7, [0.3, 0.31, 0.32]); b.box(x, y + 0.25, z, w * 1.6, high, w * 0.8, k % 3 ? [0.52, 0.53, 0.53] : [0.42, 0.44, 0.45]);
       b.tag = skin('louvre'); b.box(x, y + 0.6, z, w * 1.62, high - 0.8, w * 0.82, METAL); b.tag = skin('plain');
       for (const f of [-0.45, 0, 0.45]) b.tube(x + f * w, y + 0.25 + high, z, 0.55, 0.22, DARK, 0.6, 10);
-      if (next() < 0.7) { b.box(x + w * 1.4, y + 0.5, z, w * 1.2, 0.8, 0.9, [0.6, 0.6, 0.6]); b.box(x + w * 2, y, z, 0.9, 1.3, 0.9, [0.6, 0.6, 0.6]); }
+      if (next() < 0.7) { b.box(x + w * 1.4, y + 0.5, z, w * 1.2, 0.8, 0.9, [0.6, 0.6, 0.6]); b.box(x + w * 2, y - 0.7, z, 0.9, 2, 0.9, [0.6, 0.6, 0.6]); }
     } else if (kind < 0.8) { b.box(x, y, z, w * 1.5, 0.45, w * 0.7, WHITE); b.box(x, y + 0.45, z, w * 1.4, 0.12, w * 0.6, [0.1, 0.15, 0.17]); }
     else for (let i = 0; i < 4; i++) b.tube(x + (next() - 0.5) * w, y, z + (next() - 0.5) * w, 0.2 + next() * 0.2, 0.8 + next(), [0.5, 0.5, 0.5], 0.3, 8);
   }
