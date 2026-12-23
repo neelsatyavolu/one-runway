@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { touching } from '../src/sim/contact.ts';
+import { pushPlan } from '../src/sim/pushback.ts';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { TYPES, wakeMiles, wakeSeconds } from '../src/sim/aircraft.ts';
 import { Autopilot } from '../src/sim/autopilot.ts';
@@ -51,7 +53,7 @@ describe('every gate', () => {
     for (const s of Object.values(STANDS)) for (const line of AIRLINES.filter((a) => a.area === s.area)) for (const [id] of line.types) {
       if (TYPES[id]!.span > s.span + 0.5) continue;
       const p = w.newPlane('X1', line.code, id, false, s.id, 0);
-      expect(w.pushPlan(p), `push ${s.id} ${id}`).not.toBeNull();
+      expect(pushPlan(w, p), `push ${s.id} ${id}`).not.toBeNull();
       for (const c of Object.values(CONNECTORS)) if (c.exits[end]) expect(w.routeIn(p, c.id), `${c.id} to ${s.id} ${id}`).not.toBeNull();
     }
   });
@@ -142,9 +144,9 @@ describe('rules at their limits', () => {
     const { w, p } = withArrival();
     const q = w.newPlane('ASA1', 'ASA', 'b739', true, '40', 0);
     Object.assign(p, { x: 1000, z: 0, h: Math.PI, alt: 0 }); Object.assign(q, { x: 1020, z: 5, h: 0, alt: 0 });
-    expect(w.touching(p, q)).toBe(true);
+    expect(touching(p, q)).toBe(true);
     Object.assign(q, { x: 1000, z: 70 });
-    expect(w.touching(p, q)).toBe(false);
+    expect(touching(p, q)).toBe(false);
   });
 });
 

@@ -28,7 +28,7 @@ export function midline(r: Road, gap = 6): P3[] {
 }
 /** True where no road runs within `gap` metres. */
 export function offRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, gap: number): (x: number, z: number) => boolean {
-  const pts = roads.flatMap((r) => midline(r).filter(([x, z]) => inside(x, z)).map(([x, z]) => [x, z, (r.one ? r.n * 1.75 : r.n * 3.5) + gap] as const));
+  const pts = roads.flatMap((r) => midline(r, 3).filter(([x, z]) => inside(x, z)).map(([x, z]) => [x, z, (r.one ? r.n * 1.75 : r.n * 3.5) + gap] as const));
   return (x, z) => pts.every(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 > d * d);
 }
 export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, height: (x: number, z: number) => number): Group {

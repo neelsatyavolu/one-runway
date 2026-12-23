@@ -1,0 +1,63 @@
+import { readFileSync } from 'node:fs';
+import { beforeEach, describe as group, expect, it, vi } from 'vitest';
+import { Game } from '../src/game.ts';
+import { park } from '../src/render/cars.ts';
+import { openRoof, underRoofs } from '../src/render/landside.ts';
+import { type Road, midline, offRoads } from '../src/render/roads.ts';
+import { STORED } from '../src/render/stored.ts';
+import { AIRLINES } from '../src/sim/traffic.ts';
+import { SCENARIOS } from '../src/sim/scenario.ts';
+
+const roads = JSON.parse(readFileSync('public/world/roads.json', 'utf8')) as Road[];
+const things = JSON.parse(readFileSync('public/world/things.json', 'utf8')) as { buildings: { p: number[]; h: number }[] };
+
+group('roads', () => {
+  it('keeps both ends where they join other roads', () => {
+    for (const r of roads) { const m = midline(r), n = r.p.length; expect([m[0]![0], m[0]![1]]).toEqual([r.p[0], r.p[1]]); expect([m.at(-1)![0], m.at(-1)![1]]).toEqual([r.p[n - 3], r.p[n - 2]]); }
+  });
+  it('has no broken points and never strays far from the map', () => {
+    for (const r of roads) for (const [x, z, y] of midline(r)) {
+      expect(Number.isFinite(x + z + y)).toBe(true);
+      let near = Infinity; for (let i = 0; i + 5 < r.p.length; i += 3) { const [ax, az, bx, bz] = [r.p[i]!, r.p[i + 1]!, r.p[i + 3]!, r.p[i + 4]!], L = (bx - ax) ** 2 + (bz - az) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L)); near = Math.min(near, Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t)); }
+      expect(near).toBeLessThan(14);
+    }
+  });
+  it('knows where a road runs', () => {
+    const clear = offRoads([{ p: [0, 0, 0, 100, 0, 0], n: 1, one: false, v: 9 }], () => true, 2);
+    expect(clear(50, 0)).toBe(false); expect(clear(50, 5)).toBe(false); expect(clear(50, 9)).toBe(true);
+  });
+});
+group('parked things', () => {
+  it('fills a car park the same way every time', () => {
+    const lot = { x: 0, z: 0, y: 0, bays: 40, rows: 2, pitch: 2.7, row: 16, full: 0.5 };
+    expect(park([lot])).toEqual(park([lot])); expect(park([lot]).length).toBeGreaterThan(20); expect(park([lot]).length).toBeLessThan(60);
+  });
+  it('finds the solar roofs and sails in front of Terminal 2, with cars under the roofs', () => {
+    const kinds = things.buildings.map(openRoof); expect(kinds.filter((k) => k === 'solar').length).toBeGreaterThan(10); expect(kinds.filter((k) => k === 'sail').length).toBeGreaterThan(1);
+    expect(underRoofs(things.buildings).length).toBeGreaterThan(150);
+  });
+  it('stores planes clear of each other, in paint that exists', () => {
+    for (const p of STORED) { expect(AIRLINES.find((a) => a.code === p.airline)?.types.some(([t]) => t === p.type.id), p.id).toBe(true); for (const q of STORED) if (p !== q) expect(Math.abs(p.x - q.x)).toBeGreaterThan((p.type.span + q.type.span) / 2); }
+  });
+});
+group('choosing a route', () => {
+  it('never offers two lines that read the same', () => {
+    let menus = 0;
+    for (const s of SCENARIOS.slice(1, 4)) { const g = new Game(s); for (let i = 0; i < 20 * 420 && !g.world.over; i++) { g.world.step(); if (i % 100) continue;
+      for (const p of g.world.planes) { g.select(p.id); const c = g.commands().find((k) => k.opens === 'routes'); if (!c) continue; g.run(c.id); const t = g.menu?.items.map((m) => `${m.title}|${m.detail}`) ?? []; expect(new Set(t).size, `${p.id}: ${t.join('; ')}`).toBe(t.length); menus++; g.select(null); } } }
+    expect(menus).toBeGreaterThan(20);
+  });
+});
+group('what is kept between visits', () => {
+  const box = new Map<string, string>();
+  beforeEach(() => { box.clear(); vi.resetModules(); vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) }); });
+  const load = () => import('../src/store.ts');
+  it('remembers settings, best scores and views', async () => {
+    const s = await load(); s.change({ volume: 0.2 }); expect(s.record('bay-breeze', 900)).toBe(true); expect(s.record('bay-breeze', 800)).toBe(false); s.keepView(1, { x: 1, y: 2, z: 3, far: 100, yaw: 0, tilt: 0.3, fov: 45 });
+    vi.resetModules(); const t = await load(); expect(t.settings().volume).toBe(0.2); expect(t.best('bay-breeze')).toBe(900); expect(t.views()[1]?.far).toBe(100); expect(t.views()[0]).toBeNull();
+  });
+  it('starts fresh when what was kept is damaged', async () => {
+    box.set('one-runway:1', '{oops'); expect((await load()).settings().volume).toBe(0.6);
+    vi.resetModules(); box.set('one-runway:1', '{"views":[{"x":"a"},4,null]}'); expect((await load()).views()).toEqual([null, null, null]);
+  });
+});

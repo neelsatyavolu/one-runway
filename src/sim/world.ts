@@ -3,10 +3,13 @@
 import { KT, NM, typeOf, wakeMiles, wakeSeconds } from './aircraft.ts';
 import { BASE, flyIn, milesOut, outFrom, wayIn, xAt, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
-import { type DriveOptions, along, claimOf, follow, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
+import { along, claimOf, follow, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
-import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction, edgesAt, leaving, other, pointsFrom, reaching } from './network.ts';
+import { CONNECTORS, type Connector, NODES, RUNWAY, type RunwayEnd, STANDS, direction, edgesAt, pointsFrom } from './network.ts';
+import { type Exit, openExits } from './exits.ts';
+import { touching } from './contact.ts';
+import { pushPlan } from './pushback.ts';
 import { AIRBORNE, type Phase, type Plane, tailLength } from './plane.ts';
 import { Random } from './random.ts';
 import { type Choice, type Route, choices, findRoute, holdNode, routeBlocks } from './routes.ts';
@@ -171,20 +174,7 @@ export class World {
   }
 
   /** Exits this plane could still make, nearest first. `brake` in m/s2. */
-  exits(p: Plane, brake = 2.1): { id: string; at: number; need: number }[] {
-    const d = direction(this.end);
-    const onGround = p.phase === 'rollout';
-    const from = onGround ? p.x : RUNWAY.thresholds[this.end] + d * 480;
-    const v = onGround ? p.v : p.type.approach - this.headwind;
-    return Object.values(CONNECTORS).flatMap((c) => {
-      const e = c.exits[this.end];
-      if (!e) return [];
-      const run = (e.path[0]![0] - from) * d - (onGround ? 15 : 40);
-      if (run < 5) return [];
-      const need = (v * v - e.speed ** 2) / (2 * run);
-      return need <= brake ? [{ id: c.id, at: e.path[0]![0], need }] : [];
-    }).sort((a, b) => (a.at - b.at) * d);
-  }
+  exits(p: Plane, brake = 2.1): Exit[] { return openExits(this, p, brake); }
   /** The exit a crew would pick by itself: soon, comfortable, free, and on the gate's side. */
   usualExit(p: Plane): string | null {
     const side = STANDS[p.stand]!.stop[1] > 0 ? 1 : -1;
@@ -232,7 +222,7 @@ export class World {
     }
     return null;
   }
-  private standLead(p: Plane) {
+  standLead(p: Plane) {
     const s = STANDS[p.stand]!, back: P2 = [s.stop[0] - Math.cos(s.heading) * 48, s.stop[1] - Math.sin(s.heading) * 48];
     const node = NODES[s.node]!;
     const points: P2[] = dist(node, back) > 6 && dist(node, s.stop) > 52 ? [node, back, s.stop] : [node, s.stop];
@@ -339,66 +329,10 @@ export class World {
   }
 
   // ---- pushing back
-  pushPlan(p: Plane): { options: DriveOptions; way: ReturnType<typeof plain>; blocks: string[]; node: string; heading: number; route: Route } | null {
-    const s = STANDS[p.stand]!, wb = p.type.wheelbase;
-    const dir: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
-    const start: P2 = [s.stop[0] - dir[0] * wb, s.stop[1] - dir[1] * wb];
-    const lead = this.standLead(p).points; // node, (back), stop
-    const node = lead[0]!;
-    let best: ReturnType<World['pushPlan']> = null, bestCost = Infinity;
-    for (const e of edgesAt(s.node)) {
-      if (e.via.startsWith('H:') || other(e, s.node).startsWith('H:') || e.span < p.type.span) continue;
-      const need = 24 + wb + 5, whole = need + tailLength(p) - wb;
-      // walk away from the node along the lane, as straight as it goes
-      const pts: P2[] = [node];
-      const blocks = [`s:${s.id}`, `n:${s.node}`];
-      let at = s.node, edge = e, run = 0;
-      for (let guard = 0; guard < 12 && run < whole; guard++) {
-        const seg = pointsFrom(edge, at);
-        pts.push(...seg.slice(1));
-        const far = other(edge, at);
-        const list = routeBlocks({ legs: [{ edge: edge.index, from: at }], nodes: [], length: 0, via: [], crosses: false });
-        for (const b of list) if (run + b.from < whole && !blocks.includes(b.id)) blocks.push(b.id);
-        run += edge.length;
-        if (run >= whole) break;
-        const h = reaching(edge, far);
-        const next = edgesAt(far).filter((f) => f !== edge && !other(f, far).startsWith('H:') && f.span >= p.type.span && Math.abs(wrap(leaving(f, far) - h)) < 0.9)
-          .sort((a, b) => Math.abs(wrap(leaving(a, far) - h)) - Math.abs(wrap(leaving(b, far) - h)))[0];
-        if (!next) break;
-        at = far; edge = next;
-      }
-      if (run < whole) {
-        if (whole - run > 44) continue;
-        const a = pts[pts.length - 2]!, b = pts[pts.length - 1]!, L = dist(a, b);
-        pts.push([b[0] + ((b[0] - a[0]) / L) * 46, b[1] + ((b[1] - a[1]) / L) * 46]);
-      }
-      const heading = wrap(leaving(e, s.node) + Math.PI);
-      const turn = Math.abs(wrap(leaving(e, s.node) - Math.atan2(node[1] - lead[1]![1], node[0] - lead[1]![0])));
-      if (turn > 2.3) continue;
-      const route = this.departureChoices(p, s.node, heading)[0]?.route;
-      if (!route) continue;
-      const cost = route.length + turn * 60;
-      if (cost >= bestCost) continue;
-      // cut the line where the main wheels come to rest
-      const cutPts: P2[] = [];
-      let left = need;
-      for (let i = 0; i < pts.length; i++) {
-        if (i === 0) { cutPts.push(pts[0]!); continue; }
-        const a = pts[i - 1]!, b = pts[i]!, L = dist(a, b);
-        if (L >= left) { cutPts.push([a[0] + ((b[0] - a[0]) * left) / L, a[1] + ((b[1] - a[1]) * left) / L]); break; }
-        cutPts.push(b); left -= L;
-      }
-      const outward = [...lead].reverse().slice(1, -1).filter((q) => dist(q, s.stop) > wb + 2);
-      best = { way: plain([start, ...outward, ...cutPts]), options: { reverse: true, radius: 24 }, blocks, node: s.node, heading, route };
-      bestCost = cost;
-    }
-    return best;
-  }
-
   private tryPush(p: Plane): void {
     if (this.time < p.due || this.turning !== null) return;
     if (this.planes.filter((q) => !q.arrival && ['push', 'ready', 'taxiOut', 'holding'].includes(q.phase)).length >= this.scenario.queue) return;
-    const plan = this.pushPlan(p);
+    const plan = pushPlan(this, p);
     if (!plan) throw new Error(`gate ${p.stand} has no way to push back a ${p.type.id}`);
     p.waiting += STEP * 10;
     for (const b of plan.blocks) {
@@ -823,7 +757,6 @@ export class World {
 
   private watch(): void {
     this.alerts = [];
-    const end = this.end;
     const final = this.planes.filter((p) => (p.phase === 'final' || p.phase === 'pattern') && p.air && p.air.threshold - p.air.s < 15000 && Math.abs(p.z) < 900)
       .sort((a, b) => (a.air!.threshold - a.air!.s) - (b.air!.threshold - b.air!.s));
     for (let i = 1; i < final.length; i++) {
@@ -851,7 +784,6 @@ export class World {
         this.warn('conflict', [a.id, b.id], `${a.id} and ${b.id}: near miss`, -150, 90);
       }
     }
-    void end;
   }
 
   private collisions(): void {
@@ -859,26 +791,12 @@ export class World {
     for (const a of near) for (const b of this.planes) {
       if (a === b || Math.abs(a.alt - b.alt) > 11 || b.alt > 60) continue;
       if (Math.hypot(a.x - b.x, a.z - b.z) > 120) continue;
-      if (this.touching(a, b)) {
+      if (touching(a, b)) {
         this.crash = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, planes: [a.id, b.id] };
         this.note('crash', [a.id, b.id], `${a.id} and ${b.id} collided`, -1000);
         this.over = 'crash';
         return;
       }
     }
-  }
-  /** Bodies and wings, as a few points along each. */
-  touching(a: Plane, b: Plane): boolean {
-    const body = (p: Plane): [number, number, number][] => {
-      const c = Math.cos(p.h), s = Math.sin(p.h), out: [number, number, number][] = [];
-      for (let t = 0; t <= 1; t += 0.125) { const l = p.type.nose - t * p.type.length; out.push([p.x + c * l, p.z + s * l, p.type.length * 0.055]); }
-      for (const w of [-0.95, -0.65, -0.35, 0.35, 0.65, 0.95]) {
-        const l = p.type.nose - p.type.length * (0.42 + Math.abs(w) * 0.16), q = (w * p.type.span) / 2;
-        out.push([p.x + c * l - s * q, p.z + s * l + c * q, 2]);
-      }
-      return out;
-    };
-    const A = body(a), B = body(b);
-    return A.some(([x, z, r]) => B.some(([u, v, q]) => Math.hypot(x - u, z - v) < r + q));
   }
 }
