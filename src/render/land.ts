@@ -114,8 +114,8 @@ const COLOR = /* glsl */ `
     if (p.x > 2380. && pave < 1. && p.y > 90. && p.y < 250. || p.x > 2300. && pave < 1. && p.y < -100. && p.y > -330.) { // plain earth where the picture has painted edges of its own
       vec3 earth = mix(vec3(.31, .25, .18), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
       c = mix(c, earth, smoothstep(-15.8, -13.5, edge) * step(p.x, 2900.)); }
-    if (pave < 1. && p.y < -100. && p.y > -330. && p.x > -60. && p.x < 2930.) { // painted ground in the picture, north of the taxiway
-      float paint = smoothstep(.04, .16, (min(c.g, c.b) - c.r) / max(c.r, .02));
+    if (pave < 1. && (p.y < -100. && p.y > -330. && p.x > -60. || p.y > 120. && p.y < 420. && p.x > 2150.) && p.x < 2930.) { // painted ground in the picture, beyond the taxiways
+      float paint = smoothstep(-.02, .06, (min(c.g, c.b) - c.r) / max(c.r, .02));
       c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), paint); }
     if (movement > 0. && pave < 1.) {
       vec3 tar = vec3(.062, .064, .065) * (1. + n2 * .4 + n3 * .6) * gGrain.r;
@@ -188,8 +188,8 @@ const COLOR = /* glsl */ `
     float depth = smoothstep(0., 90., sea);
     vec3 w = mix(vec3(.035, .075, .072), vec3(.008, .028, .038), depth);
     w = mix(w, c * .5, (1. - smoothstep(0., 14., sea)) * .6);
-    // boats and docks are in the picture: keep whatever is much brighter than the water
-    float thing = smoothstep(.16, .34, dot(c, vec3(.33))) * inNear;
+    // the edge of the shore is in the picture; further out its boats are only blobs, and there are real ones to look at
+    float thing = smoothstep(.16, .34, dot(c, vec3(.33))) * inNear * (1. - smoothstep(1., 5., sea));
     c = mix(c, w, gWater * (1. - thing)); gWater *= 1. - thing;
   }
   diffuseColor.rgb = c;

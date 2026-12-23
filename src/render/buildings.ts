@@ -15,7 +15,12 @@ const COLOR = /* glsl */ `
   if (vSurf.x < -.5) {
     vec2 a = (vWorld.xz - vec2(-1130., -1280.)) / vec2(5120., 2560.), b = (vWorld.xz - vec2(-6760., -6144.)) / vec2(16384., 12288.);
     vec3 roof = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.))) ? texture2D(uNear, a).rgb : texture2D(uMid, b).rgb;
-    diffuseColor.rgb = roof * 1.06;
+    vec2 at = vWorld.xz; float n = texture2D(uNoise, at / 7.).r, bluish = smoothstep(.02, .3, (roof.b - roof.r) / max(roof.b, .02)) * smoothstep(.13, .07, dot(roof, vec3(.33)));
+    roof *= .82 + .36 * n; roof *= 1. - .16 * stripe(at.x, 3.05, 0., .07) * shown(.3); // sheets of roofing
+    // dark blue in the picture is solar panels
+    vec2 cell = vec2(1.05, 1.95); float frame = max(stripe(at.x, cell.x, 0., .06), stripe(at.y, cell.y, 0., .06)), walk = stripe(at.y, cell.y * 4., 0., .9);
+    vec3 solar = mix(vec3(.018, .03, .062) * (.8 + .4 * hash12(floor(at / cell))), vec3(.2, .21, .22), frame * .7 * shown(.25)); solar = mix(solar, vec3(.3, .3, .29) * (.8 + .4 * n), walk);
+    diffuseColor.rgb = mix(roof * 1.06, solar, bluish);
   } else if (vColor.a > 8.5) { diffuseColor.rgb *= .75 + .5 * texture2D(uNoise, vWorld.xz / 6.).r; }
   else {
     // what kind of front: 0 small rendered, 1 ribbon windows, 2 curtain wall, 3 balconies, 4 sheds

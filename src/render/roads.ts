@@ -32,7 +32,7 @@ export function offRoads(roads: readonly Road[], inside: (x: number, z: number) 
   return (x, z) => pts.every(([a, b, d]) => (a - x) ** 2 + (b - z) ** 2 > d * d);
 }
 export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, height: (x: number, z: number) => number): Group {
-  const p: number[] = [], uv: number[] = [], size: number[] = [], nor: number[] = [], ix: number[] = [], b = new Builder(); b.tag = 0.6;
+  const p: number[] = [], uv: number[] = [], size: number[] = [], up: number[] = [], nor: number[] = [], ix: number[] = [], b = new Builder(); b.tag = 0.6;
   for (const r of roads) {
     const half = r.one ? r.n * 1.75 + 0.9 : r.n * 3.5 + 0.9, line = midline(r); let s = 0, sincePost = 9;
     const across = line.map((_, i) => { const a = line[Math.max(0, i - 1)]!, c = line[Math.min(line.length - 1, i + 1)]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / L, (c[0] - a[0]) / L] as const; });
@@ -40,7 +40,7 @@ export function newRoads(roads: readonly Road[], inside: (x: number, z: number) 
       const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]), raised = a[2] > 0.15 || c[2] > 0.15, near = Math.hypot(a[0] - 1000, a[1] - 300) < 5200; s += L;
       if (L < 0.05 || !(raised ? near : inside((a[0] + c[0]) / 2, (a[1] + c[1]) / 2))) continue;
       const ground = (q: P3) => Math.max(height(q[0], q[1]), -3.4), ya = ground(a) + a[2] + 0.04, yc = ground(c) + c[2] + 0.04, at = p.length / 3, na = across[i]!, nc = across[i + 1]!;
-      for (const [q, n, y, u] of [[a, na, ya, s - L], [c, nc, yc, s]] as const) for (const side of [-1, 1]) { p.push(q[0] + n[0] * half * side, y, q[1] + n[1] * half * side); uv.push(u, side * half); size.push(half); nor.push(0, 1, 0); }
+      for (const [q, n, y, u] of [[a, na, ya, s - L], [c, nc, yc, s]] as const) for (const side of [-1, 1]) { p.push(q[0] + n[0] * half * side, y, q[1] + n[1] * half * side); uv.push(u, side * half); size.push(half); up.push(q[2]); nor.push(0, 1, 0); }
       ix.push(at, at + 1, at + 2, at + 1, at + 3, at + 2);
       if (Math.min(a[2], c[2]) < 0.7) continue;
       for (const side of [-1, 1]) {
@@ -56,13 +56,13 @@ export function newRoads(roads: readonly Road[], inside: (x: number, z: number) 
       if (sincePost > 26 && Math.min(a[2], c[2]) > 2.6) { sincePost = 0; const h = Math.atan2(nc[1], nc[0]); for (const k of half > 6 ? [-half * 0.55, half * 0.55] : [0]) b.tube(c[0] + nc[0] * k, g - 0.3, c[1] + nc[1] * k, 0.85, yc - 2 - g, CONCRETE, 0.85, 14); b.box(c[0], yc - 2.4, c[1], half * 2 - 0.6, 1.1, 1.7, CONCRETE, h); }
     }
   }
-  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('halfW', new Float32BufferAttribute(size, 1)); g.setAttribute('normal', new Float32BufferAttribute(nor, 3)); g.setIndex(ix);
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('halfW', new Float32BufferAttribute(size, 1)); g.setAttribute('raised', new Float32BufferAttribute(up, 1)); g.setAttribute('normal', new Float32BufferAttribute(nor, 3)); g.setIndex(ix);
   const m = patch(new MeshStandardMaterial({ roughness: 0.9, side: 2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), {
-    key: 'roads', vertexPars: 'attribute float halfW; varying float vHalf;', vertex: 'vHalf = halfW;', pars: 'varying float vHalf;', normal: 'if (!gl_FrontFacing) normal = -normal;',
-    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r, wide = texture2D(uNoise, vec2(vSurf.x / 60., vSurf.y / 5.)).b; float high = smoothstep(1., 2., vWorld.y); diffuseColor.rgb = mix(vec3(.066, .067, .07), vec3(.27, .265, .25), high) * (.72 + .3 * n + .25 * wide); float e = vHalf - .9 - abs(vSurf.y);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5), line(e, .08) + stripe(vSurf.y + vHalf - .9 - .07, 3.5, 0., .14) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.5));`,
+    key: 'roads', vertexPars: 'attribute float halfW, raised; varying float vHalf, vRaised;', vertex: 'vHalf = halfW; vRaised = raised;', pars: 'varying float vHalf, vRaised;', normal: 'if (!gl_FrontFacing) normal = -normal;',
+    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r, wide = texture2D(uNoise, vec2(vSurf.x / 60., vSurf.y / 5.)).b; float high = smoothstep(1., 2., vRaised); diffuseColor.rgb = mix(vec3(.066, .067, .07), vec3(.27, .265, .25), high) * (.72 + .3 * n + .25 * wide); float e = vHalf - .9 - abs(vSurf.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5), line(e, .08) + line(mod(vSurf.y + vHalf - .9 + 1.75, 3.5) - 1.75, .08) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.5));`,
   });
   const mesh = new Mesh(g, m), rails = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { key: 'concrete', color: 'diffuseColor.rgb *= .82 + .3 * texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 3.) / 19.).b;' }));
-  mesh.receiveShadow = rails.receiveShadow = true; mesh.castShadow = rails.castShadow = true;
+  mesh.receiveShadow = rails.receiveShadow = true; rails.castShadow = true; // the surface itself would only speckle its own ground
   return new Group().add(mesh, rails);
 }
