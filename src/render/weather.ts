@@ -73,7 +73,7 @@ export class Weather {
     const l = this.lighting, f = shared;
     this.key.color.setRGB(...l.key.colour); this.key.intensity = l.key.intensity; this.key.shadow.intensity = l.shadowStrength;
     towards(l.key.azimuth, l.key.elevation, this.keyWay);
-    this.fill.color.setRGB(...l.fill.sky); this.fill.groundColor.setRGB(...l.fill.ground); this.fill.intensity = l.fill.intensity;
+    this.fill.color.setRGB(...l.fill.sky); this.fill.groundColor.setRGB(...l.fill.ground); this.fill.intensity = l.fill.intensity * (1 + 1.1 * l.dark); // the eye adapts: the field stays readable at night
     this.scene.environmentIntensity = l.envIntensity * 0.75;
     this.renderer.toneMappingExposure = l.exposure;
     f.uDark.value = l.dark; f.uWindows.value = l.windows; f.uLampGain.value = l.flood;
