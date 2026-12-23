@@ -59,13 +59,14 @@ export class Service {
     holds.forEach(([f, start], h) => {
       const gone = away(start, start + 0.45); put('belt', f, 6.3 + gone, half2, fleet);
       if (h === 0 && id % 3 === 0) return;
-      const r = 11.4 + gone * 1.3, dir = h ? 0 : Math.PI, q = h ? 1 : -1; put('tractor', f + q * 7.2, r, dir, fleet);
-      for (let i = 0; i < 3; i++) put(i === 2 && id % 2 ? 'mixed' : i ? 'full' : 'mixed', f + q * (3.6 - i * 3.75), r, dir, fleet);
+      const r = 11.4 + gone * 1.3, dir = h ? 0 : Math.PI, q = h ? 1 : -1, line = h ? Math.min(f, -len * 0.15 - 19.3) : f - 1.3; put('tractor', line + q * 7.2, r, dir, fleet);
+      for (let i = 0; i < 3; i++) put(i === 2 && id % 2 ? 'mixed' : i ? 'full' : 'mixed', line + q * (3.6 - i * 3.75), r, dir, fleet);
       if (gone > 1) return;
       put('stand', f + 1.1, 9.6, half2 + 0.4 * Math.sin(t * 0.9 + id), VEST[id % 3]); put('walk', f - 1.2, 8.8 + bob(id * 0.37 + h, 0.35) * 1.4, bob(id + h, 0.35) > 0.5 ? half2 : -half2, VEST[(id + 1) % 3]);
     });
-    if (id % 4) put('fuel', -len * 0.33 - 1, half * 0.62 + away(0.35, 0.9), Math.PI, FLEETS[0]); 
-    if (id % 4 && k > 0.92) put('stand', -len * 0.33 + 4.6, half * 0.62 - 0.4, 2.4, VEST[0]);
+    // fuel goes in under the left wing, clear of the carts on the right; the truck drives up from behind
+    if (id % 4) put('fuel', -len * 0.33 + 2 - away(0.35, 0.9), -half * 0.62, 0, FLEETS[0]);
+    if (id % 4 && k > 0.92) put('stand', -len * 0.33 - 3.4, -half * 0.62 + 1.9, 0.6, VEST[0]);
     if (id % 3 !== 1) put('food', 0.8 - (len > 45 ? 3 : 0), 7.2 + away(0.45, 1), -half2, FLEETS[0]);
     // someone walks round the plane
     const w = ((t * 0.9 + id * 13) % (len * 2)) , out = w < len, f = out ? 3 - w : 3 - (2 * len - w); if (k > 0.5) put('walk', f, out ? -4.2 : -5.4, out ? Math.PI : 0, VEST[2]);

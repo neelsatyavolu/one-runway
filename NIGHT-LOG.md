@@ -71,3 +71,6 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - On tall screens Tower, Terminal 1 and Terminal 2 look down from higher up: half the picture used to be dirt or bare concrete. The score message moved off the "Needs you" list, and off-screen pointers hide while the full list is open (13 overlaps in a played shift, now 0).
 - Three business jets stand below the tower; parked cars have their lights off.
 - `tools/review.mjs` had a check that could run before a frame was drawn; it now waits.
+
+## Gates (02:04 to 02:05)
+- At every gate the fuel truck stood inside the bag carts and the catering truck clipped the first one. Fuel now goes under the left wing; carts have their own line.
