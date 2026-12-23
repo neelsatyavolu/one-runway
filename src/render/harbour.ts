@@ -1,6 +1,8 @@
 // The boats in the harbour and the piers they lie at.
-import { type BufferGeometry, Euler, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { type BufferGeometry, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { within } from './plaza.ts';
+import { motorboat, sailboat } from './boats.ts';
+import { Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
 import { Builder, outset, type RGB } from './solids.ts';
 
@@ -20,7 +22,7 @@ export function dryGround(height: (x: number, z: number) => number, buildings: r
   return (x, z) => height(x, z) > -4.2 || (cells.get(`${Math.floor(x / W)},${Math.floor(z / W)}`) ?? []).some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && within(outset(b.o, 3), x, z));
 }
 /** Boats moored along the piers of the map, piers under them. `dry`: land or a building, where no boat can lie. */
-export function harbour(piers: readonly (readonly number[])[], share: number, dry: (x: number, z: number) => boolean): (Mesh | InstancedMesh)[] {
+export function harbour(piers: readonly (readonly number[])[], share: number, dry: (x: number, z: number) => boolean): { piers: Mesh; boats: Scatter[] } {
   const deck = new Builder(), spots: [number, number, number][] = [], SEA = -4.6;
   for (const p of piers) for (let i = 0; i + 3 < p.length; i += 2) {
     const ax = p[i]!, az = p[i + 1]!, bx = p[i + 2]!, bz = p[i + 3]!, L = Math.hypot(bx - ax, bz - az), h = Math.atan2(bz - az, bx - ax); if (L < 2) continue;
@@ -35,7 +37,8 @@ export function harbour(piers: readonly (readonly number[])[], share: number, dr
   const free = spots.filter(([x, z, h]) => { const along = [-4.5, 0, 4.5].map((d) => [x + Math.cos(h) * d, z + Math.sin(h) * d] as const); if (along.some(([u, v]) => dry(u, v)) || along.slice(1).some(([u, v]) => close(u, v, 3.4)) || close(x, z, 4.2)) return false; put(x, z); put(...(along[2] as [number, number])); return true; });
   const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), { key: 'plain-colour' }), q = new Quaternion(), M = new Matrix4();
   const kinds: [boolean, RGB][] = [[true, WHITE], [false, WHITE], [true, [0.03, 0.05, 0.12]], [false, [0.5, 0.47, 0.4]], [true, [0.2, 0.03, 0.03]], [true, [0.45, 0.5, 0.52]]], pick = [0, 1, 0, 1, 2, 0, 3, 1, 0, 5, 1, 4, 0, 2, 1];
-  const boats = kinds.map(([sail, side], k) => { const mine = free.filter((_, i) => pick[(i * 7 + (i >> 4)) % pick.length] === k), b = new InstancedMesh(hull(new Builder(), sail, side), m, mine.length);
-    mine.forEach(([x, z, h], i) => { const s = 0.8 + ((i * 0.37 + k) % 1) * 0.6; b.setMatrixAt(i, M.compose(new Vector3(x, SEA, z), q.setFromEuler(new Euler(0, -h, 0)), new Vector3(s, s, s))); }); b.computeBoundingSphere(); return b; });
-  return [new Mesh(deck.build(), m), ...boats];
+  const boats = kinds.map(([sail, side], k) => { const mine = free.filter((_, i) => pick[(i * 7 + (i >> 4)) % pick.length] === k), matrices = new Float32Array(mine.length * 16);
+    mine.forEach(([x, z, h], i) => { const s = 0.8 + ((i * 0.37 + k) % 1) * 0.6; M.compose(new Vector3(x, SEA, z), q.setFromEuler(new Euler(0, -h, 0)), new Vector3(s, s, s)).toArray(matrices, i * 16); });
+    return new Scatter({ levels: [{ shape: sail ? sailboat(side) : motorboat(side), from: 110 }, { shape: hull(new Builder(), sail, side), from: 0 }], material: m, matrices, colours: new Float32Array(mine.length * 3).fill(1), tall: 16, shadow: false }); });
+  return { piers: new Mesh(deck.build(), m), boats };
 }

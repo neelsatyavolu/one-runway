@@ -112,13 +112,13 @@ export class Airport implements View {
     a.height = height; a.scene.add(mesh, lotsIn.ground);
     await rest(); a.scene.add(cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), homes(estate, height, share(0.5, 1)));
     await rest(); a.scene.add(built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max));
-    await rest(); a.scene.add(...harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)));
+    await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
     await rest(); a.cars = new Cars(roads, height, share(0.4, 1), [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
     await rest(); a.scene.add(portalMesh(portals(roads, CAR_PARK)), newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height));
     await rest(); a.scene.add(yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings));
     await rest(); const planted = [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
-    await rest(); a.scatters = [...lotsIn.cars, hedges(bushes, height, share(0.5, 1)), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
+    await rest(); a.scatters = [...boats, ...lotsIn.cars, hedges(bushes, height, share(0.5, 1)), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps(), ...ROOF_LAMPS.map(([x, z]) => ({ x, y: 20.4 - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));

@@ -18,6 +18,7 @@ const COLOR = /* glsl */ `
     vec2 a = (vWorld.xz - vec2(-1130., -1280.)) / vec2(5120., 2560.), b = (vWorld.xz - vec2(-6760., -6144.)) / vec2(16384., 12288.);
     bool sharp = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.)));
     vec3 roof = sharp ? mix(texture2D(uNear, a).rgb, diffuseColor.rgb, .5) : mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.33))), .4), texture2D(uMid, b).rgb, .16) * (.8 + .4 * texture2D(uNoise, vWorld.xz / 33.).b);
+    roof = mix(roof, vec3(dot(roof, vec3(.34)) + .06), smoothstep(.04, .22, (min(roof.g, roof.b) - roof.r) / max(roof.b, .04))); // the picture leans: where it shows the bay on a roof, the roof is grey
     vec2 at = vWorld.xz; float n = texture2D(uNoise, at / 7.).r, bluish = smoothstep(.02, .3, (roof.b - roof.r) / max(roof.b, .02)) * (1. - smoothstep(.07, .13, dot(roof, vec3(.33)))) * (sharp ? 1. : 0.) * (vColor.a > 2.5 && vColor.a < 3.5 ? 0. : 1.);
     roof *= .82 + .36 * n; roof *= 1. - .16 * stripe(at.x, 3.05, 0., .07) * shown(.3); // sheets of roofing
     // dark blue in the picture is solar panels

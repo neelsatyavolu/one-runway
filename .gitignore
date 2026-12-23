@@ -6,3 +6,4 @@ shots
 data/ksan/raw/homes.json
 data/ksan/raw/streets.json
 data/ksan/raw/lots.json
+__pycache__/
