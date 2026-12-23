@@ -110,7 +110,7 @@ for row in (t1n, t1s):      # keep neighbours at least a 737's span and 4 m apar
         if x < last + 40.5: x = last + 40.5 if last + 40.5 - x < 9 else None
         if x is None or x > 1535: stands.pop(r); continue
         stands[r]['stop'] = (round(x, 1), stands[r]['stop'][1]); last = x
-for i, (x, z) in enumerate([(1614, -401), (1659, -365), (1702, -330)]):   # cargo ramp
+for i, (x, z) in enumerate([(1606.4, -398.4), (1694.4, -327.4)]):   # cargo ramp
     stands[f'K{i+1}'] = dict(stop=(x, z), heading=math.radians(161), span=52, area='cargo')
 for i, x in enumerate((2375, 2415, 2455)):                                # business jets
     stands[f'G{i+1}'] = dict(stop=(x, -262), heading=-math.pi/2, span=24, area='ga')
