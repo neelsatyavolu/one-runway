@@ -1,5 +1,6 @@
 // Traffic on the real roads around the airport. Each car keeps to one lane of one road and starts again at its end.
 import { type BufferGeometry, Group } from 'three';
+import { CarLights } from './carLights.ts';
 import { type Road, midline } from './roads.ts';
 import type { Kind } from './vehicles/builds.ts';
 import { car } from './vehicles/carModel.ts';
@@ -35,27 +36,29 @@ function plain(): BufferGeometry {
   for (const z of [[-0.75, -0.4], [0.4, 0.75]] as [number, number][]) { s.box([2.18, 2.28], [0.55, 0.72], z, LAMP); s.box([-2.28, -2.18], [0.65, 0.82], z, TAIL); } return s.build();
 }
 export class Cars {
-  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[];
+  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[]; private readonly lights: CarLights;
   constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
     this.parked = parked;
     const all = lanes(roads, height); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const total = NAMES.reduce((n, k) => n + KINDS[k].share, 0), pick = (): Kind => { let r = next() * total; return NAMES.find((k) => (r -= KINDS[k].share) < 0) ?? 'sedan'; };
     for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v * (0.88 + next() * 0.24), i: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
+    this.lights = new CarLights(this.cars.length); this.group.add(this.lights.group);
     this.far = new Set3(plain(), this.cars.length + parked.length, false); this.group.add(this.far.mesh);
     for (const k of NAMES) if (KINDS[k].share) { const s = createShape(); KINDS[k].build(s); const set = new Set3(s.build(), MOST_NEAR); this.near.set(k, set); this.group.add(set.mesh); }
   }
   get count(): number { return this.cars.length; }
-  update(dt: number, eye: { x: number; y: number; z: number }): void {
+  update(dt: number, eye: { x: number; y: number; z: number }, pixels: number, ratio: number): void {
+    const lit = this.lights.begin(pixels, ratio);
     this.far.clear(); for (const s of this.near.values()) s.clear();
     const show = (kind: Kind, colour: readonly number[], x: number, y: number, z: number, dx: number, dy: number, dz: number) => { const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; const set = this.near.get(kind)!; (d < NEAR * NEAR && !set.full ? set : this.far).aim(x, y, z, dx, dy, dz, colour); };
     for (const c of this.cars) {
       const l = c.lane; c.s += c.v * dt; if (c.s >= l.length) { c.s %= l.length; c.i = 0; }
       while (c.i < l.ss.length - 2 && l.ss[c.i + 1]! < c.s) c.i++;
       const i = c.i, d = l.ss[i + 1]! - l.ss[i]! || 1, t = c.s - l.ss[i]!, dx = (l.xs[i + 1]! - l.xs[i]!) / d, dy = (l.ys[i + 1]! - l.ys[i]!) / d, dz = (l.zs[i + 1]! - l.zs[i]!) / d;
-      show(c.kind, c.colour, l.xs[i]! + dx * t, l.ys[i]! + dy * t, l.zs[i]! + dz * t, dx, dy, dz);
+      const x = l.xs[i]! + dx * t, y = l.ys[i]! + dy * t, z = l.zs[i]! + dz * t; show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit) this.lights.put(x, y, z, dx, dy, dz);
     }
     for (const p of this.parked) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
-    this.far.done(); for (const s of this.near.values()) s.done();
+    if (lit) this.lights.done(); this.far.done(); for (const s of this.near.values()) s.done();
   }
 }
 /** Rows of parked cars: a corner, how many along x and z, the bays' pitch, and the share that is taken. */

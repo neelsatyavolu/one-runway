@@ -18,9 +18,9 @@ attribute vec3 colour; attribute vec4 look; attribute vec3 aim;
 uniform float uTime, uPixels, uDark, uRatio; uniform vec2 uFog; uniform float uHaze;
 varying vec3 vColour;
 void main() {
-  vec4 view = modelViewMatrix * vec4(position, 1.);
-  gl_Position = projectionMatrix * view;
   vec3 toEye = cameraPosition - position; float away = length(toEye); toEye /= away;
+  // a little toward the eye, so that a lamp's own housing does not cover its glow
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position + toEye * min(.9, away * .1) * step(.75, look.x), 1.);
   float on = 1., t = uTime + look.z * 7.;
   vec3 c = colour;
   if (look.y > 3.5) { float angle = degrees(atan(toEye.y, length(toEye.xz))); c = mix(vec3(6., .3, .15), vec3(5.), smoothstep(look.z - .06, look.z + .06, angle)); }
