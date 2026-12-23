@@ -98,7 +98,9 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
     key: 'city', uniforms: { uNear: { value: near }, uMid: { value: mid } }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.; vec2 gRoom = vec2(0.);', color: COLOR,
     surface: 'roughnessFactor = mix(roughnessFactor, .12, gPane); metalnessFactor = gPane * .35;',
     emissive: `if (uDark > .01 && vSurf.x > -.5) { float r = hash12(gRoom + 11.);
-      float on = step(1. - .26 * uWindows, r); totalEmissiveRadiance += mix(vec3(1., .72, .42), vec3(.85, .92, 1.), step(.75, fract(r * 91.))) * on * gPane * uDark * (.35 + .7 * fract(r * 37.)); }`,
+      // floors are let and cleaned as a whole: most dark, a few lit from end to end, the rest here and there
+      float level = hash12(vec2(gRoom.y, floor(gRoom.x / 40.) + 3.)), house = hash12(vec2(floor(gRoom.x / 90.), 17.)), share = (level < .4 ? .04 : level > .9 ? .85 : .3) * (.35 + 1.1 * house) * uWindows;
+      float on = step(1. - share, r); on = mix(on, share, smoothstep(1.2, 3.6, max(fwidth(vSurf.x), fwidth(vSurf.y)))); totalEmissiveRadiance += mix(vec3(1., .72, .42), vec3(.85, .92, 1.), step(.75, fract(r * 91.))) * on * gPane * uDark * (.35 + .7 * fract(r * 37.)); }`,
   });
   const mesh = new Mesh(g, material); mesh.castShadow = true; mesh.receiveShadow = true;
   return mesh;

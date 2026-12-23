@@ -146,6 +146,7 @@ export function createShape(): Shape {
       band(i, outer - out * 0.05, 1, outer, 0.82, TYRE); // shoulder and side wall
       band(i, outer, 0.82, outer + out * 0.006, 0.6, HUB); // rim
       cap(i, outer + out * 0.006, 0.6, i % 2 === 0 ? HUB : WELL); // spokes
+      if (out > 0) triangle([x, radius, inner], at(i + 1, inner, 1), at(i, inner, 1), TYRE); else triangle([x, radius, inner], at(i, inner, 1), at(i + 1, inner, 1), TYRE); // the back of it
     }
   };
 

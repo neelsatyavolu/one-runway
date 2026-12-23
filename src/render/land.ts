@@ -178,9 +178,10 @@ const COLOR = /* glsl */ `
       float slab = max(smoothstep(131., 133., p.y), max((1. - smoothstep(-152., -150., p.y)), (1. - smoothstep(520., 523., p.x)) * smoothstep(84., 86., p.y)));
       vec2 q = p / 7.62, cell = floor(q);
       float own = hash12(cell);
-      vec3 concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .13 * shown(9.) + n2 * .16 + n3 * .2) * gGrain.g;
+      vec3 concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .19 * shown(9.) + (hash12(floor(q / vec2(5., 3.)) + 9.) - .5) * .1 * shown(20.) + n2 * .16 + n3 * .2) * gGrain.g;
       concrete = mix(concrete, concrete * vec3(1.1, 1.09, 1.07), step(.955, own) * shown(9.)); // slabs replaced later
       vec2 inSlab = (abs(fract(q) - .5)) * 7.62; float rim = max(inSlab.x, inSlab.y);
+      { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.8, .8, .82), step(.93, hash12(bigger + 31.)) * shown(20.)); } // whole bays relaid in another mix
       concrete *= 1. - .1 * smoothstep(3.2, 3.8, rim) * (.5 + n2) * shown(1.5);
       float joint = max(stripe(p.x + .04, 7.62, 0., .08), stripe(p.y + .04, 7.62, 0., .08));
       concrete *= 1. - joint * .6;

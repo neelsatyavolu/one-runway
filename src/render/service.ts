@@ -15,6 +15,7 @@ const MAKE = {
   power: powerUnit, bar: towbar, cone, chock, stand: () => worker(0), walk: () => worker(0, 0.16), signal: () => worker(1),
 };
 type Kind = keyof typeof MAKE;
+const ROUND: ReadonlySet<Kind> = new Set<Kind>(['cone', 'stand', 'walk', 'signal']);
 const MOST: Partial<Record<Kind, number>> = { cone: 420, stand: 200, walk: 160, full: 160, mixed: 160, empty: 160, chock: 60, box: 90 };
 const VEST = [tint(0xc6e02a), tint(0xe8641c), tint(0xd8e63a)] as const, FLEETS = [tint(0xdcdad2), tint(0x2b4c9b), tint(0xd6a90f), tint(0x8d9094)] as const;
 const ease = (k: number) => k * k * (3 - 2 * k);
@@ -24,7 +25,7 @@ const seedOf = (id: string): number => { let h = 7; for (const c of id) h = (h *
 export class Service {
   readonly group = new Group();
   private readonly under = new Contacts(1600);
-  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35)])) as Record<Kind, Set3>;
+  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35, ROUND.has(k) ? 0 : 1)])) as Record<Kind, Set3>;
   private readonly here = new Map<string, number>(); private time = 0;
   constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); this.group.add(this.under.mesh); }
 
