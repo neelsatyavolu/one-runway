@@ -93,3 +93,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - New check (tools/learn.mjs): a beginner who does only what the lesson says, at 1440, 1000 and 390 wide. On a phone the lessons vanished after the first taxi order; fixed. Each lesson now names its plane, says tap or click, and one shows the speed button. (to 03:22)
 - An arrival within a mile of the one ahead breaks off by itself, and crews brake for anything in their way. Random orders now end in 1% of shifts, all but one a takeoff cleared with a plane still on the runway; no taxiway contact in 25 simulated hours of normal play. (to 03:49)
 - Ground across Harbor Drive and between the hangars redrawn from the picture; fuller trees. (to 03:49)
+- The opening view's ground, the runway's east end and the landing-light glow cleaned up; fuller trees to the west. (to 03:54)

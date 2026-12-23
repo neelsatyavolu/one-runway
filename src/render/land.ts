@@ -119,8 +119,8 @@ const COLOR = /* glsl */ `
     vec2 f = abs(p - vec2(1496., -376.)) - vec2(38., 21.), k = abs(p - vec2(1552., -372.)) - vec2(16., 36.);
     e = mix(e, slab, 1. - smoothstep(-.1, .1, max(f.x, f.y))); float lot = 1. - smoothstep(-.1, .1, max(k.x, k.y)); tar = mix(tar, vec3(.52), stripe(p.y + 401., 2.8, 0., .11) * step(4.6, abs(p.x - 1552.)) * step(abs(p.x - 1552.), 10.2) * .85);
     e = mix(e, tar, lot); e = mix(e, vec3(.42, .41, .385), line(max(k.x, k.y) - .1, .16)); c = mix(c, e, in_); }
-  if (p.x > 1260. && p.x < 2100. && p.y > -400. && p.y < -198.) { // round the tower: dry grass over pale earth, a paved yard, worn tracks
-    float yard = smoothstep(1290., 1330., p.x + n2 * 12.) * (1. - smoothstep(2040., 2085., p.x + n2 * 20.)) * smoothstep(-352., -330., p.y + n2 * 8. + smoothstep(1560., 1640., p.x) * 34.) * (1. - smoothstep(-205., -200., p.y));
+  if (p.x > 1160. && p.x < 2100. && p.y > -400. && p.y < -110.) { // round the tower: dry grass over pale earth, a paved yard, worn tracks
+    float yard = smoothstep(1180., 1215., p.x + n2 * 12.) * (1. - smoothstep(2040., 2085., p.x + n2 * 20.)) * smoothstep(-352., -330., p.y + n2 * 8. + smoothstep(1560., 1640., p.x) * 34.) * (1. - smoothstep(-205., -200., p.y - 80. * (1. - smoothstep(1420., 1430., p.x))));
     if (yard > 0.) {
       float straw = smoothstep(.38, .62, texture2D(uNoise, p / 37.).g + n1 * .1), tuft = texture2D(uNoise, p / 3.1).r;
       vec3 e = mix(vec3(.30, .245, .175), vec3(.265, .215, .115) * (.75 + .5 * tuft), straw) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
@@ -140,10 +140,11 @@ const COLOR = /* glsl */ `
     float rw = min(30.5 - abs(p.y), min(p.x, ${RUNWAY.length.toFixed(1)} - p.x));
     float pave = clamp(edge / max(fwidth(edge), .08) + .5, 0., 1.);
     // beside the pavement: dark asphalt islands with green painted margins, as San Diego has them
-    float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. || abs(p.y) < 104. ? 1. : step(-14.5, edge));
+    float movement = smoothstep(-330., -300., p.y) * (1. - smoothstep(182., 188., p.y + step(p.x, 870.) * 60.)) * step(-60., p.x) * step(p.x, 2930.) * (p.x < 2600. || abs(p.y) < 104. ? 1. : step(-14.5, edge)) * mix(1., step(-8.8, edge), step(2790., p.x));
     if (p.x > 2380. && pave < 1. && p.y > 90. && p.y < 250. || p.x > 2300. && pave < 1. && p.y < -100. && p.y > -330.) { // plain earth where the picture has painted edges of its own
       vec3 earth = mix(vec3(.31, .25, .18), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4);
       c = mix(c, earth, max(smoothstep(-15.8, -13.5, edge), p.y < 0. ? .8 * smoothstep(2300., 2360., p.x) * (1. - smoothstep(-150., -110., p.y)) * smoothstep(-270., -245., p.y) : 0.) * step(p.x, 2900.)); }
+    if (pave < 1. && p.x > 2780. && p.x < 2990. && abs(p.y) < 135.) c = mix(c, mix(vec3(.31, .25, .18), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), 1. - smoothstep(2950., 2990., p.x));
     if (pave < 1. && (p.y < -100. && p.y > -330. && p.x > -60. || p.y > 120. && p.y < 420. && p.x > 2150.) && p.x < 2930.) { // painted ground in the picture, beyond the taxiways
       float paint = smoothstep(-.02, .06, (min(c.g, c.b) - c.r) / max(c.r, .02));
       c = mix(c, mix(vec3(.29, .235, .165), vec3(.25, .205, .12), smoothstep(.4, .6, texture2D(uNoise, p / 37.).g)) * mix(1., gGrain.b, .9) * (1. + n2 * .4), paint); }
@@ -247,7 +248,7 @@ const EMISSIVE = /* glsl */ `
   // what the planes' own lights show of the ground ahead of them
   if (uDark > .01 && abs(vWorld.z) < 700.) for (int i = 0; i < 6; i++) {
     vec4 b = uBeams[i]; if (b.w <= 0.) continue; vec2 d = vWorld.xz - b.xy, w = uBeamAt[i].xy; float ahead = dot(d, w), off = dot(d, vec2(-w.y, w.x)), wide = 2.5 + ahead * .2;
-    if (ahead > 0. && ahead < b.z * 3.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .84) * b.w * uDark * smoothstep(2., 14., ahead) * exp(-ahead / b.z) * exp(-off * off / (wide * wide));
+    if (ahead > 0. && ahead < b.z * 3.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .84) * b.w * uDark * smoothstep(2., 14., ahead) * exp(-ahead / b.z) * (1. - smoothstep(b.z * 1.2, b.z * 3., ahead)) * exp(-off * off / (wide * wide));
   }
   // the city at night: streets and yards glow where the picture is pale
   if (uDark > .01 && gWater < .5 && gPave < .5) {
