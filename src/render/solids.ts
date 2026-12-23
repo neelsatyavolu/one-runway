@@ -68,7 +68,8 @@ export class Builder {
   build(): BufferGeometry {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.n), 3));
-    g.setAttribute('color', new BufferAttribute(Float32Array.from({ length: this.tags.length * 4 }, (_, i) => (i % 4 === 3 ? this.tags[i >> 2]! : this.c[(i >> 2) * 3 + (i % 4)]!)), 4)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.u), 2));
+    const c = new Float32Array(this.tags.length * 4); for (let i = 0; i < this.tags.length; i++) { c[i * 4] = this.c[i * 3]!; c[i * 4 + 1] = this.c[i * 3 + 1]!; c[i * 4 + 2] = this.c[i * 3 + 2]!; c[i * 4 + 3] = this.tags[i]!; }
+    g.setAttribute('color', new BufferAttribute(c, 4)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.u), 2));
     g.setIndex(this.p.length / 3 > 65535 ? new BufferAttribute(new Uint32Array(this.ix), 1) : new BufferAttribute(new Uint16Array(this.ix), 1));
     return g;
   }

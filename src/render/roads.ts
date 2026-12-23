@@ -23,8 +23,9 @@ export function midline(r: Road, gap = 6): P3[] {
   }
   if (n) out.push(at(n - 1));
   // iron out the map's corners, keeping both ends where they join other roads
-  let pts = out; for (let pass = 0; pass < 10; pass++) pts = pts.map((q, i) => { const a = pts[i - 1], c = pts[i + 1]; return a && c ? [(a[0] + 2 * q[0] + c[0]) / 4, (a[1] + 2 * q[1] + c[1]) / 4, (a[2] + 2 * q[2] + c[2]) / 4] as const : q; });
-  return pts;
+  const m = out.length, line = [0, 1, 2].map((k) => { const v = new Float64Array(m); for (let i = 0; i < m; i++) v[i] = out[i]![k]!; return v; });
+  for (const v of line) for (let pass = 0; pass < 10; pass++) { let before = v[0]!; for (let i = 1; i + 1 < m; i++) { const here = v[i]!; v[i] = (before + 2 * here + v[i + 1]!) / 4; before = here; } }
+  return out.map((_, i) => [line[0]![i]!, line[1]![i]!, line[2]![i]!] as const);
 }
 /** True where no road runs within `gap` metres. */
 export function offRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, gap: number): (x: number, z: number) => boolean {

@@ -36,7 +36,8 @@ export function lightStreets(lamps: readonly StreetLamp[]): void {
       const k = 1 + dd / 64; light[j * nx + i]! += (1 / (k * Math.sqrt(k))) * (1 - Math.sqrt(dd) / REACH);
     }
   }
-  const t = new DataTexture(Uint8Array.from(light, (v) => Math.min(255, Math.sqrt(v) * 190)), nx, nz, RedFormat, UnsignedByteType);
+  const bytes = new Uint8Array(light.length); for (let i = 0; i < light.length; i++) if (light[i]! > 0) bytes[i] = Math.min(255, Math.sqrt(light[i]!) * 190); // most of it is dark
+  const t = new DataTexture(bytes, nx, nz, RedFormat, UnsignedByteType);
   t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
   shared.uStreets.value = t; shared.uStreetsR.value = new Vector4(x0, z0, nx * PIXEL, nz * PIXEL);
 }
