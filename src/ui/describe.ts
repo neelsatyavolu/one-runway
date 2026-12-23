@@ -21,7 +21,8 @@ export function describe(p: Plane): Line {
     case 'taxiIn': {
       const wants = p.waiting > 0 && p.v < 0.3;
       if (wants) return line(p.routed ? 'Ready to cross' : `Wants gate ${p.stand}`, waited, `Gate ${p.stand}`, true);
-      return line(p.holdPosition ? 'Holding' : p.blockedBy && p.v < 0.3 ? `Behind ${p.blockedBy}` : `To gate ${p.stand}`, `Gate ${p.stand}`, p.routed ? '' : 'No route', !p.routed);
+      const held = p.holdPosition || p.blockedBy && p.v < 0.3;
+      return line(p.holdPosition ? 'Holding' : held ? `Behind ${p.blockedBy}` : `To gate ${p.stand}`, held ? `Gate ${p.stand}` : '', p.routed ? '' : 'No route', !p.routed);
     }
     case 'crossing': return line('Crossing', '', p.arrival ? `Gate ${p.stand}` : '', false, true);
     case 'parked': return line('At the gate', p.stand);
