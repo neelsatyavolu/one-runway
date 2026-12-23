@@ -6,6 +6,18 @@ import type { World } from './world.ts';
 /** `at`: where it leaves the centreline; `need`: the braking that takes, m/s2. */
 export interface Exit { id: string; at: number; need: number }
 
+/** Has a landed plane begun its turn off the centreline? From here on its exit is settled. */
+export function turnedOff(world: World, p: Plane): boolean {
+  if (p.phase !== 'rollout' || !p.exit) return false;
+  return (CONNECTORS[p.exit]!.exits[world.end]!.path[0]![0] - p.x) * direction(world.end) < 4;
+}
+/** The hold line this side of the runway, when the way ahead crosses it and nobody has said so yet. */
+export function crossingAhead(p: Plane) {
+  const d = p.drive!; return p.crossTo ? undefined : d.nodes.find((n, i) => n.id.startsWith('H:') && n.s > d.s + 1 && d.nodes[i + 1]?.id.startsWith('H:'));
+}
+/** At that line or rolling up to it with nobody in between: only then can it be told to cross. */
+export const atCrossing = (p: Plane): boolean => { const n = crossingAhead(p); return !!n && !p.blockedBy && n.s - p.drive!.s < 90; };
+
 /** Nearest first. */
 export function openExits(world: World, p: Plane, brake: number): Exit[] {
   const d = direction(world.end);

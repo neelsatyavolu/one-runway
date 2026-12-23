@@ -1,6 +1,7 @@
 // What the controller can say to a plane right now, and what the pilot answers.
 import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
 import { CONNECTORS } from '../sim/network.ts';
+import { atCrossing, turnedOff } from '../sim/exits.ts';
 import type { Plane, SpeedMode } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
@@ -47,12 +48,12 @@ export function commandsFor(world: World, p: Plane): Command[] {
       out.push(C('around', '9', 'Go around', { danger: true }));
       break;
     case 'flare': case 'rollout':
-      out.push(C('exit', '7', 'Choose exit', { opens: 'exits', main: !p.exitChosen }));
+      if (!turnedOff(world, p)) out.push(C('exit', '7', 'Choose exit', { opens: 'exits', main: !p.exitChosen }));
       if (!p.hustle) out.push(C('expedite', '2', 'Expedite'));
       out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi route', { opens: 'routes' }));
       break;
     case 'taxiIn': case 'taxiOut': case 'crossing': {
-      const next = p.phase === 'taxiIn' && crossingAhead(p);
+      const next = p.phase !== 'crossing' && (p.routed || world.scenario.assist) && atCrossing(p);
       if (next) out.push(C('cross', '1', 'Cross runway', { main: p.v < 1 }));
       if (p.phase !== 'crossing') {
         out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi to gate', { opens: 'routes', main: !p.routed && p.arrival && !next }));
@@ -71,11 +72,6 @@ export function commandsFor(world: World, p: Plane): Command[] {
     default: break;
   }
   return out;
-}
-
-function crossingAhead(p: Plane): boolean {
-  const d = p.drive!;
-  return !p.crossTo && d.nodes.some((n, i) => n.id.startsWith('H:') && n.s > d.s && d.nodes[i + 1]?.id.startsWith('H:'));
 }
 
 const SPEED_TALK: Record<SpeedMode, [string, string]> = {
@@ -130,7 +126,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     }
     case 'expedite':
       p.hustle = true;
-      if (p.phase === 'rollout') {
+      if (p.phase === 'rollout' && !turnedOff(world, p)) {
         const sooner = p.exitChosen ? undefined : world.exits(p, 2.7)[0];
         if (sooner && !world.blocks.ownerOf(`n:H:${sooner.id}`)) { p.exit = sooner.id; world.chosenIn.delete(me); }
         world.buildRollout(p);
@@ -139,7 +135,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     case 'taxi': {
       const list = world.taxiChoices(p), pick = list.find((c) => c.id === choice) ?? (choice ? undefined : list[0]);
       if (!pick) return { ok: false, text: 'That route is no longer open' };
-      const early = p.arrival && p.phase !== 'taxiIn';
+      const early = p.arrival && p.phase !== 'taxiIn' && !turnedOff(world, p);
       if (!early) {
         const by = world.routeBlocked(p, pick.route);
         if (by) return { ok: false, text: `Blocked by ${by}: they would meet head-on` };
@@ -167,9 +163,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       p.takeoff = true; p.hustle = true; p.delay = Math.min(p.delay, 0.6);
       return said(`runway ${end}, cleared immediate takeoff`, `rolling ${end}`);
     case 'cancel':
-      p.takeoff = false; p.hustle = false;
-      if (p.phase === 'entering') p.drive!.stopAt = Math.max(p.lineupSpot, p.drive!.s + (p.v * p.v) / 1.6);
-      return said('hold position, cancel takeoff', 'holding position');
+      return world.cancelTakeoff(p) ? said('hold position, cancel takeoff', 'holding position') : said('cancel takeoff, line up and wait', 'lining up and waiting');
   }
 }
 export const DEFAULT_BASE = BASE;

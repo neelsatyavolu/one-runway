@@ -79,7 +79,7 @@ def seg_dist(p, a, b):
 def near_term(p): return min(seg_dist(p, r[i-1], r[i])[0] for r in term for i in range(1, len(r)))
 
 stands = {}
-WIDE = {'47': 66, '48': 66, '50': 52, '51': 66, '43': 42, '41': 42, '35': 42, '22': 42}
+WIDE = {'47': 66, '48': 66, '50': 52, '51': 66, '43': 42, '41': 38, '35': 42, '22': 42}
 SKIP = {'50A', '20', '21', '22', '23', '25', '30', '35', '33', '34', '36', '46'}   # overlap a neighbour, or leave no room to push back
 for e in els:
     if tag(e).get('aeroway') != 'parking_position': continue
