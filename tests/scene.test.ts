@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe as group, expect, it, vi } from 'vitest';
 import { Game } from '../src/game.ts';
 import { park } from '../src/render/cars.ts';
+import { outline } from '../src/render/apron.ts';
 import { PALMS, openRoof, underRoofs } from '../src/render/landside.ts';
 import { clearOfWings } from '../src/render/clear.ts';
 import { MASTS } from '../src/render/lights.ts';
@@ -79,4 +80,7 @@ group('what stands on the ground', () => {
     expect(PALMS.length / 3).toBeGreaterThan(40);
   });
   it('knows a gate is not clear', () => { for (const s of Object.values(STANDS)) expect(clearOfWings(...s.stop)).toBe(false); });
+});
+it('gate lines never run into the next gate', () => {
+  for (const s of Object.values(STANDS)) if (s.area !== 'ga') { const runs = outline(s); expect(runs.length, s.id).toBeGreaterThan(0); expect(runs.flat().length, s.id).toBeGreaterThan(40); }
 });

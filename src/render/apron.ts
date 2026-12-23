@@ -64,10 +64,26 @@ function taxiLines(b: Paint): void {
   }
 }
 
+/** The ground one parked plane needs, open towards the taxilane. */
+function envelope(s: Stand): P2[] {
+  const c = Math.cos(s.heading), n = Math.sin(s.heading), at = (f: number, r: number): P2 => [s.stop[0] + c * f - n * r, s.stop[1] + n * f + c * r], wing = s.span / 2 + 2.5, tail = s.span > 45 ? -54 : -36;
+  return [at(tail, wing), at(-11, wing), at(-2, 6.2), at(6.5, 6.2), at(6.5, -6.2), at(-2, -6.2), at(-11, -wing), at(tail, -wing)];
+}
+const inside = ([x, z]: P2, o: readonly P2[]): boolean => { let on = false; o.forEach(([ax, az], i) => { const [bx, bz] = o[(i + 1) % o.length]!; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) on = !on; }); return on; };
+/** The red line round a stand, less whatever falls inside the next one, so that two gates close together share a corner instead of crossing. */
+export function outline(s: Stand): P2[][] {
+  const edge = envelope(s), near = Object.values(STANDS).filter((t) => t !== s && t.area !== 'ga' && Math.hypot(t.stop[0] - s.stop[0], t.stop[1] - s.stop[1]) < 130).map(envelope), runs: P2[][] = [[]];
+  for (let i = 1; i < edge.length; i++) {
+    const [a, c] = [edge[i - 1]!, edge[i]!], n = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 0.5);
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) { const q: P2 = [a[0] + ((c[0] - a[0]) * k) / n, a[1] + ((c[1] - a[1]) * k) / n]; if (near.some((o) => inside(q, o))) { if (runs[runs.length - 1]!.length) runs.push([]); } else runs[runs.length - 1]!.push(q); }
+  }
+  return runs.filter((r) => r.length > 3);
+}
+
 /** Around one stand: lead-in, stop marks, the red line vehicles stay behind, boxes for equipment, wear. */
 function gate(b: Paint, s: Stand): void {
   const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], at = (f: number, r: number): P2 => [s.stop[0] + d[0] * f - d[1] * r, s.stop[1] + d[1] * f + d[0] * r];
-  const node = NODES[s.node]!, back = Math.hypot(node[0] - s.stop[0], node[1] - s.stop[1]), wing = s.span / 2 + 2.5, big = s.span > 45;
+  const node = NODES[s.node]!, back = Math.hypot(node[0] - s.stop[0], node[1] - s.stop[1]);
   // rubber along the wheels' tracks, oil where engines and noses stand
   for (const r of [-3.1, 0, 3.1]) b.smear(at(-back * 0.85, r), at(r ? -14 : 1, r), r ? 2.2 : 1.3, RUBBER, 0.012, 0.34);
   for (const [f, r, k] of [[-1, 0, 2.4], [-17, -5.5, 2.6], [-17, 5.5, 2.6], [-3, 0.6, 1.1], [-15, 0, 3]] as const) b.spot(...at(f, r), k, RUBBER, 0.014, 0.4);
@@ -76,9 +92,7 @@ function gate(b: Paint, s: Stand): void {
   if (s.area === 'ga') return;
   // stop bars for the types that use the stand
   for (const f of [0, -1.6, -3.4]) b.strip([at(f, -1.4), at(f, 1.4)], 0.22, YELLOW, 0.028);
-  const tail = big ? -54 : -36, nose = 6.5, shoulder = -5;
-  const edge: P2[] = [at(tail, wing), at(shoulder - 6, wing), at(shoulder + 3, 6.2), at(nose, 6.2), at(nose, -6.2), at(shoulder + 3, -6.2), at(shoulder - 6, -wing), at(tail, -wing)];
-  for (let i = 1; i < edge.length; i++) { b.strip([edge[i - 1]!, edge[i]!], 0.56, WHITE, 0.022, 0.85); b.strip([edge[i - 1]!, edge[i]!], 0.3, RED, 0.028); }
+  for (const run of outline(s)) { b.strip(run, 0.56, WHITE, 0.022, 0.85); b.strip(run, 0.3, RED, 0.028); }
   // where the bridge's wheels travel nothing may stand
   const x0 = -4, x1 = 5, y0 = -14.6, y1 = -8.2; for (let k = 0; k < 9; k++) b.strip([at(x0 + k, y0), at(Math.min(x1, x0 + k + 2.4), y1)], 0.16, RED, 0.024, 0.85);
   b.strip([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1), at(x0, y0)], 0.18, RED, 0.026, 0.95);
