@@ -20,7 +20,7 @@ type RGB = [number, number, number];
 const VERTEX = /* glsl */ `
 attribute vec3 colour; attribute vec4 look; attribute vec3 aim;
 uniform float uTime, uPixels, uDark, uRatio, uGap; uniform vec2 uFog; uniform float uHaze;
-varying vec3 vColour;
+varying vec3 vColour; varying float vBig;
 void main() {
   vec3 toEye = cameraPosition - position; float away = length(toEye); toEye /= away;
   // a little toward the eye, so that a lamp's own housing does not cover its glow
@@ -38,16 +38,18 @@ void main() {
   float depth = uFog.x * away * (abs(cameraPosition.y - position.y) > .5 ? uFog.y * abs(exp(-max(cameraPosition.y, 0.) / uFog.y) - exp(-max(position.y, 0.) / uFog.y)) / abs(cameraPosition.y - position.y) : 1.);
   float px = look.x * uPixels / max(1., away);
   float size = clamp(px * (2.2 + 2.6 * glare), mix(1.7, 2.6, uDark) + 4. * glare, 46.);
+  vBig = smoothstep(7., 20., size); // near enough to show a glow rather than a point
   // through fog a lamp loses its edge and grows a glow
   float murk = 1. - exp(-depth); size *= 1. + 1.6 * murk;
   gl_PointSize = on * light > .004 ? size * uRatio : 0.;
   vColour = c * on * light * mix(mix(.3, .62, uDark), 1., clamp(px, 0., 1.)) * exp(-depth * .62) * exp(-away * uHaze * .5) * (1. + 1.4 * glare);
 }`;
 const FRAGMENT = /* glsl */ `
-varying vec3 vColour;
+varying vec3 vColour; varying float vBig;
 void main() {
   float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard;
-  gl_FragColor = vec4(vColour * ((1. - smoothstep(.16, .55, r)) + (1. - r) * (1. - r) * .2), 1.);
+  float edge = 1. - r, point = (1. - smoothstep(.16, .55, r)) + edge * edge * .2, glow = exp(-r * r * 60.) * 1.1 + exp(-r * r * 9.) * .1 * edge;
+  gl_FragColor = vec4(vColour * mix(point, glow, vBig), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -95,9 +97,10 @@ export class AirfieldLights {
     for (const z of [-40, 40]) s.put([t27 + 8, 1, z], [12, 12, 13], 1.3, 2, 0, [1, 0.1, 0], 0.5);
     for (let k = 1; k <= 11; k++) { const x = t09 - k * 61; for (let z = -6; z <= 6; z += 3) s.put([x, x < -90 ? 3 : 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); if (k > 7) s.put([x, 3.4, 0], [10, 10, 11], 1.1, 2, -k * 0.018, [-1, 0.06, 0], 0.3); if (k === 5) for (const z of [-26, -23, -20, -17, 17, 20, 23, 26]) s.put([x, 0.6, z], WHITE, 0.55, 0, 0, [-1, 0.06, 0], 0.15); }
     // blue along every edge of the taxiways, not where two mapped pieces of pavement meet
+    const blue: [number, number][] = [];
     for (const poly of airfield.pavement as number[][][]) { let run = 0; for (let i = 0; i < poly.length; i++) {
       const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue; const nx = (-(b[1]! - a[1]!) / len) * 3, nz = ((b[0]! - a[0]!) / len) * 3;
-      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200 && ![1, 0.12].some((k) => paved(x + nx * k, z + nz * k) && paved(x - nx * k, z - nz * k))) s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); }
+      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (Math.abs(z) > 36 && z > -215 && z < 200 && ![1, 0.12].some((k) => paved(x + nx * k, z + nz * k) && paved(x - nx * k, z - nz * k)) && !blue.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)) { blue.push([x, z]); s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); } }
       run = (run + len) % 26;
     } }
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) s.put([c.hold[0] + side * (15 + k), 0.7, c.hold[1]], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5);

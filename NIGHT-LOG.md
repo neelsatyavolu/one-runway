@@ -102,3 +102,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - A three-plane lock-up at B9 that could end a shift's traffic is gone (one run: 22 landings an hour, was 5); trouble in 100 simulated hours 18 -> 13. (to 04:36)
 - Interface bug hunt by Codex: 10 findings, all fixed (hidden orders no longer answer to number keys, mute survives a restart, holding Space pauses once, voices stop on pause, replay stays in range and starts from the keyboard, bad saved data is ignored). Every notable moment on the results sheet can be clicked to watch it. (to 04:37)
 - The bay is alive: sails, yachts, a ferry and a grey ship under way with wakes, lit at night. Hotels are cream with balconies, big roofs carry plant, night windows light whole rooms. (to 04:42)
+- Floodlights are lamps with a glow, not white pills; no doubled taxiway lights. (to 04:44)
