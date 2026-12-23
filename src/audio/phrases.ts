@@ -57,7 +57,7 @@ export function pieces(text: string, side: Side, plane: string): Piece[] | null 
   rest = rest.replace(/[A-Z]{3}\d+/g, 'traffic').replace(/^[,\s]+/, '').replace(/[,\s]+$/, '');
   while (rest) {
     const low = rest.toLowerCase(), p = ORDER[side].find((q) => low.startsWith(q) && !/^\w/.test(rest.slice(q.length)));
-    const key = p ?? /^gate [A-Z]?\d+\b/.exec(rest)?.[0] ?? /^[A-Z]\d{0,2}\b/.exec(rest)?.[0]; if (!key) return null;
+    const key = p ?? /^gate [A-Z]?\d+\b/i.exec(rest)?.[0].replace('Gate', 'gate') ?? /^[A-Z]\d{0,2}\b/.exec(rest)?.[0]; if (!key) return null;
     rest = rest.slice(key.length).replace(/^[,\s]+/, ''); out.push({ key: rest || last ? key : `${key}.` });
   }
   if (last) out.push({ key: 'last', flight: plane });
