@@ -11,12 +11,14 @@ const lin = (v: number) => Math.pow(v / 255, 2.2);
 const WALLS: readonly RGB[] = [[0.62, 0.58, 0.5], [0.52, 0.47, 0.4], [0.7, 0.68, 0.63], [0.45, 0.42, 0.38], [0.58, 0.5, 0.42], [0.36, 0.36, 0.37]];
 const TOWERS: readonly RGB[] = [[0.16, 0.22, 0.27], [0.5, 0.48, 0.44], [0.3, 0.34, 0.37], [0.62, 0.6, 0.56], [0.2, 0.2, 0.22], [0.42, 0.3, 0.24]];
 
+const HOTEL: RGB = [0.72, 0.68, 0.6];
+
 const COLOR = /* glsl */ `
   if (vSurf.x < -.5) {
     vec2 a = (vWorld.xz - vec2(-1130., -1280.)) / vec2(5120., 2560.), b = (vWorld.xz - vec2(-6760., -6144.)) / vec2(16384., 12288.);
     bool sharp = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.)));
     vec3 roof = sharp ? mix(texture2D(uNear, a).rgb, diffuseColor.rgb, .5) : mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.33))), .4), texture2D(uMid, b).rgb, .16) * (.8 + .4 * texture2D(uNoise, vWorld.xz / 33.).b);
-    vec2 at = vWorld.xz; float n = texture2D(uNoise, at / 7.).r, bluish = smoothstep(.02, .3, (roof.b - roof.r) / max(roof.b, .02)) * (1. - smoothstep(.07, .13, dot(roof, vec3(.33)))) * (sharp ? 1. : 0.);
+    vec2 at = vWorld.xz; float n = texture2D(uNoise, at / 7.).r, bluish = smoothstep(.02, .3, (roof.b - roof.r) / max(roof.b, .02)) * (1. - smoothstep(.07, .13, dot(roof, vec3(.33)))) * (sharp ? 1. : 0.) * (vColor.a > 2.5 && vColor.a < 3.5 ? 0. : 1.);
     roof *= .82 + .36 * n; roof *= 1. - .16 * stripe(at.x, 3.05, 0., .07) * shown(.3); // sheets of roofing
     // dark blue in the picture is solar panels
     vec2 cell = vec2(1.05, 1.95); float frame = max(stripe(at.x, cell.x, 0., .06), stripe(at.y, cell.y, 0., .06)), walk = stripe(at.y, cell.y * 4., 0., .9);
@@ -37,7 +39,7 @@ const COLOR = /* glsl */ `
     if (kind > 2.5 && kind < 3.5) { // slab edge and rail in front of a shaded room
       float slab = stripe(v, 3.2, 0., .3), rail = stripe(v, 3.2, .3, 1.25) * step(.1, f.x) * step(f.x, .9); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15, slab); pane *= 1. - .55 * rail; diffuseColor.rgb *= 1. - .3 * (1. - slab) * step(.1, f.x) * step(f.x, .9) * fade; }
     if (kind > 3.5) { diffuseColor.rgb *= 1. - .2 * stripe(u, .6, 0., .12); float door = step(.3, f.x) * step(f.x, .74) * step(v, 4.6) * step(.35, hash12(vec2(id.x, 2.))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43) * (1. - .2 * stripe(v, .5, 0., .06)), door * fade); float band = step(6.2, v) * step(v, 7.2) * step(.55, hash12(vec2(id.x, 7.))); pane = band * .8; }
-    vec3 glass = vec3(.03, .043, .052) * (.6 + .9 * r); gPane = pane;
+    vec3 glass = vec3(.03, .043, .052) * (.6 + .9 * r); gPane = pane; gRoom = kind > .5 && kind < 1.5 ? vec2(floor(u / 3.6), id.y) : id;
     diffuseColor.rgb = mix(diffuseColor.rgb, glass, pane);
   }
 `;
@@ -45,6 +47,18 @@ const plot = (p: readonly [number, number][]): number => Math.abs(p.reduce((n, [
 const TILES: readonly RGB[] = [[0.3, 0.13, 0.075], [0.2, 0.17, 0.145], [0.34, 0.17, 0.1], [0.26, 0.245, 0.23], [0.16, 0.15, 0.145]];
 /** A tank rather than a house: nothing square about it. */
 const round = (p: readonly [number, number][], area: number): boolean => p.length > 7 && (4 * Math.PI * area) / p.reduce((n, q, i) => n + Math.hypot(q[0] - p[(i + 1) % p.length]![0], q[1] - p[(i + 1) % p.length]![1]), 0) ** 2 > 0.93;
+const within = (x: number, z: number, p: readonly [number, number][]): boolean => { let odd = false; p.forEach(([ax, az], i) => { const [bx, bz] = p[(i + 1) % p.length]!; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd; }); return odd; };
+const some = (n: number): number => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+/** Air handlers, ducts and a stair head: what stands on every large flat roof. */
+function plant(b: Builder, p: readonly [number, number][], area: number, y: number, seed: number): void {
+  const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]), x0 = Math.min(...xs), z0 = Math.min(...zs), w = Math.max(...xs) - x0, d = Math.max(...zs) - z0, [a, c] = p.reduce((m, q, i) => { const r = p[(i + 1) % p.length]!; return Math.hypot(r[0] - q[0], r[1] - q[1]) > Math.hypot(m[1]![0] - m[0]![0], m[1]![1] - m[0]![1]) ? [q, r] : m; }, [p[0]!, p[1]!]);
+  const turn = Math.atan2(c![1] - a![1], c![0] - a![0]), want = Math.min(9, 2 + Math.floor(area / 650)), keep = b.tag; b.tag = 9;
+  for (let k = 0, put = 0; k < 40 && put < want; k++) {
+    const x = x0 + some(seed + k * 3.1) * w, z = z0 + some(seed + k * 5.7 + 9) * d; if (![[0, 0], [6, 6], [-6, 6], [6, -6], [-6, -6]].every(([u, v]) => within(x + u!, z + v!, p))) continue;
+    const s = some(seed + k * 1.9 + 4), grey = 0.34 + 0.3 * some(k + seed), tone: RGB = [grey, grey, grey * 0.97]; b.box(x, y, z, 2.6 + s * 4, 1.4 + s * 1.4, 2.2 + s * 1.6, tone, turn); if (put++ % 3 === 0) b.box(x + Math.cos(turn) * 4, y + 0.4, z + Math.sin(turn) * 4, 6, 0.7, 0.8, tone, turn);
+  }
+  b.tag = keep;
+}
 /** Four walls under a hipped roof. */
 function house(b: Builder, p: readonly [number, number][], y0: number, y1: number, wall: RGB, n: number): void {
   const eave = y1 - 1.6, tile = TILES[n % TILES.length]!; b.prism(p, y0, eave, wall, tile, n % 97);
@@ -66,11 +80,13 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
     if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40 || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
-    const wall: RGB = t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
-    const area = plot(pts), kind = t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
+    const hotel = t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
+    const wall: RGB = hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
+    const area = plot(pts), kind = hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
     if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i); return; }
     b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97);
+    if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - 1400, pts[0]![1]) < 5200) plant(b, pts, area, t.y + t.h, i);
     // a plant room or a crown, so towers do not end in a bare slab
     if (t.h > 34) {
       const cx = pts.reduce((n, p) => n + p[0], 0) / pts.length, cz = pts.reduce((n, p) => n + p[1], 0) / pts.length, s = i % 2 ? 0.55 : 0.75;
@@ -79,9 +95,9 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   });
   const g = b.build();
   const material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.8 }), {
-    key: 'city', uniforms: { uNear: { value: near }, uMid: { value: mid } }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.;', color: COLOR,
+    key: 'city', uniforms: { uNear: { value: near }, uMid: { value: mid } }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.; vec2 gRoom = vec2(0.);', color: COLOR,
     surface: 'roughnessFactor = mix(roughnessFactor, .12, gPane); metalnessFactor = gPane * .35;',
-    emissive: `if (uDark > .01 && vSurf.x > -.5) { vec2 id = floor(vec2(vSurf.x / 3.6, vSurf.y / 3.5)); float r = hash12(id + floor(vWorld.xz / 60.) * 17.);
+    emissive: `if (uDark > .01 && vSurf.x > -.5) { float r = hash12(gRoom + 11.);
       float on = step(1. - .26 * uWindows, r); totalEmissiveRadiance += mix(vec3(1., .72, .42), vec3(.85, .92, 1.), step(.75, fract(r * 91.))) * on * gPane * uDark * (.35 + .7 * fract(r * 37.)); }`,
   });
   const mesh = new Mesh(g, material); mesh.castShadow = true; mesh.receiveShadow = true;

@@ -15,6 +15,7 @@ import { AirfieldLights, MAST_GAP, approachFrames, mastMesh } from './lights.ts'
 import { marks } from './marks.ts';
 import { RouteLines } from './route.ts';
 import { harbour } from './harbour.ts';
+import { Sailing } from './sailing.ts';
 import { Service } from './service.ts';
 import { Smoke } from './smoke.ts';
 import { shared } from './shared.ts';
@@ -60,7 +61,7 @@ export class Airport implements View {
   private height: (x: number, z: number) => number = () => 0;
   private readonly bridges = new JetBridges();
   private tower: Mesh | null = null;
-  private cars: Cars | null = null;
+  private cars: Cars | null = null; private sailing: Sailing | null = null;
   private lights: AirfieldLights | null = null;
   private readonly routes = new RouteLines();
   private spots = new Map<string, Spot>();
@@ -99,6 +100,7 @@ export class Airport implements View {
     a.height = height; a.scene.add(mesh, cityMesh({ ...things, buildings: [...things.buildings, ...estate.blocks.map((b) => ({ ...b, y: height(b.p[0]!, b.p[1]!), k: 1 }))] }, near, mid), streets(lanes, height), carParks(lots, height, quality === 'low' ? 0.4 : 1), homes(estate, height, quality === 'low' ? 0.5 : 1), built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, ...harbour(things.piers, quality === 'low' ? 0.4 : 1), mastMesh(), approachFrames(), apron(), ...marks(max), ...trees([...things.trees, ...yardTrees(estate, height)], PALMS, quality === 'low' ? 0.35 : 1));
     a.cars = new Cars(roads, height, quality === 'low' ? 0.4 : 1, [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group, newRoads(roads, around, height), newRoads(YARD_ROADS, () => true, height), yard(), cargo(), plaza(), landside(things.buildings), ...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], quality === 'low' ? 150 : 520), ...beds(verge, offRoads(roads, verge, 2), VERGE, quality === 'low' ? 90 : 420));
     const lamps = streetLamps(roads, height, apronOrKerb, quality === 'low' ? 80 : 46); lightStreets(lamps); a.scene.add(lampPosts(lamps));
+    a.sailing = new Sailing(); a.scene.add(a.sailing.group);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...plazaLamps()], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     progress(1, 'Ready');
     return a;
@@ -137,7 +139,7 @@ export class Airport implements View {
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, game.rest, c.position, pixels, this.tick, this.quality === 'low' ? 0.6 : 1);
     const moved = game.paused ? 0 : dt * game.speed;
-    this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels); this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio());
+    this.bridges.update(w, moved); this.service.update(w, moved); this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio());
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     c.updateMatrixWorld();
