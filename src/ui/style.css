@@ -191,4 +191,15 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .radio > :not(:last-child) { display: none; } .board .strip .side { display: none; }
 }
 @media (max-width: 560px) and (max-height: 700px) { .card.low { max-height: 50vh; } }
+/* a phone held sideways: one bar, and the rest of the little height for the airport */
+@media (max-height: 500px) and (min-width: 561px) {
+  .top { height: 44px; flex-wrap: nowrap; gap: 0 8px; padding: 0 8px; } .top .rwy, .top .grow, .top .weather { display: none; } .top .clock, .top .score { font-size: 16px; } .top .score { min-width: 4ch; } .top .tools { gap: 0; }
+  .views { order: 0; flex: 1; width: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; } .views .own { position: static; } .mine { top: 48px; right: 8px; }
+  .board, .alert, .points { top: 52px; } .board { left: 8px; max-height: calc(100% - 136px); } .quiet { top: 92px; }
+  .mini { right: 8px; flex-direction: row; width: min(560px, 76vw); } .mini .pane { flex: 1; min-width: 0; } .mini .pane + .pane { border-top: 0; border-left: 1px solid #3b4d49; } #hud:has(.card:not([hidden])) .mini { display: none; }
+  #hud:has(.coach:not([hidden])) .mini { display: none; }
+  .coach { font-size: 14px; padding: 8px 12px; left: auto; right: 8px; transform: none; width: min(440px, 60vw); } .coach b { font-size: 16px; }
+  .radio { left: 8px; } .radio > :not(:last-child), #hud:has(.mini:not(.folded)) .radio, #hud:has(.board .group:not([hidden])) .radio { display: none; } .shift .best { display: none; }
+  .title { grid-template-columns: 1fr minmax(300px, 46%); align-content: start; align-items: start; gap: 12px 24px; padding: 16px; overflow: auto; } .title > div:first-child { display: block; } .title .fine { margin: 12px 0 0; } .title h1 { font-size: 48px; } .title .lead { font-size: 16px; margin-top: 12px; }
+}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
