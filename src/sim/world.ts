@@ -144,7 +144,8 @@ export class World {
       if (p.id === id || !p.exit) continue;
       const soon = (p.phase === 'final' && p.cleared && p.air!.threshold - p.air!.s < 3400) || p.phase === 'flare' || p.phase === 'rollout';
       if (!soon) continue;
-      const { near, way } = this.exitBlocks(p);
+      // one that has had to stop there keeps the whole of its way: nobody new sets out across it
+      const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null, { near, way } = stuck ? { near: claimOf(p).ahead, way: claimOf(p).ahead } : this.exitBlocks(p);
       // whoever already stands on its way to the gate has to be let out first
       if (near.includes(block) && !way.some((b) => this.blocks.blocker(b, p.id) === id)) return p.id;
     }

@@ -85,3 +85,4 @@ runway, where the map left a painted gap. Score targets still fit. Speed measure
 - Following a plane at its gate starts from the ramp side, not over the roof. (to 02:35)
 - Outside review of the night's scenery (Codex, Grok): 8 findings, 7 fixed; not changed: automatic quality keeps parked cars and homes when it drops to low.
 - 310 buildings and their trees stood up to 30 m above the drawn hillside and looked like tower blocks: now on the ground. Approach lights over the bay stand on proper frames. (to 02:47)
+- A landed plane that has to stop on the runway keeps its whole way in: stays over four minutes 12 -> 7 in 160 simulated hours. (to 02:50)
