@@ -11,6 +11,7 @@ import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
 import { Fleet } from './fleet.ts';
 import { get } from './early.ts';
+import { Rest } from './rest.ts';
 import { landMesh, picture } from './land.ts';
 import { AirfieldLights, MAST_GAP, approachFrames, mastMesh } from './lights.ts';
 import { marks } from './marks.ts';
@@ -132,6 +133,7 @@ export class Airport implements View {
   setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
   setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 0) : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
   private auto = false; private pace = new Pace(); private rung = 0;
+  private readonly rest = new Rest(); private lit: readonly P2[] | null = null;
   private ease(dt: number): void {
     if (!this.auto || document.hidden) return; const by = this.pace.feed(dt);
     if (by && this.rung < STEPS.length - 1) { this.rung = Math.min(STEPS.length - 1, this.rung + by); this.resize(); }
@@ -143,13 +145,14 @@ export class Airport implements View {
     m.needsUpdate = this.tick % (dark ? 60 : every) === 0;
   }
   resize(): void {
+    this.rest.wake();
     this.renderer.setPixelRatio(ratioAt(this.rung, devicePixelRatio)); this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     // on a phone the strips cover the lower half: aim at the middle of what is left
     if (innerWidth <= 560) this.camera.setViewOffset(innerWidth, innerHeight, 0, Math.round(innerHeight * 0.15), innerWidth, innerHeight); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
-  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[], from = 0): void { this.routes.set(on, others, from); }
+  setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[], from = 0): void { if (on !== this.lit) this.rest.wake(); this.lit = on; this.routes.set(on, others, from); }
 
   draw(game: Shown, dt: number): void {
     const w = game.seen, c = this.camera;
@@ -158,7 +161,9 @@ export class Airport implements View {
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
     if (!game.selected && this.chosen) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
-    this.cameras.update(w, dt, this.height); MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
+    this.cameras.update(w, dt, this.height);
+    const q = c.quaternion, at = c.position; if (this.rest.idle(game.paused, [at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.fov, w.time])) return;
+    MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail);

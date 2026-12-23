@@ -121,9 +121,11 @@ stage.addEventListener('dblclick', (e) => {
 addEventListener('resize', () => view?.resize());
 document.addEventListener('visibilitychange', () => { if (game && document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });
 
+const touch = matchMedia('(pointer: coarse)').matches;
 let last = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame); // first, so one bad frame cannot stop the game
+  if (touch && now - last < 10) return; // 60 a second is plenty on a phone, and keeps it cool
   const dt = Math.max(0, now - last) / 1000; last = now; // a frame can have begun before the clock was first read
   if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
