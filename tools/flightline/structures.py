@@ -13,7 +13,7 @@ BUILT = os.environ['BUILT']; OUT = sys.argv[1]; WORLD = GAME + '/public/world-sf
 TILE, STEP, AREA = 512, 64, (-1500, -1500, 3900, 2700)
 SIZES = (2.4, .8, .25)  # a part's width in metres: which of four runs it goes in
 # material -> (which program, its number there); the numbers are read by src/render/structures.ts
-SOLID = ['metal_white', 'metal_dark', 'jetbridge_metal', 'concrete_structure', 'roof_metal', 'rail', 'deck_road', 'paint_white', 'paint_red', 'paint_yellow', 'lamp_glow', 'roof_solar', 'roof_membrane']
+SOLID = ['metal_white', 'metal_dark', 'jetbridge_metal', 'concrete_structure', 'roof_metal', 'rail', 'deck_road', 'paint_white', 'paint_red', 'paint_yellow', 'lamp_glow', 'roof_solar', 'roof_membrane', 'sign_green']
 WALL = ['facade_glass', 'facade_hall', 'facade_terminal', 'facade_panel', 'facade_concrete', 'facade_hangar', 'facade_metal', 'facade_frosted', 'facade_brick', 'glass_tower', 'roof_glass']
 WHERE = {**{m: (0, i) for i, m in enumerate(SOLID)}, **{m: (1, i) for i, m in enumerate(WALL)}, 'roof_fresh': (2, 0)}
 
@@ -39,7 +39,7 @@ def there(p): p = np.asarray(p, float).reshape(-1, 3); q = ours(p[:, [0, 2]]); r
 stalls = json.load(open(BUILT + '/vectors.json'))['parking_stalls']; BAYS = there([s['pos'] for s in stalls])
 
 # ---- the roofs' pictures, half size, on one sheet
-SKIP = ('ring', 'pylons', 'streets'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in os.environ.get('BRIDGES', '').split()]
+SKIP = ('ring', 'pylons'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in os.environ.get('BRIDGES', '').split()]
 docs = {f: load(f) for f in files}; sheet, spots, x, y, tall = Image.new('RGB', (4096, 4096)), {}, 0, 0, 0
 for f in sorted(files, key=lambda f: -docs[f][2][0].size[1] if docs[f][2] else 0):
     if not docs[f][2]: continue
@@ -79,12 +79,13 @@ for f in files:
                 else: wall = connected_components(coo_matrix((np.ones(len(ix) * 2), (ix[:, [0, 1]].ravel(), ix[:, [1, 2]].ravel())), (len(at), len(at))), False)[1]; first = np.full(len(at), 1e9); np.minimum.at(first, wall, uv[:, 0]); uv[:, 0] -= (np.floor(first / 32 / 72) * 72 * 32)[wall]  # walls repeat every 72 m
                 assert abs(uv).max() < 32767, (name, m, abs(uv).max() / 32)
             size = np.digitize(-wide, [-s for s in SIZES]) if group != 2 else np.zeros(k, int)
-            if name != 'equipment':
+            if name == 'streets': size = np.minimum(size, 2)  # a lamp's arm goes with its pole
+            if name not in ('equipment', 'streets'):
                 tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
                 at3 = tri[t, 0] * (1 - r)[:, None] + tri[t, 1] * (r * (1 - w))[:, None] + tri[t, 2] * (r * w)[:, None]; i = np.floor(at3[:, [0, 2]] - AREA[:2]).astype(int); on = (i >= 0).all(1) & (i[:, 0] < TALL.shape[1]) & (i[:, 1] < TALL.shape[0]); np.maximum.at(TALL, (i[on, 1], i[on, 0]), at3[on, 1])
             made = np.full(len(pos), kind)
             if m == 'metal_white' and 'COLOR_0' in a and len(pos) == len(read(a['COLOR_0'])):  # masts in bands of red and white
-                coat = read(a['COLOR_0']).astype(int); made[coat[:, 0] > coat[:, 2] + 90] = SOLID.index('paint_red'); made[coat[:, 2] > 250] = SOLID.index('paint_white')
+                coat = read(a['COLOR_0']).astype(int); made[coat[:, 0] > coat[:, 2] + 90] = SOLID.index('paint_red'); made[coat.min(1) > 225] = SOLID.index('paint_white'); made[coat[:, 1] > coat[:, 0] * 3 + 9] = SOLID.index('sign_green')
             if group == 2:  # a roof with bays on it is a car park's deck: 1
                 lo = np.full((k, 3), 1e9); hi = -lo; np.minimum.at(lo, part, pos); np.maximum.at(hi, part, pos)
                 held = [((BAYS > lo[j] - 1.5) & (BAYS < hi[j] + 1.5)).all(1).sum() > 5 for j in range(k)]; made = np.array(held)[part].astype(int)
