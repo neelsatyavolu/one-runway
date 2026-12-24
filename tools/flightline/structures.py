@@ -1,0 +1,125 @@
+"""The airport's buildings from the Flightline model, for the browser: public/world-sfo/roofs.webp and, by way of pack.mjs, buildings.bin.
+Every loose part is sized, so that a far building is drawn without its handrails. Positions are 1/64 m from the middle of a tile of about 512 m.
+Usage: FLIGHTLINE= BUILT=<its data/build/SFO> structures.py <folder for the raw arrays>   (needs numpy, scipy, shapely, Pillow)"""
+import glob, io, json, os, struct, sys
+import numpy as np, shapely
+from PIL import Image
+from scipy.ndimage import gaussian_filter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from ground import DATA, FLIGHTLINE, GAME, KINDS, SHIFT, TURN, WIDE, ours
+BUILT = os.environ['BUILT']; OUT = sys.argv[1]; WORLD = GAME + '/public/world-sfo'
+TILE, STEP, AREA = 512, 64, (-1500, -1500, 3900, 2700)
+SIZES = (2.4, .8, .25)  # a part's width in metres: which of four runs it goes in
+# material -> (which program, its number there); the numbers are read by src/render/structures.ts
+SOLID = ['metal_white', 'metal_dark', 'jetbridge_metal', 'concrete_structure', 'roof_metal', 'rail', 'deck_road', 'paint_white', 'paint_red', 'paint_yellow', 'lamp_glow', 'roof_solar', 'roof_membrane']
+WALL = ['facade_glass', 'facade_hall', 'facade_terminal', 'facade_panel', 'facade_concrete', 'facade_hangar', 'facade_metal', 'facade_frosted', 'facade_brick', 'glass_tower', 'roof_glass']
+WHERE = {**{m: (0, i) for i, m in enumerate(SOLID)}, **{m: (1, i) for i, m in enumerate(WALL)}, 'roof_fresh': (2, 0)}
+
+def load(path):
+    raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; doc = json.loads(raw[20:20 + n]); body = raw[28 + n:]
+    def read(i):
+        a = doc['accessors'][i]; v = doc['bufferViews'][a['bufferView']]; dt = np.dtype(KINDS[a['componentType']]); k = WIDE[a['type']]
+        return np.frombuffer(body, dt, count=a['count'] * k, offset=v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(a['count'], k)
+    pic = [Image.open(io.BytesIO(body[(v := doc['bufferViews'][im['bufferView']]).get('byteOffset', 0):][:v['byteLength']])).convert('RGB') for im in doc.get('images', [])]
+    return doc, read, pic
+
+# ---- heights: from above the sea to above the game's ground, by the lie of the land around
+g = np.load(FLIGHTLINE + '/data/cache/SFO/ground_2m.npz'); LOW = gaussian_filter(np.nan_to_num(g['heights'][::4, ::4].astype(float), nan=0.), 8)
+def level(p):  # p in Flightline's own frame
+    c = np.clip(((p - g['origin']) / 8), 0, np.array(LOW.shape[::-1]) - 2); i = c.astype(int); f = c - i; at = lambda a, b: LOW[i[:, 1] + b, i[:, 0] + a]
+    return (at(0, 0) * (1 - f[:, 0]) + at(1, 0) * f[:, 0]) * (1 - f[:, 1]) + (at(0, 1) * (1 - f[:, 0]) + at(1, 1) * f[:, 0]) * f[:, 1]
+b = open(WORLD + '/land.bin', 'rb').read(); nx, nz = struct.unpack('<ii', b[:8]); xs = np.frombuffer(b, '<f4', nx, 8); zs = np.frombuffer(b, '<f4', nz, 8 + nx * 4); hs = np.frombuffer(b, '<i2', nx * nz, 8 + nx * 4 + nz * 4).reshape(nz, nx) / 10
+def land(q):
+    i = np.clip(np.searchsorted(xs, q[:, 0]) - 1, 0, nx - 2); j = np.clip(np.searchsorted(zs, q[:, 1]) - 1, 0, nz - 2); u = (q[:, 0] - xs[i]) / (xs[i + 1] - xs[i]); v = (q[:, 1] - zs[j]) / (zs[j + 1] - zs[j])
+    return (hs[j, i] * (1 - u) + hs[j, i + 1] * u) * (1 - v) + (hs[j + 1, i] * (1 - u) + hs[j + 1, i + 1] * u) * v
+
+def there(p): p = np.asarray(p, float).reshape(-1, 3); q = ours(p[:, [0, 2]]); return np.stack([q[:, 0], p[:, 1] - level(p[:, [0, 2]]) + land(q), q[:, 1]], 1)
+stalls = json.load(open(BUILT + '/vectors.json'))['parking_stalls']; BAYS = there([s['pos'] for s in stalls])
+
+# ---- the roofs' pictures, half size, on one sheet
+SKIP = ('ring', 'pylons', 'streets'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in os.environ.get('BRIDGES', '').split()]
+docs = {f: load(f) for f in files}; sheet, spots, x, y, tall = Image.new('RGB', (4096, 4096)), {}, 0, 0, 0
+for f in sorted(files, key=lambda f: -docs[f][2][0].size[1] if docs[f][2] else 0):
+    if not docs[f][2]: continue
+    im = docs[f][2][0]; w, h = (max(4, s // 2) for s in im.size)
+    if x + w > 4096: x, y, tall = 0, y + tall + 4, 0
+    sheet.paste(im.resize((w, h), Image.LANCZOS), (x, y)); spots[f] = (x, y, w, h); x += w + 4; tall = max(tall, h)
+high = (y + tall + 3) // 4 * 4; sheet.crop((0, 0, 4096, high)).save(WORLD + '/roofs.webp', quality=70, method=6)
+
+# ---- parts
+cells = {}; TALL = np.zeros((AREA[3] - AREA[1], AREA[2] - AREA[0]))  # the highest thing over every square metre
+def width(at, part, n):
+    """Every part's second widest measure, along its own axes."""
+    c = np.stack([np.bincount(part, at[:, k], n) for k in range(3)], 1) / np.bincount(part, minlength=n)[:, None]; d = at - c[part]
+    m = np.stack([np.bincount(part, d[:, i] * d[:, j], n) for i in range(3) for j in range(3)], 1).reshape(n, 3, 3); axes = np.linalg.eigh(m)[1]
+    along = np.einsum('nk,nkj->nj', d, axes[part]); lo = np.full((n, 3), 1e9); hi = -lo; np.minimum.at(lo, part, along); np.maximum.at(hi, part, along)
+    return np.sort(hi - lo, 1)[:, 1], c
+count = 0; DICE = np.random.default_rng(7)
+for f in files:
+    doc, read, _ = docs[f]; name = os.path.basename(f)[:-4]
+    for node in doc['nodes']:
+        for p in doc['meshes'][node['mesh']]['primitives']:
+            m = doc['materials'][p['material']]['name']
+            if m not in WHERE: print('left out', m, name); continue
+            group, kind = WHERE[m]; a = p['attributes']; at, ix = read(a['POSITION']).astype(float), read(p['indices']).reshape(-1, 3).astype(int); uv = read(a['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in a else np.zeros((len(at), 2))
+            if 'NORMAL' in a: no = read(a['NORMAL']).astype(float)
+            else: at, uv = at[ix.ravel()], uv[ix.ravel()]; ix = np.arange(len(at)).reshape(-1, 3); face = np.cross(at[1::3] - at[::3], at[2::3] - at[::3]); no = np.repeat(face / np.maximum(np.linalg.norm(face, axis=1), 1e-9)[:, None], 3, 0)
+            q = ours(at[:, [0, 2]]); pos = np.stack([q[:, 0], at[:, 1] - level(at[:, [0, 2]]) + land(q), q[:, 1]], 1); turned = np.concatenate([no[:, [0, 2]] @ TURN.T, no[:, 1:2]], 1)[:, [0, 2, 1]]
+            _, weld = np.unique(np.round(at, 2), axis=0, return_inverse=True); weld = weld.ravel(); n = weld.max() + 1; e = weld[ix]
+            part = connected_components(coo_matrix((np.ones(len(ix) * 2), (e[:, [0, 1]].ravel(), e[:, [1, 2]].ravel())), (n, n)), False)[1][weld]; k = part.max() + 1; wide, mid = width(pos, part, k)
+            if group == 2: X, Y, W, H = spots[f]; uv = np.stack([(X + .5 + uv[:, 0] * (W - 1)) / 4096, (Y + .5 + uv[:, 1] * (H - 1)) / high], 1) * 65535 - 32768
+            else:
+                uv = uv * 32
+                if group == 0: uv[:] = 0
+                else: wall = connected_components(coo_matrix((np.ones(len(ix) * 2), (ix[:, [0, 1]].ravel(), ix[:, [1, 2]].ravel())), (len(at), len(at))), False)[1]; first = np.full(len(at), 1e9); np.minimum.at(first, wall, uv[:, 0]); uv[:, 0] -= (np.floor(first / 32 / 72) * 72 * 32)[wall]  # walls repeat every 72 m
+                assert abs(uv).max() < 32767, (name, m, abs(uv).max() / 32)
+            size = np.digitize(-wide, [-s for s in SIZES]) if group != 2 else np.zeros(k, int)
+            if name != 'equipment':
+                tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
+                at3 = tri[t, 0] * (1 - r)[:, None] + tri[t, 1] * (r * (1 - w))[:, None] + tri[t, 2] * (r * w)[:, None]; i = np.floor(at3[:, [0, 2]] - AREA[:2]).astype(int); on = (i >= 0).all(1) & (i[:, 0] < TALL.shape[1]) & (i[:, 1] < TALL.shape[0]); np.maximum.at(TALL, (i[on, 1], i[on, 0]), at3[on, 1])
+            made = np.full(len(pos), kind)
+            if group == 2:  # a roof with bays on it is a car park's deck: 1
+                lo = np.full((k, 3), 1e9); hi = -lo; np.minimum.at(lo, part, pos); np.maximum.at(hi, part, pos)
+                held = [((BAYS > lo[j] - 1.5) & (BAYS < hi[j] + 1.5)).all(1).sum() > 5 for j in range(k)]; made = np.array(held)[part].astype(int)
+            tile = np.floor(mid[:, [0, 2]] / TILE).astype(int); own = part[ix[:, 0]]
+            keep = (mid[:, 0] > AREA[0]) & (mid[:, 0] < AREA[2]) & (mid[:, 2] > AREA[1]) & (mid[:, 2] < AREA[3])
+            for t in np.unique(tile[keep], axis=0):
+                sel = keep[own] & (tile[own] == t).all(1)
+                if sel.any(): cells.setdefault((int(t[0]), int(t[1]), group, name == 'tower'), []).append((pos, turned, uv, made, ix[sel], size[own[sel]])); count += int(sel.sum())
+
+# ---- pack
+os.makedirs(OUT, exist_ok=True); index, blob = [], bytearray(); verts = 0
+for (tx, tz, group, tower), parts in sorted(cells.items()):
+    V, I, Z = [], [], []; base = 0; ends = np.concatenate([q[np.unique(i)] for q, _, _, _, i, _ in parts]); o = np.round((ends.min(0) + ends.max(0)) / 2) * [1, 0, 1]
+    for pos, no, uv, kind, ix, size in parts:
+        used, new = np.unique(ix, return_inverse=True); xyz = np.round((pos[used] - o) * STEP); assert abs(xyz).max() < 32767, (tx, tz, abs(xyz).max() / STEP)
+        row = np.concatenate([xyz, kind[used][:, None], np.round(no[used] * 127) , np.zeros((len(used), 1)), np.round(uv[used])], 1).astype('<i4'); V.append(row); I.append(new.reshape(-1, 3) + base); Z.append(size); base += len(used)
+    V, I, Z = np.concatenate(V), np.concatenate(I), np.concatenate(Z); V, back = np.unique(V, axis=0, return_inverse=True); I = back.ravel()[I]
+    ok = (I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2]); I, Z = I[ok], Z[ok]; order = np.argsort(Z, kind='stable'); I, Z = I[order], Z[order]
+    raw = V[:, :4].astype('<i2').tobytes(), V[:, 4:8].astype('i1').tobytes(), V[:, 8:].astype('<i2').tobytes(), I.astype('<u4').tobytes()
+    index.append({'x': o[0], 'z': o[2], 'group': group, 'tower': bool(tower), 'corners': len(V), 'runs': [int((Z == s).sum()) * 3 for s in range(4)], 'low': (V[:, :3].min(0) / STEP).tolist(), 'high': (V[:, :3].max(0) / STEP).tolist(), 'at': len(blob)}); blob += b''.join(raw); verts += len(V)
+json.dump({'step': STEP, 'tiles': index}, open(OUT + '/index.json', 'w')); open(OUT + '/raw.bin', 'wb').write(blob)
+print(count, 'triangles', verts, 'corners', len(index), 'pieces', len(blob) // 1000, 'KB raw; runs', np.sum([t['runs'] for t in index], 0) // 3, 'roofs', high, os.path.getsize(WORLD + '/roofs.webp') // 1000, 'KB')
+
+# ---- what the rest of the game needs to know: how high each outline stands, which mapped blocks these stand in for, and the garage roofs' bays and lamps
+def over(ring):
+    p = shapely.Polygon(ring).buffer(0); x0, z0, x1, z1 = (int(v) for v in p.bounds); X, Z = np.meshgrid(np.arange(max(x0, AREA[0]), min(x1 + 1, AREA[2])) + .5, np.arange(max(z0, AREA[1]), min(z1 + 1, AREA[3])) + .5)
+    if not X.size: return np.zeros(1)
+    on = shapely.contains_xy(p, X, Z); return TALL[(Z[on] - AREA[1]).astype(int), (X[on] - AREA[0]).astype(int)] if on.any() else np.zeros(1)
+f = DATA + '/terminals.json'; shapes = json.load(open(f))
+for t in shapes:
+    if t['kind'] in ('terminal', 'hangar', 'garage'): t['top'] = round(float(np.percentile(over(t['p']), 90)), 1); print(t['kind'], t['name'], t['top'])
+json.dump(shapes, open(f, 'w'), separators=(',', ':'))
+f = WORLD + '/things.json'; things = json.load(open(f)); gone = 0
+for t in things['buildings']:
+    t.pop('d', None); h = over(list(zip(t['p'][::2], t['p'][1::2]))); 
+    if (h > 1.5).mean() > .4: t['d'] = 1; t['h'] = round(float(np.percentile(h[h > 1.5], 90)), 1); gone += 1
+json.dump(things, open(f, 'w'), separators=(',', ':')); print('mapped blocks with a model of their own', gone, 'of', len(things['buildings']))
+near = lambda q: (q[:, 0] > AREA[0]) & (q[:, 0] < AREA[2]) & (q[:, 2] > AREA[1]) & (q[:, 2] < AREA[3])
+q = BAYS; turn = np.radians(np.array([s['heading'] for s in stalls]) - 90) + np.arctan2(TURN[1, 0], TURN[0, 0]); k = near(q)
+lamps = there(np.array(json.load(open(BUILT + '/night.json'))['lamps']['deck'], float) / 10); lamps = lamps[near(lamps)]
+f = WORLD + '/lots.json'; lots = json.load(open(f)); print(int(k.sum()), 'bays', len(lamps), 'lamps'); lots['decks'] = np.round(np.stack([q[k, 0] * 10, q[k, 2] * 10, (turn[k] % (2 * np.pi)) * 100, q[k, 1] * 10], 1)).astype(int).ravel().tolist(); lots['lamps'] = np.round(lamps * 10).astype(int).ravel().tolist()
+json.dump(lots, open(f, 'w'), separators=(',', ':'))
+masts = np.array(json.load(open(BUILT + '/instances.json'))['mast_light'], float); q = there(masts[:, :3]); k = near(q) & (TALL[np.clip((q[:, 2] - AREA[1]).astype(int), 0, TALL.shape[0] - 1), np.clip((q[:, 0] - AREA[0]).astype(int), 0, TALL.shape[1] - 1)] < 30)
+json.dump([[round(x, 1), round(h, 1), round(z, 1)] for (x, _, z), h in zip(q[k].tolist(), masts[k, 3])], open(DATA + '/masts.json', 'w'), separators=(',', ':')); print(int(k.sum()), 'masts', np.percentile(masts[k, 3], [0, 25, 50, 75, 100]));

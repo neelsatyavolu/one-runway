@@ -4,7 +4,7 @@ import type { P2 } from '../sim/geom.ts';
 
 export const SFO = CODE === 'ksfo';
 interface Field { pavement: P2[][]; holes?: P2[][] }
-export interface Shape { name: string; kind: string; p: [number, number][]; h?: string | null }
+export interface Shape { name: string; kind: string; p: [number, number][]; h?: string | null; top?: number }
 const files = SFO
   ? await Promise.all([import('../../data/ksfo/airfield.json', { with: { type: 'json' } }), import('../../data/ksfo/terminals.json', { with: { type: 'json' } })])
   : await Promise.all([import('../../data/ksan/airfield.json', { with: { type: 'json' } }), import('../../data/ksan/terminals.json', { with: { type: 'json' } })]);

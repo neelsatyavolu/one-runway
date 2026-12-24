@@ -1,9 +1,10 @@
 // The 3D airport. Draws a Game; never changes it.
 import { FieldPaint, fetchPaint } from './paintSfo.ts';
+import { Structures, fetchStructures } from './structures.ts';
 import { type CarParks, carParks } from './carParks.ts';
 import { streets } from './sideStreets.ts';
 import { homes, type Homes, yardTrees } from './homes.ts';
-import { type Mesh, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { type Object3D, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -33,7 +34,6 @@ import { type Road, newRoads, offRoads } from './roads.ts';
 import { LAMP_HEIGHT, lampPosts, lightStreets, streetLamps } from './streets.ts';
 import { type Things, cityMesh, seated } from './buildings.ts';
 import { MIDDLE, SFO, TOWER, WORLD } from './site.ts';
-import { GARAGE_LAMP, garageLamps, roofRows } from './terminalsSfo.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
@@ -71,7 +71,7 @@ export class Airport implements View {
   readonly weather: Weather;
   private height: (x: number, z: number) => number = () => 0;
   private readonly bridges = new JetBridges();
-  private tower: Mesh | null = null;
+  private tower: Object3D | null = null; private built: Structures | null = null;
   private cars: Cars | null = null; private sailing: Sailing | null = null;
   private lights: AirfieldLights | null = null;
   private readonly routes = new RouteLines(); private scatters: Scatter[] = [];
@@ -96,10 +96,10 @@ export class Airport implements View {
   private paint: FieldPaint | null = null;
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 16.7, `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 20.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour, max));
-    const [paint, wear, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
-      SFO ? step(fetchPaint(`${base}${WORLD}/paint.bin`)) : null, SFO ? pic('wear', false) : undefined,
+    const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
+      SFO ? step(fetchPaint(`${base}${WORLD}/paint.bin`)) : null, SFO ? pic('wear', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs', true) : null,
       step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic(matchMedia('(pointer: coarse)').matches ? 'mid.small' : 'mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
       step(get(`${base}${WORLD}/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
       step(get(`${base}${WORLD}/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
@@ -111,24 +111,25 @@ export class Airport implements View {
     const share = (low: number, high: number) => (quality === 'low' ? low : high);
     await rest(); const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, wear, detail });
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
-    await rest(); const built = terminalMesh(); a.tower = built.tower;
+    await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks, roofs)) : terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
     a.height = height; a.scene.add(mesh, lotsIn.ground);
     await rest(); a.scene.add(cityMesh(things, near, mid), streets(lanes, height), homes(estate, height, share(0.5, 1)));
-    await rest(); a.scene.add(built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
+    await rest(); a.scene.add('group' in built ? built.group : built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
-    await rest(); a.cars = new Cars(roads, height, share(0.4, 1), SFO ? park(roofRows()) : [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
+    await rest(); a.cars = new Cars(roads, height, share(0.4, 1), SFO ? [] : [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
     await rest(); a.scene.add(newRoads(roads, around, height)); if (!SFO) a.scene.add(portalMesh(portals(roads, CAR_PARK)), newRoads(YARD_ROADS, () => true, height));
     await rest(); if (!SFO) a.scene.add(yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings));
     await rest(); const planted = SFO ? [] : [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
     await rest(); a.scatters = [...boats, ...lotsIn.cars, ...(SFO ? [] : [hedges(bushes, height, share(0.5, 1))]), ...trees([...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
-    a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? garageLamps() : ROOF_LAMPS).map(([x, z]) => ({ x, y: (SFO ? GARAGE_LAMP : 20.4) - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
+    const deckLamps = Array.from({ length: (lots.lamps?.length ?? 0) / 3 }, (_, i) => [lots.lamps![i * 3]! / 10, lots.lamps![i * 3 + 1]! / 10, lots.lamps![i * 3 + 2]! / 10] as [number, number, number]);
+    a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
-    for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : [])]) { await rest(); a.renderer.initTexture(t); }
+    for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     progress(1, 'Ready');
     return a;
@@ -176,7 +177,7 @@ export class Airport implements View {
     this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
     c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; const sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
     for (const s of this.scatters) s.update(planes, c.position, detail, cast);
-    this.paint?.update(planes, c.position, pixels);
+    this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio());
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());

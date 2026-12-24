@@ -54,7 +54,7 @@ export function bars(b: Builder, outline: Outline, gap: number, out: number, y0:
   b.tag = keep;
 }
 
-const PARS = /* glsl */ `
+export const PARS = /* glsl */ `
 vec3 gFrame = vec3(0.); float gGlass = 0.; float gRough = .75; vec3 gSeen = vec3(0.);
 /** The sky seen in a direction; below the horizon, sunlit ground. */
 vec3 skyAt(vec3 d) {

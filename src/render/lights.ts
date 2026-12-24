@@ -12,7 +12,6 @@ import { LANDSIDE_LAMPS } from './landside.ts';
 import { LAMP_HEIGHT, type StreetLamp } from './streets.ts';
 import { patch, shared } from './shared.ts';
 import { Builder } from './solids.ts';
-import { garageLamps } from './terminalsSfo.ts';
 
 type RGB = [number, number, number];
 /** flash: 0 steady, 1 beacon, 2 double strobe, 3 slow wig-wag, 4 glide path (white above, red below). */
@@ -75,10 +74,8 @@ class Lamps {
 }
 
 const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [0.3, 4.2, 1.2], RED: RGB = [4.8, 0.25, 0.12], BLUE: RGB = [0.18, 0.5, 4.6];
-/** From tools/masts.ts. */
-const SFO_MASTS: readonly V3[] = ([[430,1164],[436,912],[442,1038],[472,528],[472,672],[532,1242],[556,792],[604,1014],[610,678],[640,1176],[658,540],[682,792],[748,1014],[772,594],[808,792],[832,918],[832,1578],[856,1452],[886,678],[892,534],[928,1662],[970,1296],[994,612],[1012,1554],[1054,456],[1090,1332],[1114,648],[1162,522],[1162,1224],[1168,1632],[1240,642],[1282,1164],[1288,474],[1312,1668],[1390,672],[1408,1152],[1408,1584],[1414,456],[1438,834],[1444,1326],[1456,960],[1468,1452],[1492,1680],[1504,726],[1534,1116],[1552,588],[1552,1242],[1558,882],[1564,1560],[1600,1002],[1606,420],[1618,1674],[1642,684],[1654,1452],[1666,1110],[1666,1296],[1696,510]] as const).map(([x, z]): V3 => [x, 26, z]);
 /** Mast places: x, z, height. */
-export const MASTS: readonly V3[] = SFO ? SFO_MASTS : [
+export const MASTS: readonly V3[] = SFO ? (await import('../../data/ksfo/masts.json', { with: { type: 'json' } })).default as unknown as readonly V3[] : [
   ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1368, 1450, 1540].map((x): V3 => [x, 24, 376]),
   [71, 26, 250], [149, 26, 264], [341, 26, 247], [430, 26, 285], [498, 26, 296], [45, 26, 383], [6, 26, 514], [160, 26, 430], [625, 26, 250], [600, 26, 410],
   [1641, 22, -556], [1781, 22, -392], [1180, 22, -190], [1552, 22, -231], [1673, 22, -231], [2430, 20, -262], [2290, 20, -255],
@@ -114,7 +111,7 @@ function trestles(): Mesh {
 
 export class AirfieldLights {
   private readonly still = new Lamps(SFO ? 7600 : 4200); private readonly moving = new Lamps(1400);
-  constructor(scene: Scene, streets: readonly StreetLamp[], masts: readonly { x: number; y: number; z: number }[]) {
+  constructor(scene: Scene, streets: readonly StreetLamp[], decks: readonly V3[], masts: readonly { x: number; y: number; z: number }[]) {
     const s = this.still; s.begin();
     if (SFO) for (const l of LINES) runwayLamps(s, l); else this.oneRunway(s);
     // blue along every edge of the taxiways, not on the ramps, not where two mapped pieces of pavement meet
@@ -134,7 +131,7 @@ export class AirfieldLights {
     const far = new Lamps(streets.length); far.begin();
     streets.forEach((l, i) => far.put([l.x + l.ax * 2.3, l.y + LAMP_HEIGHT - 0.25, l.z + l.az * 2.3], i % 7 === 0 ? [3.4, 3.2, 2.8] : l.fast ? [4.6, 2.9, 1.2] : [4.2, 3, 1.6], 0.8, 0, 0, undefined, 0)); far.end();
     scene.add(far.points, s.points, this.moving.points);
-    pools();
+    pools(decks);
   }
   private oneRunway(s: Lamps): void {
     const L = RUNWAY.length, t27 = RUNWAY.thresholds['27']!, t09 = RUNWAY.thresholds['09']!;
@@ -177,7 +174,7 @@ function beams(planes: readonly Plane[]): void {
   for (; n < slots.length; n++) slots[n]!.w = 0;
 }
 /** Light on the ground: one small picture of the airfield that every material reads at night. */
-function pools(): void {
+function pools(decks: readonly V3[]): void {
   const [x0, z0, w, h] = SFO ? [360, -900, 1450, 2700] : [-300, -640, 3360, 1400], m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);
   const pool = (x: number, z: number, r: number, power: number, tint: RGB) => {
     for (let j = Math.max(0, Math.floor((z - z0 - r * 2.4) / m)); j < Math.min(nz, (z - z0 + r * 2.4) / m); j++) for (let i = Math.max(0, Math.floor((x - x0 - r * 2.4) / m)); i < Math.min(nx, (x - x0 + r * 2.4) / m); i++) {
@@ -187,7 +184,7 @@ function pools(): void {
   };
   for (const p of MASTS) pool(p[0], p[2], 62, 0.85, [1, 0.8, 0.52]);
   for (const [x, z, nx, nz] of FLOODS) pool(x + nx * 20, z + nz * 20, 36, 0.42, [1, 0.9, 0.72]);
-  if (SFO) for (const [x, z] of garageLamps()) pool(x, z, 17, 1.6, [1, 0.86, 0.64]);
+  for (const [x, , z] of decks) pool(x, z, 17, 1.6, [1, 0.86, 0.64]);
   if (!SFO) for (const [x, z] of LANDSIDE_LAMPS) pool(x, z, 26, 1.7, [1, 0.74, 0.44]);
   if (!SFO) for (let x = 960; x < 1190; x += 20) pool(x, 406, 13, 0.55, [1, 0.84, 0.6]);
   if (!SFO) for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) pool(-80 + i * 27, 676 + j * 24 - i * 3, 15, 0.35, [0.95, 0.9, 0.78]);

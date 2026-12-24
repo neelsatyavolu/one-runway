@@ -6,7 +6,8 @@ import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
 /** `pier`: it stands over the water. */
-export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number; pier?: 1 }[]; trees: number[]; piers: number[][] }
+/** A block with `d` stands here only as an outline: San Francisco has a finer model of it (structures.ts). */
+export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number; pier?: 1; d?: 1 }[]; trees: number[]; piers: number[][] }
 
 const lin = (v: number) => Math.pow(v / 255, 2.2);
 const WALLS: readonly RGB[] = [[0.62, 0.58, 0.5], [0.52, 0.47, 0.4], [0.7, 0.68, 0.63], [0.45, 0.42, 0.38], [0.58, 0.5, 0.42], [0.36, 0.36, 0.37]];
@@ -106,6 +107,7 @@ export function seated(t: Things, height: (x: number, z: number) => number): Thi
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
+    if (t.d) return;
     if (Math.hypot(t.p[0]! - TOWER.x, t.p[1]! - TOWER.z) < (SFO ? 12 : 40) || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
