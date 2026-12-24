@@ -9,25 +9,32 @@ from scipy import ndimage as nd
 from ground import DATA, GAME, pieces
 X0, Z0, W, H = -340, -1040, 4060, 2960; K, STEP = 2, 2  # drawn at K to the metre, kept at STEP metres a pixel
 OUT = GAME + '/public/world-sfo'
-NONE, SOIL, HARD, SLAB, LEAF = 0, 1, 2, 3, 4
+NONE, SOIL, HARD, SLAB, LEAF, PLANT = 0, 1, 2, 3, 4, 5
 # class, how it is drawn, and its lightness against plain asphalt or concrete; later ones lie on top
-KIND = dict(ground_lot=(HARD, .86), ground_street=(HARD, .72), ground_infield=(SOIL, 1), ground_gravel=(SOIL, 1.25), ground_taxiway=(HARD, 1), ground_apron=(HARD, .72), ground_road=(HARD, 1.02), ground_concrete=(SLAB, 1), ground_shoulder=(HARD, 1.2), ground_runway=(HARD, 1), ground_green=(LEAF, 1), concrete_structure=(SLAB, 1.05))
-kind = Image.new('L', (W * K, H * K), 0); tone = Image.new('L', (W * K, H * K), 128); dk, dt = ImageDraw.Draw(kind), ImageDraw.Draw(tone); all_ = {}
+KIND = dict(ground_lot=(HARD, 1.04), ground_street=(HARD, .78), ground_infield=(SOIL, 1), ground_gravel=(SOIL, 1.25), ground_taxiway=(HARD, 1), ground_apron=(HARD, .92), ground_road=(HARD, 1.02), ground_concrete=(SLAB, 1), ground_shoulder=(HARD, 1.13), ground_runway=(HARD, 1), ground_green=(LEAF, 1), concrete_structure=(SLAB, 1.05))
+kind = Image.new('L', (W * K, H * K), 0); tone = Image.new('L', (W * K, H * K), 128); lot = Image.new('1', (W * K, H * K), 0); dk, dt, dl = ImageDraw.Draw(kind), ImageDraw.Draw(tone), ImageDraw.Draw(lot); all_ = {}
 for m, at, y, ix, c in pieces('pavement'):
     if m not in KIND: continue
     t = (at[ix] - [X0, Z0]) * K; on = (t[..., 0].max(1) > 0) & (t[..., 0].min(1) < W * K) & (t[..., 1].max(1) > 0) & (t[..., 1].min(1) < H * K); k, light = KIND[m]; col = c[ix[on]].mean(1)
     if k == SOIL and m == 'ground_infield': v = 1 - .55 * col[:, 0] + .75 * col[:, 2]                     # dark soil, pale dust
-    else: v = light * (1 + (col[:, 0] / .502 - 1) * .7)                                                # its darker and paler pieces, less stark
+    else: v = light * (1 + (col[:, 0] / .502 - 1) * 1.05)                                                # its darker and paler pieces
     if k == SLAB: v = np.minimum(v, 1.15)                                                          # new slabs, not white ones
     all_.setdefault(m, []).append((t[on], k, np.clip(v * 128, 1, 255).astype(int)))
 for m in KIND:
     for t, k, v in all_.get(m, []):
-        for q, l in zip(t.reshape(-1, 6).tolist(), v.tolist()): dk.polygon(q, fill=k); dt.polygon(q, fill=l)
+        for q, l in zip(t.reshape(-1, 6).tolist(), v.tolist()): dk.polygon(q, fill=k); dt.polygon(q, fill=l); dl.polygon(q, fill=int(m == 'ground_lot'))
 kind, tone = np.array(kind), np.array(tone).astype(np.float32)
 # splinters of soil the survey left lying across painted islands
 lab, n = nd.label(kind == SOIL); size = np.bincount(lab.ravel()); touch = np.unique(lab[nd.binary_dilation(kind == LEAF, iterations=2)])
 for i in touch[(touch > 0)]:
     if size[i] < 900 * K * K: kind[lab == i] = LEAF; tone[lab == i] = 128
+# hedges and lawns the survey counts as car park or leaves out, by the roads to the terminals
+grows = np.array(Image.open(DATA + '/planting.png')).repeat(K, 0).repeat(K, 1); grows[:(380 - Z0) * K] = False
+beyond = Image.new('1', (W * K, H * K), 0); ImageDraw.Draw(beyond).polygon([((x - X0) * K, (z - Z0) * K) for x, z in [(-340, 800), (460, 1620), (1180, 1790), (2100, 1920), (-340, 1920)]], fill=1); grows[np.array(beyond)] = False  # across the freeway the picture does better
+plant = grows & (np.array(lot) | (kind == NONE)); kind[plant] = PLANT; tone[plant] = 128
+# asphalt laid since the survey, or that it did not tell apart: dark in the photograph over a broad patch, once its haze (.15) is taken off
+seen = np.array(Image.open(DATA + '/repaved.png').resize((W * K, H * K), Image.BILINEAR)) / 255; tar = kind == HARD; plain = np.median(seen[tar & (seen < .9)]); new = np.clip((seen - .15) / (plain - .15), 0, 1); print('asphalt', round(float(plain), 3), 'dark share', round(float((new[tar] < .8).mean()), 3))
+tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3 * 128, 255)[tar])
 # under and beside the buildings nothing is drawn: whatever lies next to them goes on beneath
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
@@ -39,7 +46,7 @@ tone[bare] = 0; kind[under] = kind[iz, ix_][under]; tone[under] = tone[iz, ix_][
 def signed(m): return (nd.distance_transform_edt(m) - nd.distance_transform_edt(~m)) / K
 def small(v): return v.reshape(H // STEP, K * STEP, W // STEP, K * STEP).mean((1, 3))
 near = lambda m: np.clip(128 + small(signed(m)) * 8, 0, 255)
-paved = kind >= HARD; field = np.stack([near(paved), near(kind == SLAB), near(kind == LEAF)], -1)
+paved = (kind >= HARD) & (kind != PLANT); field = np.stack([near(paved), near(kind == SLAB), near((kind == LEAF) | (kind == PLANT))], -1)  # green and not paved: planted
 marks = json.load(open(sys.argv[1] + '/lines.json'))
 def lines(polys):
     im = Image.new('1', (W * K, H * K), 0); d = ImageDraw.Draw(im)

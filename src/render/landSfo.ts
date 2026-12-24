@@ -66,7 +66,10 @@ export const SFO_COLOR = /* glsl */ `
       vec2 rk = p / 1.7 + n1 * .5, rc = floor(rk); float rock = hash12(rc), gap = min(min(fract(rk.x), 1. - fract(rk.x)), min(fract(rk.y), 1. - fract(rk.y)));
       vec3 stone = vec3(.2, .19, .172) * (.55 + .8 * mix(rock, .5, smoothstep(.4, 1.6, wide))) * mix(.45 + .55 * smoothstep(.02, .2, gap), .85, smoothstep(.3, 1.2, wide)); stone = mix(stone, vec3(.05, .055, .045), smoothstep(-4., 0., sea) * .7);
       float bank = smoothstep(-13., -10.5, sea + n2 * 3.) * (1. - smoothstep(1., 2., sea)) * step(-10., -edge);
-      c = mix(c, grass, smoothstep(.12, .3, tone) * yard * shore); c = mix(c, stone, bank * inField);
+      float hedge = SIDE(f.b); if (hedge > 0.) { // planted: ivy, clipped shrubs and bark between the roads
+        float clump = texture2D(uNoise, p / 3.7).b * .6 + texture2D(uNoise, p.yx / 1.3).r * .4; vec3 ivy = mix(vec3(.15, .118, .078), mix(vec3(.052, .078, .03), vec3(.1, .125, .046), clump), smoothstep(.22, .46, clump + n2 * .2)) * mix(1., gGrain.b, .8) * (1. + n3 * .5);
+        grass = mix(grass, ivy, hedge); }
+      c = mix(c, grass, max(smoothstep(.12, .3, tone) * yard, hedge) * shore); c = mix(c, stone, bank * inField);
     }
     if (pave > 0.) {
       vec2 s = p / 7.62, cell = floor(s); vec3 concrete = vec3(0.), asphalt = vec3(0.);
@@ -85,7 +88,7 @@ export const SFO_COLOR = /* glsl */ `
         float drip = smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4));
       }
       if (ramp < 1.) {
-        asphalt = vec3(.136, .131, .121) * (1. + n2 * .2 + n3 * .3) * gGrain.r * mix(tone, 1., runway);
+        asphalt = vec3(.186, .18, .167) * (1. + n2 * .2 + n3 * .3) * gGrain.r * mix(tone, 1., runway);
         asphalt *= 1. + (hash12(floor(p / vec2(61., 61.)) + 5.) - .5) * .12; // relaid piece by piece
         asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.);
         vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
@@ -95,7 +98,7 @@ export const SFO_COLOR = /* glsl */ `
       }
       vec3 k = mix(asphalt, concrete, ramp);
       if (runway > 0.) {
-        vec3 r = vec3(.103, .1, .095) * (1. + (hash12(vec2(floor((q.y + 200.) / 7.62), 3.)) - .5) * .16 + n2 * .2) * gGrain.r; r *= 1. - .12 * stripe(q.x, .038, 0., .007) * shown(.03);
+        vec3 r = vec3(.138, .134, .127) * (1. + (hash12(vec2(floor((q.y + 200.) / 7.62), 3.)) - .5) * .16 + n2 * .2) * gGrain.r; r *= 1. - .12 * stripe(q.x, .038, 0., .007) * shown(.03);
         k = mix(k, mix(r, vec3(.024), min(rubber(q, ends, used), 1.) * .8), runway);
       }
       c = mix(c, k, pave * inField); gPave = pave * inField; gGloss = (1. - ramp) * .12;

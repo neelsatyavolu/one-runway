@@ -55,6 +55,7 @@ def width(at, part, n):
     m = np.stack([np.bincount(part, d[:, i] * d[:, j], n) for i in range(3) for j in range(3)], 1).reshape(n, 3, 3); axes = np.linalg.eigh(m)[1]
     along = np.einsum('nk,nkj->nj', d, axes[part]); lo = np.full((n, 3), 1e9); hi = -lo; np.minimum.at(lo, part, along); np.maximum.at(hi, part, along)
     return np.sort(hi - lo, 1)[:, 1], c
+GONE = [(-45, 590, 90, 700)]  # a scrap left standing of a shed pulled down since
 count = 0; DICE = np.random.default_rng(7)
 for f in files:
     doc, read, _ = docs[f]; name = os.path.basename(f)[:-4]
@@ -82,12 +83,14 @@ for f in files:
             if group == 2:  # a roof with bays on it is a car park's deck: 1
                 lo = np.full((k, 3), 1e9); hi = -lo; np.minimum.at(lo, part, pos); np.maximum.at(hi, part, pos)
                 held = [((BAYS > lo[j] - 1.5) & (BAYS < hi[j] + 1.5)).all(1).sum() > 5 for j in range(k)]; made = np.array(held)[part].astype(int)
+            for x0, z0, x1, z1 in GONE: mid[(mid[:, 0] > x0) & (mid[:, 0] < x1) & (mid[:, 2] > z0) & (mid[:, 2] < z1)] = 1e6
             tile = np.floor(mid[:, [0, 2]] / TILE).astype(int); own = part[ix[:, 0]]
             keep = (mid[:, 0] > AREA[0]) & (mid[:, 0] < AREA[2]) & (mid[:, 2] > AREA[1]) & (mid[:, 2] < AREA[3])
             for t in np.unique(tile[keep], axis=0):
                 sel = keep[own] & (tile[own] == t).all(1)
                 if sel.any(): cells.setdefault((int(t[0]), int(t[1]), group, name == 'tower'), []).append((pos, turned, uv, made, ix[sel], size[own[sel]])); count += int(sel.sum())
 
+Image.fromarray((TALL > 2.5).astype(np.uint8) * 255).convert('1').save(DATA + '/tall.png', optimize=True)
 # ---- pack
 os.makedirs(OUT, exist_ok=True); index, blob = [], bytearray(); verts = 0
 for (tx, tz, group, tower), parts in sorted(cells.items()):

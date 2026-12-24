@@ -20,11 +20,18 @@ ours = unary_union(([] if SFO else [box(-260, 100, 740, 860), box(500, 100, 2110
 lots, cars, seen = [], [], set()
 # the hire-car yard on the harbour side, traced from the photograph
 TRACED = [[(1742, 612), (1572, 662), (1400, 700), (1249, 720), (1128, 722), (1117, 648), (1194, 622), (1326, 598), (1429, 572), (1583, 538), (1750, 520)]]
+# San Francisco's staff and hire-car parks, which the map lacks: traced from the public aerial photograph
+SFO_TRACED = [[(-180, 635), (-130, 608), (-95, 612), (-50, 660), (-60, 690), (-105, 722), (-125, 712)], [(-88, 795), (-20, 715), (8, 722), (38, 768), (-68, 878), (-98, 838)], [(90, 560), (165, 560), (150, 590), (120, 605)],
+    [(230, 548), (258, 505), (283, 505), (280, 575), (268, 590)], [(205, 670), (270, 607), (300, 640), (255, 690), (225, 700)], [(-30, 875), (5, 845), (40, 860), (-10, 900)],
+    [(500, 1385), (520, 1372), (555, 1374), (582, 1396), (582, 1410), (530, 1443), (500, 1455), (440, 1462), (408, 1450), (405, 1440), (450, 1425), (470, 1405)], [(555, 1365), (592, 1345), (590, 1390), (575, 1385)], [(607, 1345), (640, 1320), (672, 1322), (670, 1340), (612, 1385), (605, 1375)],
+    [(682, 1558), (715, 1565), (745, 1630), (700, 1630)], [(392, 1372), (440, 1340), (480, 1352), (500, 1362), (440, 1392), (405, 1397)]] if SFO else []
+TALL = np.array(__import__('PIL.Image').Image.open(DATA + '/tall.png')) if SFO else None  # from tools/flightline/structures.py: where a building stands, 1 m a pixel from (-1500, -1500)
+def under(x, z): return SFO and 0 <= x + 1500 < TALL.shape[1] and 0 <= z + 1500 < TALL.shape[0] and TALL[int(z) + 1498:int(z) + 1503, int(x) + 1498:int(x) + 1503].any()
 mapped = []
 for e in load('lots'):
     if e.get('tags', {}).get('amenity') != 'parking' or e['id'] in seen or not e.get('geometry'): continue
     seen.add(e['id']); mapped.append(([f(g['lat'], g['lon']) for g in e['geometry']], ours))
-for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED if not SFO]:
+for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED if not SFO] + [(t, Polygon()) for t in SFO_TRACED]:
     p = Polygon(outline).buffer(0)
     if p.is_empty or not ((-2200 < p.centroid.x < 3800 and -2200 < p.centroid.y < 3000) if SFO else -3000 < p.centroid.x < 5200 and -1900 < p.centroid.y < 1700): continue
     p = p.difference(taken)
@@ -42,7 +49,10 @@ for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED if not SF
                 x = x0 + 1.5
                 while x < x1:
                     if rng.random() < full and inner.contains(box(x - 1, z + off - 2.3, x + 1, z + off + 2.3)):
-                        c, s = math.cos(turn), math.sin(turn); cars += [round((x * c - (z + off) * s) * 10), round((x * s + (z + off) * c) * 10), round((turn + math.pi / 2 + (math.pi if rng.random() < .3 else 0)) * 100)]
+                        c, s = math.cos(turn), math.sin(turn)
+                        if not under(x * c - (z + off) * s, x * s + (z + off) * c): cars += [round((x * c - (z + off) * s) * 10), round((x * s + (z + off) * c) * 10), round((turn + math.pi / 2 + (math.pi if rng.random() < .3 else 0)) * 100)]
                     x += 2.7
             z += 17
-json.dump({'lots': lots, 'cars': cars}, open(f'{OUT}/lots.json', 'w'), separators=(',', ':')); print(len(lots), 'lots', len(cars) // 3, 'cars', os.path.getsize(f'{OUT}/lots.json') // 1000, 'KB')
+# what tools/flightline/structures.py added stays
+kept = {k: v for k, v in json.load(open(f'{OUT}/lots.json')).items() if k not in ('lots', 'cars')} if os.path.exists(f'{OUT}/lots.json') else {}
+json.dump({'lots': lots, 'cars': cars, **kept}, open(f'{OUT}/lots.json', 'w'), separators=(',', ':')); print(len(lots), 'lots', len(cars) // 3, 'cars', os.path.getsize(f'{OUT}/lots.json') // 1000, 'KB')
