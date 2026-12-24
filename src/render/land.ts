@@ -223,13 +223,14 @@ const COLOR = SFO ? SFO_COLOR : /* glsl */ `
       vec3 concrete = vec3(0.), asphalt = vec3(0.);
       if (slab > 0.) {
       float own = hash12(cell);
-      concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .19 * shown(9.) + (hash12(floor(q / vec2(5., 3.)) + 9.) - .5) * .1 * shown(20.) + n2 * .16 + n3 * .2) * gGrain.g;
-      concrete = mix(concrete, concrete * vec3(1.1, 1.09, 1.07), step(.955, own) * shown(9.)); // slabs replaced later
+      concrete = vec3(.285, .277, .255) * (1. + (own - .5) * .085 * shown(9.) + (hash12(floor(q / vec2(5., 3.)) + 9.) - .5) * .04 * shown(20.) + n2 * .16 + n3 * .2) * gGrain.g;
+      concrete = mix(concrete, concrete * vec3(1.08, 1.07, 1.05), step(.982, own) * shown(9.)); // slabs replaced later
       vec2 inSlab = (abs(fract(q) - .5)) * 7.62; float rim = max(inSlab.x, inSlab.y);
-      { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.8, .8, .82), step(.93, hash12(bigger + 31.)) * shown(20.)); } // whole bays relaid in another mix
+      { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.9, .9, .91), step(.96, hash12(bigger + 31.)) * shown(20.)); } // whole bays relaid in another mix
       concrete *= 1. - .1 * smoothstep(3.2, 3.8, rim) * (.5 + n2) * shown(1.5);
       float joint = max(stripe(p.x + .04, 7.62, 0., .08), stripe(p.y + .04, 7.62, 0., .08));
-      concrete *= 1. - joint * .6;
+      concrete *= 1. - joint * .5;
+      { float wash = texture2D(uNoise, p / 173.).g * .55 + texture2D(uNoise, p.yx / 71. + .3).r * .45; concrete *= 1. + (wash - .5) * .34; } // weathered in broad soft clouds, not slab by slab
       float stain = smoothstep(.62, .86, texture2D(uNoise, p / 11. + n3).b * .7 + texture2D(uNoise, p / 47.).b * .42);
       concrete *= 1. - stain * .2;
       concrete *= 1. - .34 * exp(-pow(gate / 1.6, 2.)) * smoothstep(.35, .7, texture2D(uNoise, p / 9.).b + .2); // oil under parked noses

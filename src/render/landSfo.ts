@@ -53,7 +53,7 @@ export const SFO_COLOR = /* glsl */ `
     float ramp = max(step(395., p.y) * (1. - step(1712., p.x)), step(p.y, -205.) * step(300., p.x) * (1. - step(1690., p.x))); // where planes stand, it is concrete
     if (pave < 1.) { // beside the paving: a dark shoulder, then the grass the bay wind keeps short and yellow
       float shore = smoothstep(4., -10., sea), green = smoothstep(.2, .9, texture2D(uNoise, p / 97.).g * .6 + texture2D(uNoise, p.yx / 31.).g * .4 + n1 * .2) * .72, tuft = texture2D(uNoise, p / 2.7).r;
-      vec3 grass = mix(vec3(.225, .195, .098), vec3(.118, .135, .052), green) * (.72 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide)) + .1) * mix(1., gGrain.b, .9) * (1. + n2 * .3 + n3 * .25);
+      vec3 grass = mix(vec3(.212, .19, .112), vec3(.112, .132, .058), green) * (.72 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide)) + .1) * mix(1., gGrain.b, .9) * (1. + n2 * .3 + n3 * .25);
       grass = mix(grass, vec3(.27, .235, .165) * gGrain.b, smoothstep(.66, .8, texture2D(uNoise, p.yx / 41.).b + n1 * .1) * .55);
       grass *= 1. - .1 * stripe(p.y + n2 * 3., 11., 0., 5.5) * shown(4.); // mown in strips
       vec3 tar = vec3(.075, .076, .077) * (1. + n2 * .4 + n3 * .5) * gGrain.r; tar *= 1. - .25 * stripe(p.y, 7.6, 0., .07) * shown(1.);
@@ -68,13 +68,14 @@ export const SFO_COLOR = /* glsl */ `
       vec2 s = p / 7.62, cell = floor(s); vec3 concrete = vec3(0.), asphalt = vec3(0.);
       if (ramp > 0.) {
         float own = hash12(cell);
-        concrete = vec3(.29, .283, .262) * (1. + (own - .5) * .2 * shown(9.) + (hash12(floor(s / vec2(5., 3.)) + 9.) - .5) * .13 * shown(20.) + n2 * .16 + n3 * .24) * gGrain.g;
-        concrete = mix(concrete, concrete * vec3(1.12, 1.1, 1.07), step(.95, own) * shown(9.));
-        { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.78, .78, .8), step(.92, hash12(bigger + 31.)) * shown(20.)); }
-        concrete *= 1. - .6 * max(stripe(p.x + .04, 7.62, 0., .08), stripe(p.y + .04, 7.62, 0., .08));
+        concrete = vec3(.29, .283, .262) * (1. + (own - .5) * .085 * shown(9.) + (hash12(floor(s / vec2(5., 3.)) + 9.) - .5) * .045 * shown(20.) + n2 * .16 + n3 * .24) * gGrain.g;
+        concrete = mix(concrete, concrete * vec3(1.09, 1.08, 1.055), step(.982, own) * shown(9.));
+        { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.89, .89, .9), step(.955, hash12(bigger + 31.)) * shown(20.)); }
+        concrete *= 1. - .5 * max(stripe(p.x + .04, 7.62, 0., .08), stripe(p.y + .04, 7.62, 0., .08));
         concrete *= 1. - .22 * smoothstep(.62, .86, texture2D(uNoise, p / 11. + n3).b * .7 + texture2D(uNoise, p / 47.).b * .42);
         concrete *= 1. - .34 * exp(-pow(gate / 1.6, 2.)) * smoothstep(.35, .7, texture2D(uNoise, p / 9.).b + .2);
         concrete *= 1. - .2 * exp(-pow(taxi / 3.2, 2.)); // the lanes between the piers are dark with rubber
+        { float wash = texture2D(uNoise, p / 173.).g * .55 + texture2D(uNoise, p.yx / 71. + .3).r * .45; concrete *= 1. + (wash - .5) * .34; } // weathered in broad soft clouds, not slab by slab
         float worn = texture2D(uNoise, p / 5.3).r * .6 + texture2D(uNoise, p.yx / 1.9).b * .5;
         concrete *= 1. - .3 * exp(-pow((gate - 2.85) / .5, 2.)) * smoothstep(.3, .75, worn) - .16 * exp(-pow(gate / .35, 2.)) * smoothstep(.35, .7, worn);
         float drip = smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4));

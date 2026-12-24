@@ -28,6 +28,17 @@ export function bumps(p: Plane, others: readonly Plane[], reach: number): string
   return null;
 }
 
+/** The arrival that would come up against `p` standing at (x, z) with this heading, somewhere on the rest of its way to its gate. */
+export function comesPast(p: Plane, x: number, z: number, h: number, others: readonly Plane[]): Plane | undefined {
+  const there = { ...p, x, z, h };
+  return others.find((q) => {
+    if (q === p || q.phase !== 'taxiIn' || !q.drive || Math.hypot(q.x - x, q.z - z) > 260) return false;
+    const { path, s } = q.drive; let turn = q.h;
+    for (let u = s; u <= path.length; u += 3) { const at = path.at(u); turn += (Math.sin(at.h - turn) * 3) / q.type.wheelbase; if (Math.hypot(at.x - x, at.z - z) < 90 && touching({ ...q, x: at.x, z: at.z, h: turn }, there)) return true; }
+    return false;
+  });
+}
+
 /** Bodies and wings, as a few points along each. */
 export function touching(a: Plane, b: Plane): boolean {
   const body = (p: Plane): [number, number, number][] => {

@@ -4,7 +4,7 @@
 import { timetable } from './airport.ts';
 import { AIRLINES, type Area, type Line } from './airlines.ts';
 import { NM, typeOf } from './aircraft.ts';
-import { flown, BASE } from './approach.ts';
+import { flown, BASE, PATTERN_WIDTH, placeAt } from './approach.ts';
 import { lineOf, onLine, type RunwayEnd, STANDS } from './network.ts';
 import type { Plane } from './plane.ts';
 import { clamp, lerp } from './geom.ts';
@@ -52,6 +52,8 @@ const TURNAROUND = 420;
 const LAST_OUT = 240;
 export const tooLate = (w: World): boolean => w.scenario.curfew !== null && w.clock > w.scenario.curfew - LAST_OUT;
 
+/** Nobody joins this near a plane already up there, such as one on its way round again: metres. */
+const ROOM = 5000;
 export class Traffic {
   private readonly world: World;
   private nextArrival = 20;
@@ -113,11 +115,11 @@ export class Traffic {
     if (world.time >= this.nextArrival && !this.paused) {
       const { arrive, sides } = world.flow, pairs = arrive.length > 1, end = this.second ?? (pairs ? random.pick(arrive) : arrive[0]!);
       const last = world.planes.filter((p) => p.air && p.rwy === end).map(flown).sort((a, b) => a - b)[0];
-      const p = last !== undefined && last < (this.real === null ? 2.6 : SPACED) * NM ? null : this.make(true, this.second ? 420 : undefined, end);
+      // the first ones start further in, so a shift does not open with an empty sky
+      const early = world.time < this.early ? BASE - 2500 : 3200, crowded = (side: 1 | -1) => { const [x, z] = placeAt(end, early, PATTERN_WIDTH * side); return world.planes.some((q) => q.alt > 100 && Math.hypot(q.x - x, q.z - z) < ROOM); };
+      const p = last !== undefined && last < (this.real === null ? 2.6 : SPACED) * NM || crowded(sides?.[end] ?? this.side) ? null : this.make(true, this.second ? 420 : undefined, end);
       if (p) {
-        if (random.chance(0.35)) this.side = this.side === 1 ? -1 : 1;
-        // the first ones start further in, so a shift does not open with an empty sky
-        const early = world.time < this.early ? BASE - 2500 : 3200;
+        if (random.chance(0.35)) { const over = this.side === 1 ? -1 : 1; if (!crowded(over)) this.side = over; }
         world.addArrival(p, sides?.[end] ?? this.side, early, end);
       }
       const [a, b] = scenario.arrivals;

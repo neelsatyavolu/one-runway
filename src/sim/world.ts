@@ -11,7 +11,7 @@ import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, lineOf, offLine, onLine, called } from './network.ts';
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
-import { bumps, struck, tooCloseBehind } from './contact.ts';
+import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
 import { committed, holdFor, inFront } from './entry.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
@@ -24,6 +24,8 @@ import { Traffic, tooLate } from './traffic.ts';
 export const STEP = 1 / 20;
 /** This near its stopping place a plane is there: one held by the runway's own ground stands a metre short of the line. */
 const AT_LINE = 1.5;
+/** Seconds two planes stand nose to nose before one squeezes by. */
+const PATIENT = 25;
 /** A plane has left the runway once its tail is this far from the centreline. */
 const CLEAR_OF_RUNWAY = 52;
 /** Metres a departure must be ahead before the next plane may use the runway: 6,000 ft. */
@@ -172,7 +174,8 @@ export class World {
       if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
       if (!this.landing(p)) continue;
       // one that has had to stop there keeps the whole of its way: nobody new sets out across it
-      const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null, { near, way } = stuck ? { near: claimOf(p).ahead, way: claimOf(p).ahead } : this.exitBlocks(p);
+      const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null; if (asks?.phase === 'crossing' && !stuck) continue; // told to cross: it must be let off the runway
+      const { near, way } = stuck ? { near: claimOf(p).ahead, way: claimOf(p).ahead } : this.exitBlocks(p);
       // whoever already stands on its way to the gate has to be let out first
       if (near.includes(block) && !inTheWayOf(this, p.id, way).has(id)) return p.id;
     }
@@ -388,6 +391,8 @@ export class World {
     // nor does anybody back out into the only way in of a plane that is landing: it would have to wait for them on the runway
     const met = this.planes.find((q) => { if (!q.exit || !this.landing(q)) return false; const { near, way } = this.exitBlocks(q); return headOn(after, { id: q.id, held: new Set(near), ahead: way.filter((b) => !near.includes(b)) }); });
     if (met) { p.blockedBy = met.id; return; }
+    const end = plan.way.points[plan.way.points.length - 1]!, wb = p.type.wheelbase, past = comesPast(p, end[0] + Math.cos(plan.heading) * wb, end[1] + Math.sin(plan.heading) * wb, plan.heading, this.planes);
+    if (past) { p.blockedBy = past.id; return; } // the two would stand nose to nose
     for (const b of plan.blocks) { this.blocks.take(b, p.id); p.held.add(b); }
     p.blockedBy = null;
     p.drive = makeDrive(plan.way, plan.options);
@@ -532,8 +537,13 @@ export class World {
     if (tick % 4 !== 0 && p.v <= 15) return;
     reserve(p, { blocks: this.blocks, claims: this.claims, kept: this.kept });
     p.drive!.brakeFor = p.v < 15 ? bumps(p, this.planes, (p.v * p.v) / 1.7 + 4) : null;
-    if (p.drive!.brakeFor) p.blockedBy = p.drive!.brakeFor;
+    const q = p.drive!.brakeFor ? this.plane(p.drive!.brakeFor) : undefined; if (!q) { this.faced.delete(p.id); return; }
+    p.blockedBy = q.id;
+    // two that wait for each other would stand there for good: after a while one squeezes by, the arrival if both could
+    const t = this.faced.get(p.id) ?? 0; if (t > PATIENT) { p.drive!.brakeFor = null; return; }
+    if (p.v < 0.1 && q.v < 0.1 && q.blockedBy === p.id && (q.drive?.brakeFor !== p.id || p.arrival && !q.arrival || p.arrival === q.arrival && p.id < q.id)) this.faced.set(p.id, t + STEP * 4);
   }
+  private readonly faced = new Map<string, number>(); // how long each has stood nose to nose
   private ground(p: Plane, tick: number, options: Parameters<typeof roll>[2] = {}): void {
     this.lookAhead(p, tick);
     roll(p, STEP, options);
