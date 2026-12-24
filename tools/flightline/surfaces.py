@@ -44,6 +44,12 @@ tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3
 gates = Image.new('1', (W * K, H * K), 0); dg = ImageDraw.Draw(gates)
 for g in json.load(open(DATA + '/network.json'))['stands'].values(): x, z = (g['stop'][0] - X0) * K, (g['stop'][1] - Z0) * K; dg.ellipse([x - 75 * K, z - 75 * K, x + 75 * K, z + 75 * K], fill=1)
 pale = np.clip((seen - .15) / (plain - .15), 1, 1.5); pale[np.array(gates) | (seen > .9)] = 1; pale = nd.gaussian_filter(pale, 1.5 * K); tone[tar] = np.clip(tone[tar] * np.maximum(1, pale)[tar], 0, 190)
+# the runways as laid.py measured them, relaid stretch by relaid stretch and with the rubber on them; the busier pair goes on across the other
+gz, gx = np.mgrid[0:H * K, 0:W * K].astype(np.float32); gx, gz = gx / K + X0, gz / K + Z0; laid = json.load(open(DATA + '/laid.json'))
+for r in sorted(json.load(open(DATA + '/network.json'))['runways'], key=lambda r: r['id']):
+    o, u = r['origin'], r['u']; s, c = (gx - o[0]) * u[0] + (gz - o[1]) * u[1], np.abs((gz - o[1]) * u[0] - (gx - o[0]) * u[1]); on = (s >= 0) & (s < r['length']) & (c < 30.5); l = laid[r['id']]
+    flat = np.concatenate([np.full(b - a, np.clip(v, .42, 1.3)) for a, b, v in l['lay']]); worn_ = np.array(l['rubber']); worn_ = np.concatenate([worn_, np.ones((len(worn_), 1))], 1)
+    tone[on] = np.clip(flat[np.minimum(s[on].astype(int), len(flat) - 1)] * nd.map_coordinates(worn_, [s[on] / l['step'] - .5, c[on] / 2 - .5], order=1, mode='nearest') * 128, 14, 190)
 # the pads beyond the runway ends that are bare concrete, bleached nearly white
 pads = Image.new('1', (W * K, H * K), 0); dp = ImageDraw.Draw(pads)
 for r in json.load(open(DATA + '/network.json'))['runways']:

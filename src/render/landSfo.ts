@@ -60,8 +60,8 @@ export const SFO_COLOR = /* glsl */ `
     if (pave < 1.) { // the infield: straw and bare earth, greener where water stands, as dark and pale as it was measured
       float shore = smoothstep(4., -10., sea), blot = texture2D(uNoise, p / 200. + .41).b * .6 + texture2D(uNoise, p.yx / 80. + .17).b * .4, dry = texture2D(uNoise, p / 170. + .63).b * .55 + texture2D(uNoise, p.yx / 70. + .11).b * .45, tuft = texture2D(uNoise, p / 2.7).r;
       float close = 1. - smoothstep(1.5, 9., wide), green = clamp((blot - .5) * 6., 0., 1.) * close, straw = smoothstep(.4, .66, texture2D(uNoise, p / 47. + .29).r * .45 + texture2D(uNoise, p.yx / 13.).r * .3 + tuft * .25) * (1. - smoothstep(1., 8., wide)), bare = clamp((dry - .56) * 6., 0., 1.) * (1. - green) * close, rust = clamp((.44 - blot) * 6., 0., 1.) * (1. - bare) * close;
-      vec3 grass = mix(vec3(.225, .183, .108), vec3(.175, .175, .085), green * .6); grass = mix(grass, vec3(.19, .14, .082), rust * .45); grass *= 1. + (blot - .5) * .55 * close; grass = mix(grass * (1. - .22 * (1. - smoothstep(1., 6., wide))), vec3(.38, .335, .23), straw * .5); grass = mix(grass, vec3(.4, .36, .29), bare * .75);
-      grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3) * vec3(.97, .88, .73);
+      vec3 grass = mix(vec3(.225, .183, .108), vec3(.175, .175, .085), green * .6); grass = mix(grass, vec3(.175, .108, .056), max(rust * .7, .75 * smoothstep(.86, .62, tone))); grass *= 1. + (blot - .5) * .75 * close; grass = mix(grass * (1. - .22 * (1. - smoothstep(1., 6., wide))), vec3(.38, .335, .23), straw * .5); grass = mix(grass, vec3(.4, .36, .29), max(bare * .75, .8 * smoothstep(1.02, 1.4, tone + n2 * .35)));
+      grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3) * mix(vec3(.99, .8, .56), vec3(.97, .92, .82), smoothstep(1.02, 1.4, tone + n2 * .35));
       grass *= 1. - .07 * stripe(p.y + n2 * 3., 11., 0., 5.5) * shown(4.); // mown in strips
       // the bay's edge is heaped with broken rock
       float rock = .5, gap = .3; if (rocky > .3 && wide < 1.6) { vec2 rk = p / 1.1 + n1 * .7, rc = floor(rk); float one = 9., two = 9.; for (int i = 0; i < 9; i++) { vec2 at = rc + vec2(float(i % 3), float(i / 3)) - 1., d = at + .15 + .7 * vec2(hash12(at), hash12(at + 41.)) - rk; float l = length(d); if (l < one) { two = one; one = l; rock = hash12(at + 17.); } else two = min(two, l); } gap = two - one; }
@@ -94,7 +94,7 @@ export const SFO_COLOR = /* glsl */ `
         float drip = smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4));
       }
       if (ramp < 1.) {
-        asphalt = vec3(.186, .18, .167) * (1. + n2 * .2 + n3 * .3) * gGrain.r * mix(tone, 1., runway);
+        asphalt = vec3(.186, .18, .167) * (1. + n2 * .2 + n3 * .3) * gGrain.r * mix(tone * sqrt(max(tone, 1.)), 1., runway);
         asphalt *= 1. + (hash12(floor(p / vec2(61., 61.)) + 5.) - .5) * .12; // relaid piece by piece
         asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.);
         vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
@@ -104,8 +104,9 @@ export const SFO_COLOR = /* glsl */ `
       }
       vec3 k = mix(asphalt, concrete, ramp);
       if (runway > 0.) {
-        vec3 r = mix(vec3(.18, .173, .16), vec3(.112, .108, .102), .85 * exp(-pow(q.y / 11., 2.)) * (.75 + .5 * texture2D(uNoise, vec2(q.x / 310., q.y / 9.)).r)) * (1. + (hash12(vec2(floor((q.y + 200.) / 7.62), 3.)) - .5) * .16 + n2 * .2) * gGrain.r; r *= 1. - .12 * stripe(q.x, .038, 0., .007) * shown(.03);
-        k = mix(k, mix(r, vec3(.024), min(rubber(q, ends, used), 1.) * .8), runway);
+        float laid = clamp(tone, .12, 1.5), drag = texture2D(uNoise, vec2(q.x / 310., q.y / 9.)).r * .6 + texture2D(uNoise, vec2(q.x / 47., q.y / 1.7)).b * .4; // each stretch as dark as it was measured, with the rubber on it drawn out lengthwise
+        vec3 r = vec3(.19, .183, .169) * laid * (1. + (drag - .5) * mix(.9, .25, smoothstep(.3, .8, laid))) * (1. + (hash12(vec2(floor((q.y + 200.) / 7.62), 3.)) - .5) * .16 + n2 * .16) * gGrain.r; r *= 1. - .12 * stripe(q.x, .038, 0., .007) * shown(.03);
+        k = mix(k, mix(r, vec3(.024), min(rubber(q, ends, used), 1.) * .3 * shown(1.2)), runway);
       }
       c = mix(c, k, pave * inField); gPave = pave * inField; gGloss = (1. - ramp) * .12;
     }
