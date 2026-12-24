@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 function stamps() {
   const all = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`).sort(), of = (files) => { const h = createHash('sha256'); for (const f of files) h.update(f).update(readFileSync(f)); return h.digest('hex').slice(0, 8); };
   const each = Object.fromEntries(['world', 'world-sfo'].flatMap((d) => all(`public/${d}`).map((f) => [f.slice('public/'.length), `${of([f])}.${statSync(f).size}`])));
-  return { ...each, ...Object.fromEntries(['models', 'liveries', 'sounds', 'voices', 'voices-sfo'].map((d) => [d, of(all(`public/${d}`))])) };
+  return { ...each, ...Object.fromEntries(['models', 'liveries', 'sounds', 'music', 'voices', 'voices-sfo'].map((d) => [d, of(all(`public/${d}`))])) };
 }
 const STAMPS = stamps();
 /** Node wants to be told that an import is JSON; Vite hands the browser a module, which then may not say so. */

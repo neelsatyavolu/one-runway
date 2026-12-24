@@ -30,8 +30,8 @@ const query = new URLSearchParams(location.search);
 let view: View; // not there yet while the airport loads
 let game: Game, hud: Hud, playing: Scenario, ended = false, best = false, coach: Coach | null = null, replay: Replay | null = null;
 const sound = new Sound();
-const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
-sound.set(store.settings().volume, store.settings().voice);
+const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice, now.music); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
+{ const s = store.settings(); sound.set(s.volume, s.voice, s.music); }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 const soundSoon = () => setTimeout(() => { sound.open(); sound.fetch(); }, 1500); // while the title is up
 
@@ -104,6 +104,8 @@ function watch(at: number): void {
 }
 
 addEventListener('keydown', (e) => {
+  // the music plays on the title and in the pause sheet too, where there may be no button for it
+  if ((e.key === 'v' || e.key === 'V') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { const b = document.querySelector<HTMLButtonElement>('.sound'); if (b) b.click(); else sound.toggle(); return; }
   if (!game || game.demo || ended || e.metaKey || e.ctrlKey || e.altKey) return;
   // held down, Space would pause and at once press Resume
   if (e.key === ' ' && e.repeat) { e.preventDefault(); return; }
@@ -115,7 +117,6 @@ addEventListener('keydown', (e) => {
   if (game.menu && e.key.startsWith('Arrow') && hud.key(e)) { e.preventDefault(); return; }
   if (view instanceof Airport && view.cameras.key(e.code, true, e.shiftKey)) { e.preventDefault(); return; }
   const mode = e.shiftKey ? null : placeFor(e.key);
-  if (e.key === 'v' || e.key === 'V') { document.querySelector<HTMLButtonElement>('.sound')?.click(); return; }
   if (mode === 'follow' && !game.selected && view.following) { view.release?.(); return; }
   if (mode) { view.setCamera(mode, game.selected); return; }
   if (hud.key(e)) e.preventDefault();
@@ -143,6 +144,7 @@ stage.addEventListener('dblclick', (e) => {
   if (!id) view.goTo(e.clientX, e.clientY); else if (replay) view.setCamera('follow', id);
 });
 addEventListener('resize', () => view?.resize());
+document.addEventListener('visibilitychange', () => sound.seen(!document.hidden));
 document.addEventListener('visibilitychange', () => { if (game && document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });
 
 const touch = matchMedia('(pointer: coarse)').matches;

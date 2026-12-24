@@ -54,12 +54,13 @@ The code is under the [MIT License](LICENSE). What the game is built from keeps 
 
 - **Aircraft models** (`public/models`, and the liveries made for them in `public/liveries`): most come from FlightGear under the GPL, one is CC BY 4.0. Authors, sources, licence texts and conversion scripts are in `licences/aircraft`, with the photographers behind the airline paint in `LIVERY-PHOTOS.md`. If you reuse them, those licences apply, not MIT.
 - **Map data** (`data`, `public/world*`): © OpenStreetMap contributors, ODbL. Aerial photographs and FAA data are public domain. San Francisco's buildings, paint, signs and paving are packed by the scripts in `tools/flightline` from the survey behind [Airports 3D](https://sfo.airports3d.com), which rests on OpenStreetMap, USGS lidar, San Mateo County's aerial photographs and open data of the City and County of San Francisco. San Mateo County cannot vouch for the data or for analyses derived from it.
-- **Fonts**: SIL Open Font License 1.1. **Sounds and ground grain**: CC0.
+- **Fonts**: SIL Open Font License 1.1. **Sounds, music and ground grain**: CC0.
 - Airline names and liveries belong to their owners.
 
 ## Sounds
 
-`tools/sounds.py` cuts the loops in `public/sounds` from CC0 field recordings on Freesound; its table says which part of which recording each one is.
+`tools/sounds.py` cuts the loops in `public/sounds` from CC0 field recordings on Freesound; its table says which part of which recording each one is. `tools/music.py` does the same for the background music in `public/music`, which
+is CC0 smooth jazz from Freesound and the Free Music Archive.
 
 ## San Francisco's map
 

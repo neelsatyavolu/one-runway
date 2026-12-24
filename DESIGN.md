@@ -120,6 +120,9 @@ continuously. With reduced motion, the camera cuts and strips change place insta
 Cab room tone, wind on glass, distant engines that swell when a plane rolls. Interface sounds are small and dry:
 a strip sliding, a key click, a radio squelch. A conflict is two short low tones, never a siren.
 
+Smooth jazz plays quietly behind it all while the frequency is clear. It fades out when anyone keys the radio and
+comes back slowly once nobody has spoken for a moment. It never competes with a voice.
+
 ## Words
 
 Short, human and exact. "Gap too small: 41 s, needs 60 s", not "Invalid action". Pilots sound professional with a

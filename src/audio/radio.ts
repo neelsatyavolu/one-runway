@@ -26,6 +26,8 @@ export class Radio {
   }
   /** Somebody is on the air. */
   get talking(): boolean { return this.ctx.currentTime < this.until; }
+  /** Somebody is on the air, or has a call waiting or loading. */
+  get taken(): boolean { return this.busy || this.talking; }
   private until = 0;
   set(level: number): void { this.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05); if (!level) this.hush(); }
   hush(): void { this.turn++; this.until = 0; this.line.length = 0; this.busy = false; for (const s of this.playing) try { s.stop(); } catch { /* it had already ended */ } this.playing = []; }

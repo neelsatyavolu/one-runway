@@ -42,10 +42,10 @@ function ownRows(now: OpenShift, change: (o: OpenShift) => void): HTMLElement[] 
   show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top), h('p.fine', {}, 'It never ends by itself: play through the day, the night and the next morning. It is saved as you go, so you can stop and continue another day.')];
 }
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
-  const slider = (name: string, key: 'volume' | 'voice') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
+  const slider = (name: string, key: 'volume' | 'voice' | 'music') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
   const quality = h('select', { onchange: (e: Event) => change({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] }) }, ...(['auto', 'high', 'medium', 'low'] as const).map((q) => h('option', { value: q, selected: q === s.quality }, q[0]!.toUpperCase() + q.slice(1))));
   const taxi = h('input', { type: 'checkbox', checked: s.autoTaxi, onchange: (e: Event) => change({ autoTaxi: (e.target as HTMLInputElement).checked }) });
-  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), h('label', {}, 'Graphics', quality), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
+  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), slider('Music', 'music'), h('label', {}, 'Graphics', quality), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
 }
 
 export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void, putAway: (() => void) | null): void {

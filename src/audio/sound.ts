@@ -2,6 +2,7 @@
 // and the radio's recorded voices.
 import { Engines, type Heard, type Sample, Samples } from './samples.ts';
 import { Late } from './late.ts';
+import { Music } from './music.ts';
 import { type Bed, type Ear, places } from './places.ts';
 import { Radio } from './radio.ts';
 import type { Plane } from '../sim/plane.ts';
@@ -26,14 +27,18 @@ export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private glass!: BiquadFilterNode; private noise!: AudioBuffer;
   private engines: Engines[] = []; private samples: Samples | null = null; private room: AudioBufferSourceNode | null = null; private gulls = 6; private beds: Partial<Record<Bed, GainNode>> = {}; private readonly spool = new Map<string, number>(); private readonly late = new Late();
   private engine!: GainNode;
-  private beeps = 8; private volume = 0.6; private voice = 0.5; muted = false;
+  private beeps = 8; private volume = 0.6; private voice = 0.5; private tune = 0.5; muted = false;
   private world: World | null = null; private events = 0; private radio = 0; private readonly touched = new Set<string>(); private warned = 0;
 
-  set(volume: number, voice: number): void { this.volume = volume; this.voice = voice; if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); this.talk?.set(this.muted ? 0 : voice * 1.1); }
-  toggle(): boolean { this.muted = !this.muted; this.set(this.volume, this.voice); return this.muted; }
+  set(volume: number, voice: number, tune: number): void { this.volume = volume; this.voice = voice; this.tune = tune; this.music?.set(this.playing); if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); this.talk?.set(this.muted ? 0 : voice * 1.1); }
+  toggle(): boolean { this.muted = !this.muted; this.set(this.volume, this.voice, this.tune); return this.muted; }
+  /** How loud the music is to be: silent when a script is playing, and not even loaded while the sound is off. */
+  private get playing(): number { return TESTED || this.muted || !this.volume ? 0 : this.tune; }
   /** Stops whoever is talking. */
   hush(): void { this.talk?.hush(); }
-  private quiet = false; private talk: Radio | null = null;
+  private quiet = false; private talk: Radio | null = null; private music: Music | null = null; private away = false;
+  /** Nothing is heard from a tab that is out of sight. */
+  seen(yes: boolean): void { if (!yes && this.ctx?.state === 'running') { this.away = true; void this.ctx.suspend(); } else if (yes && this.away) { this.away = false; void this.ctx?.resume(); } }
   /** Browsers only allow sound after a click or a key. */
   wake(): void { this.open(); this.fetch(); if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
   /** Opening the sound device takes a seventh of a second in which the page stands still, so it is done while the airport is still on its way. */
@@ -46,6 +51,7 @@ export class Sound {
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
     this.talk = new Radio(c, this.noise, this.master); this.talk.set(this.muted ? 0 : this.voice * 1.1);
+    this.music = new Music(c, this.master); this.music.set(this.playing);
   }
   /** The recordings come once the airport is there, so that they do not hold it up. */
   fetch(): void { if (this.ctx) this.samples ??= new Samples(this.ctx); }
@@ -81,7 +87,7 @@ export class Sound {
     this.quiet = quiet;
     if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); this.late.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
     if (this.ctx?.state !== 'running' || !this.samples) { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime; this.music?.update(!!this.talk?.taken);
     this.glass.frequency.setTargetAtTime(ear.inside ? 1500 : 11000, t, 0.2);
     this.engine.gain.setTargetAtTime(this.talk?.talking ? 0.6 : 1, t, this.talk?.talking ? 0.12 : 0.5); // the headset is closer than the runway
     const heard = world.planes.map((p) => ({ p, ...this.level(p, ear, dt) })).filter((q) => q.loud > 0.002).sort((a, b) => b.loud - a.loud).slice(0, VOICES);
