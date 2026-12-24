@@ -27,7 +27,7 @@ for a in sys.argv[1:]:
             k=nd.uniform_filter(keep.astype(np.float32),s); f=np.stack([nd.uniform_filter(im[...,c]*keep,s) for c in range(3)],-1); ok=left&(k>.02); out[ok]=(f[ok]/k[ok][:,None]); left&=~ok
         out[left]=im[keep].mean(0); soft=np.stack([nd.uniform_filter(out[...,c],24) for c in range(3)],-1); deepin=nd.binary_erosion(free,iterations=6); out[deepin]=soft[deepin]
         done = Image.fromarray(out.clip(0, 255).astype(np.uint8))
-        for name, pic in ((n, done), *([('mid.small', done.resize((2048, 1536), Image.LANCZOS))] if n == 'mid' else [])):
+        for name, pic in ((n, done), (n + '.small', done.resize((done.width // 2, done.height // 2), Image.LANCZOS))):
             with tempfile.NamedTemporaryFile(suffix='.png') as t:
-                was = os.path.getsize(W + name + '.webp'); pic.save(t.name); subprocess.run(['cwebp', '-quiet', '-q', '74', '-m', '6', t.name, '-o', W + name + '.webp'], check=True)
+                was = os.path.getsize(W + name + '.webp') if os.path.exists(W + name + '.webp') else 0; pic.save(t.name); subprocess.run(['cwebp', '-quiet', '-q', '74', '-m', '6', t.name, '-o', W + name + '.webp'], check=True)
             print(a, name, f'{free.mean():.0%} unseen,', was // 1000, '->', os.path.getsize(W + name + '.webp') // 1000, 'KB')

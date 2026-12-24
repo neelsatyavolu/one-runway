@@ -10,7 +10,7 @@ import { type CarParks, carParks } from './carParks.ts';
 import { boulders } from './bank.ts';
 import { streets } from './sideStreets.ts';
 import { homes, type Homes, yardTrees } from './homes.ts';
-import { type Mesh, type Object3D, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, Scene, Vector3, WebGLRenderer } from 'three';
+import { type Mesh, type Object3D, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, Scene, type Texture, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -113,7 +113,7 @@ export class Airport implements View {
     const pic = (n: string, colour: boolean, grey = false) => step(picture(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour, max, grey));
     const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots, rails] = await Promise.all([
       SFO ? step(fetchPaint(`${base}${WORLD}/paint.bin`)) : null, SFO ? pic('wear', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs', true) : null,
-      step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic('mid.small', true), pic('far', true), pic('mask', false, !SFO), pic('mask-far', false, true), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
+      step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near.small', true), pic('mid.small', true), pic('far', true), pic('mask', false, !SFO), pic('mask-far', false, true), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
       step(get(`${base}${WORLD}/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
       step(get(`${base}${WORLD}/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
       step(SFO ? Promise.resolve([] as number[]) : get(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
@@ -123,14 +123,14 @@ export class Airport implements View {
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
     const share = (low: number, high: number) => (quality === 'low' ? low : high);
-    const wide = { value: mid }; // begun with the small picture, so the airport opens sooner; the sharp one takes its place below
-    await rest(); const { mesh, height, kept } = landMesh(land, { near, mid: wide, far, mask, maskFar, field, wear, detail });
+    const close = { value: near }, wide = { value: mid }; // begun with small pictures, so the airport opens sooner; the sharp ones take their place below
+    await rest(); const { mesh, height, kept } = landMesh(land, { near: close, mid: wide, far, mask, maskFar, field, wear, detail });
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
     await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks, roofs)) : terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
     a.height = height; a.ground = kept; a.scene.add(mesh, lotsIn.ground);
-    await rest(); a.scene.add(cityMesh(things, near, wide), streets(lanes, height));
+    await rest(); a.scene.add(cityMesh(things, close, wide), streets(lanes, height));
     await rest(); a.scene.add('group' in built ? built.group : built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
@@ -151,7 +151,8 @@ export class Airport implements View {
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
     a.ground.prepare(a.renderer, a.scene, a.camera); progress(1, 'Ready');
-    if (!matchMedia('(pointer: coarse)').matches) void a.pour.load(`${base}${WORLD}/mid.webp`, SRGBColorSpace, max).then((t) => { wide.value = t; mid.dispose(); kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
+    const sharpen = (n: string, to: { value: Texture }): Promise<void> => a.pour.load(`${base}${WORLD}/${n}.webp`, SRGBColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
+    void sharpen('near', close).then(() => { if (!matchMedia('(pointer: coarse)').matches) return sharpen('mid', wide); });
     return a;
   }
 

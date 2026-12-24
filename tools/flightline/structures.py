@@ -58,6 +58,8 @@ def width(at, part, n):
     return np.sort(hi - lo, 1)[:, 1], c
 def along(p, gap=1.): p = np.array(p).reshape(-1, 3); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]); f = np.arange(0, s[-1], gap); return np.stack([np.interp(f, s, p[:, k]) for k in (0, 1)], 1)
 RUN = cKDTree(np.concatenate([along(r['p']) for r in json.load(open(WORLD + '/rails.json'))['mover']]))
+STREET = json.load(open(FLIGHTLINE + '/airports/sfo.structures.json'))['streets']; two = lambda *p: ours(np.array(p, float))  # sign gantries and fans; the game plants street lamps of its own
+OVERHEAD = shapely.union_all([shapely.LineString(two(g['from'], g['to'])).buffer(2.2) for g in STREET['gantries']] + [shapely.Point(two(p)[0]).buffer(5) for p in STREET['fans']['at']])
 GONE = [(-45, 590, 90, 700)]  # a scrap left standing of a shed pulled down since
 count = 0; DICE = np.random.default_rng(7)
 for f in files:
@@ -65,6 +67,7 @@ for f in files:
     for node in doc['nodes']:
         for p in doc['meshes'][node['mesh']]['primitives']:
             m = doc['materials'][p['material']]['name']
+            if name == 'streets' and m == 'lamp_glow': continue
             if m not in WHERE: print('left out', m, name); continue
             group, kind = WHERE[m]; a = p['attributes']; at, ix = read(a['POSITION']).astype(float), read(p['indices']).reshape(-1, 3).astype(int); uv = read(a['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in a else np.zeros((len(at), 2))
             if 'NORMAL' in a: no = read(a['NORMAL']).astype(float)
@@ -79,7 +82,7 @@ for f in files:
                 else: wall = connected_components(coo_matrix((np.ones(len(ix) * 2), (ix[:, [0, 1]].ravel(), ix[:, [1, 2]].ravel())), (len(at), len(at))), False)[1]; first = np.full(len(at), 1e9); np.minimum.at(first, wall, uv[:, 0]); uv[:, 0] -= (np.floor(first / 32 / 72) * 72 * 32)[wall]  # walls repeat every 72 m
                 assert abs(uv).max() < 32767, (name, m, abs(uv).max() / 32)
             size = np.digitize(-wide, [-s for s in SIZES]) if group != 2 else np.zeros(k, int)
-            if name == 'streets': size = np.minimum(size, 2)  # a lamp's arm goes with its pole
+            if name == 'streets': size = np.minimum(size, 2); mid[shapely.distance(OVERHEAD, shapely.points(mid[:, [0, 2]])) > 0] = 1e6
             if name not in ('equipment', 'streets'):
                 tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
                 at3 = tri[t, 0] * (1 - r)[:, None] + tri[t, 1] * (r * (1 - w))[:, None] + tri[t, 2] * (r * w)[:, None]; i = np.floor(at3[:, [0, 2]] - AREA[:2]).astype(int); on = (i >= 0).all(1) & (i[:, 0] < TALL.shape[1]) & (i[:, 1] < TALL.shape[0]); np.maximum.at(TALL, (i[on, 1], i[on, 0]), at3[on, 1])
