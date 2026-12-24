@@ -40,6 +40,12 @@ tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3
 gates = Image.new('1', (W * K, H * K), 0); dg = ImageDraw.Draw(gates)
 for g in json.load(open(DATA + '/network.json'))['stands'].values(): x, z = (g['stop'][0] - X0) * K, (g['stop'][1] - Z0) * K; dg.ellipse([x - 75 * K, z - 75 * K, x + 75 * K, z + 75 * K], fill=1)
 pale = np.clip((seen - .15) / (plain - .15), 1, 1.5); pale[np.array(gates) | (seen > .9)] = 1; pale = nd.gaussian_filter(pale, 1.5 * K); tone[tar] = np.clip(tone[tar] * np.maximum(1, pale)[tar], 0, 190)
+# the pads beyond the runway ends that are bare concrete, bleached nearly white
+pads = Image.new('1', (W * K, H * K), 0); dp = ImageDraw.Draw(pads)
+for r in json.load(open(DATA + '/network.json'))['runways']:
+    o, u = np.array(r['origin'], float), np.array(r['u'], float); v = np.array([-u[1], u[0]])
+    for s0, s1 in ((-190, -1), (r['length'] + 1, r['length'] + 190)): dp.polygon([tuple((o + u * s + v * c - [X0, Z0]) * K) for s, c in ((s0, -31), (s1, -31), (s1, 31), (s0, 31))], fill=1)
+pads = np.array(pads) & (kind == SLAB) & (seen > .5) & (seen < .9); tone[pads] = np.clip(tone[pads] * 1.4, 0, 215); print('pale pads', int(pads.sum() / K / K), 'm2')
 # under and beside the buildings nothing is drawn: whatever lies next to them goes on beneath
 from shapely.geometry import Polygon
 from shapely.ops import unary_union

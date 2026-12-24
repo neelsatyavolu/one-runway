@@ -25,13 +25,14 @@ export const SFO_COLOR = /* glsl */ `
   vec4 f = vec4(0.), worn = vec4(0.); if (inField > 0.) { vec2 fx = dx / uFieldR.zw, fy = dy / uFieldR.zw; f = textureGrad(uField, uf, fx, fy); worn = textureGrad(uWear, uf, fx, fy); }
   float edge = (f.r * 255. - 128.) / 8.;
   bool covered = inField >= 1. && edge > 3. + wide;
-  float sea = covered ? -60. : mix((texture2D(uMaskFar, inside(p, uFarR)).r - .502) * 640., (textureGrad(uMask, um, dx / uMidR.zw, dy / uMidR.zw).r - .502) * 127., inMid);
+  vec3 coast = covered ? vec3(0.) : textureGrad(uMask, um, dx / uMidR.zw, dy / uMidR.zw).rgb; float rocky = coast.g * 21.25; // how wide the bank of rock is here
+  float sea = covered ? -60. : mix((texture2D(uMaskFar, inside(p, uFarR)).r - .502) * 640., (coast.r - .502) * 127., inMid);
   bool deep = sea > 15.;
   float n1 = texture2D(uNoise, p / 3.1).r - .5, n2 = texture2D(uNoise, p.yx / 23. + .3).b - .5, n3 = texture2D(uNoise, p / 170.).g - .5;
   gGrain = textureLod(uDetail, vec2(.5), 12.).rgb * 2.; if (!deep && wide < 5.) gGrain = mix(grain(p), gGrain, smoothstep(2.5, 5., wide));
   vec3 c = vec3(0.); gGloss = 0.; gPave = 0.;
   if (!deep) {
-  float yard = 1. - smoothstep(-30., 0., max(max(-250. - p.x, p.x - 3700.), max(-700. - p.y, p.y - 1850.))); // the airport's own land
+  float yard = 1. - smoothstep(-30., 0., max(max(-250. - p.x, p.x - 3700.), max(-1030. - p.y, p.y - 1850.))); // the airport's own land
   if (!covered) {
     if (inNear < 1.) { c = texture2D(uFar, inside(p, uFarR)).rgb; if (inMid > 0.) c = mix(c, textureGrad(uMid, um, dx / uMidR.zw, dy / uMidR.zw).rgb, inMid); }
     if (inNear > 0.) c = mix(c, textureGrad(uNear, un, dx / uNearR.zw, dy / uNearR.zw).rgb, inNear);
@@ -60,16 +61,21 @@ export const SFO_COLOR = /* glsl */ `
       float shore = smoothstep(4., -10., sea), blot = texture2D(uNoise, p / 200. + .41).b * .6 + texture2D(uNoise, p.yx / 80. + .17).b * .4, dry = texture2D(uNoise, p / 170. + .63).b * .55 + texture2D(uNoise, p.yx / 70. + .11).b * .45, tuft = texture2D(uNoise, p / 2.7).r;
       float close = 1. - smoothstep(1.5, 9., wide), green = clamp((blot - .5) * 6., 0., 1.) * close, bare = clamp((dry - .56) * 6., 0., 1.) * (1. - green) * close, rust = clamp((.44 - blot) * 6., 0., 1.) * (1. - bare) * close;
       vec3 grass = mix(vec3(.225, .183, .108), vec3(.175, .175, .085), green * .6); grass = mix(grass, vec3(.19, .14, .082), rust * .45); grass *= 1. + (blot - .5) * .55 * close; grass = mix(grass, vec3(.4, .36, .29), bare * .75);
-      grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3) * vec3(1.02, .88, .72);
+      grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3) * vec3(.97, .88, .73);
       grass *= 1. - .07 * stripe(p.y + n2 * 3., 11., 0., 5.5) * shown(4.); // mown in strips
       // the bay's edge is heaped with broken rock
-      vec2 rk = p / 1.7 + n1 * .5, rc = floor(rk); float rock = hash12(rc), gap = min(min(fract(rk.x), 1. - fract(rk.x)), min(fract(rk.y), 1. - fract(rk.y)));
-      vec3 stone = vec3(.2, .19, .172) * (.55 + .8 * mix(rock, .5, smoothstep(.4, 1.6, wide))) * mix(.45 + .55 * smoothstep(.02, .2, gap), .85, smoothstep(.3, 1.2, wide)); stone = mix(stone, vec3(.05, .055, .045), smoothstep(-4., 0., sea) * .7);
-      float bank = smoothstep(-13., -10.5, sea + n2 * 3.) * (1. - smoothstep(1., 2., sea)) * step(-10., -edge);
+      float rock = .5, gap = .3; if (rocky > .3 && wide < 1.6) { vec2 rk = p / 1.1 + n1 * .7, rc = floor(rk); float one = 9., two = 9.; for (int i = 0; i < 9; i++) { vec2 at = rc + vec2(float(i % 3), float(i / 3)) - 1., d = at + .15 + .7 * vec2(hash12(at), hash12(at + 41.)) - rk; float l = length(d); if (l < one) { two = one; one = l; rock = hash12(at + 17.); } else two = min(two, l); } gap = two - one; }
+      vec3 stone = mix(vec3(.19, .172, .142), vec3(.105, .1, .06), smoothstep(.5, .66, texture2D(uNoise, p / 37.).b * .6 + texture2D(uNoise, p.yx / 9.).r * .4) * .8) * (.5 + .85 * mix(rock, .5, smoothstep(.4, 1.6, wide))) * mix(.5 + .5 * smoothstep(0., .5, gap), .78, smoothstep(.3, 1.2, wide)); stone = mix(stone, vec3(.034, .042, .026), smoothstep(-.42 * rocky, -.1 * rocky, sea + n2) * .85); // scrub along the top, weed where the tide reaches
+      float bank = smoothstep(.5, 1.5, rocky) * smoothstep(-rocky - .8 - wide, -rocky + .4 + wide, sea + n2 * 1.2) * (1. - smoothstep(1., 2., sea)) * (1. - coast.b);
       float hedge = SIDE(f.b); if (hedge > 0.) { // planted: ivy, clipped shrubs and bark between the roads
         float clump = texture2D(uNoise, p / 3.7).b * .6 + texture2D(uNoise, p.yx / 1.3).r * .4; vec3 ivy = mix(vec3(.15, .118, .078), mix(vec3(.052, .078, .03), vec3(.1, .125, .046), clump), smoothstep(.22, .46, clump + n2 * .2)) * mix(1., gGrain.b, .8) * (1. + n3 * .5);
         grass = mix(grass, ivy, hedge); }
-      c = mix(c, grass, max(smoothstep(.12, .3, tone) * yard, hedge) * shore); c = mix(c, stone, bank * inField);
+      c = mix(c, grass, max(smoothstep(.12, .3, tone) * yard, hedge) * shore); 
+      if (coast.b > 0.) { // the salt marsh: a white crust, and dark red weed towards the water
+        float weed = smoothstep(.36, .56, texture2D(uNoise, p / 43.).b * .5 + texture2D(uNoise, p.yx / 11.).r * .3 + texture2D(uNoise, p / 3.3).b * .2 + .3 * smoothstep(-45., -8., sea) - .12), clump = texture2D(uNoise, p / 2.1).r;
+        vec3 salt = vec3(.47, .44, .39) * (1. + n2 * .3 + n1 * .12) * mix(1., gGrain.b, .5), plant = mix(vec3(.078, .048, .034), vec3(.12, .1, .04), smoothstep(-22., -5., sea) * .8) * (.55 + .9 * clump) * mix(1., gGrain.b, .8);
+        c = mix(c, mix(salt, plant, weed), coast.b * (1. - smoothstep(-1., 1., sea))); }
+      c = mix(c, stone, bank * inField);
     }
     if (pave > 0.) {
       vec2 s = p / 7.62, cell = floor(s); vec3 concrete = vec3(0.), asphalt = vec3(0.);
