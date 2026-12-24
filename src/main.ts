@@ -18,6 +18,7 @@ import type { View } from './view.ts';
 import { Sound } from './audio/sound.ts';
 import { Replay } from './replay.ts';
 import { Coach } from './ui/coach.ts';
+import { LESSONS } from './ui/lessons.ts';
 import { CREDITS } from './ui/credits.ts';
 import { fitNow } from './sim/forecast.ts';
 import { hasCard } from './render/card.ts';
@@ -46,7 +47,7 @@ function begin(scenario: Scenario, demo = false): void {
   if (demo) return;
   view.setCamera('field');
   screens.clearScreen();
-  if (scenario.id === 'first-light' && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
+  if (scenario.id in LESSONS && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
 }
 /** Behind the title: Terminal 1's gates just after sunset. */
 const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };

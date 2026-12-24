@@ -1,5 +1,7 @@
 // Whether two planes touch.
+import { lineOf } from './network.ts';
 import type { Plane } from './plane.ts';
+import { RUNWAY_GAP, type World } from './world.ts';
 
 /** Would `p`, rolling on along its way, come up against `other` within `reach` metres? */
 export function inTheWay(p: Plane, other: Plane, reach: number): boolean {
@@ -39,4 +41,18 @@ export function touching(a: Plane, b: Plane): boolean {
   };
   const A = body(a), B = body(b);
   return A.some(([x, z, r]) => B.some(([u, v, q]) => Math.hypot(x - u, z - v) < r + q));
+}
+
+/** Two planes that have hit each other, one of them on a runway or low over it. */
+export function struck(planes: readonly Plane[], onRunway: (p: Plane) => boolean): readonly [Plane, Plane] | null {
+  for (const a of planes) {
+    if (a.alt >= 60 || !(onRunway(a) || a.phase === 'final' || a.phase === 'goaround' || a.phase === 'climb')) continue;
+    for (const b of planes) if (a !== b && Math.abs(a.alt - b.alt) <= 11 && b.alt <= 60 && Math.hypot(a.x - b.x, a.z - b.z) <= 120 && touching(a, b)) return [a, b];
+  }
+  return null;
+}
+/** The departure a plane has just landed too close behind, if any. */
+export function tooCloseBehind(w: World, p: Plane): { plane: Plane; metres: number } | null {
+  const last = w.departures.get(lineOf(p.rwy)), q = last?.plane; if (!q || !w.planes.includes(q) || q.phase === 'roll' || w.time - last.at >= 70) return null;
+  const metres = Math.hypot(q.x - p.x, q.z - p.z); return metres < RUNWAY_GAP ? { plane: q, metres } : null;
 }

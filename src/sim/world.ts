@@ -11,7 +11,7 @@ import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, lineOf, offLine, onLine, called } from './network.ts';
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
-import { bumps, touching } from './contact.ts';
+import { bumps, struck, tooCloseBehind } from './contact.ts';
 import { committed, holdFor, inFront } from './entry.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
@@ -62,7 +62,7 @@ export class World {
   turning: number | null = null;
   /** The end of a runway now in use, for saying its name. */
   inUse(l: Line): RunwayEnd { return [...this.flow.arrive, ...this.flow.depart].find((e) => lineOf(e) === l) ?? l.high; }
-  private readonly departures = new Map<Line, { plane: Plane; at: number }>();
+  readonly departures = new Map<Line, { plane: Plane; at: number }>();
   /** The first of the runways planes land on. */
   get end(): RunwayEnd { return this.flow.arrive[0]!; }
   /** The takeoffs whose wake still lies over this plane's runway: its own, and one close beside it. */
@@ -497,7 +497,8 @@ export class World {
     for (const p of this.planes) this.move(p, tick);
     this.leaveScene();
     if (tick % 5 === 0) this.alerts = watch(this);
-    this.collisions();
+    const hit = struck(this.planes, (p) => this.onRunway(p));
+    if (hit) { const [p, q] = hit; this.crash = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, planes: [p.id, q.id] }; this.note('crash', [p.id, q.id], `${p.id} and ${q.id} collided`, -1000); this.over = 'crash'; }
     if (this.time - this.opened >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
   }
 
@@ -788,35 +789,14 @@ export class World {
   }
 
   private leaveScene(): void {
-    for (let i = this.planes.length - 1; i >= 0; i--) {
-      const p = this.planes[i]!;
-      const gone = p.phase === 'climb' && Math.hypot(p.x - RUNWAY.length / 2, p.z) > 15000;
-      if (!gone && !(p.phase === 'parked' && this.traffic.turnedAround(p))) continue;
-      if (gone) { this.track(p, false); this.planes.splice(i, 1); }
+    for (const p of [...this.planes].reverse()) {
+      if (p.phase === 'parked') this.traffic.turnedAround(p);
+      else if (p.phase === 'climb' && Math.hypot(p.x - RUNWAY.length / 2, p.z) > 15000) { this.track(p, false); this.planes.splice(this.planes.indexOf(p), 1); }
     }
   }
 
-  // ---- watching for trouble
   private scoreLanding(p: Plane): void {
     this.note('landed', [p.id], `${p.id} landed`, 100);
-    const last = this.departures.get(lineOf(p.rwy)), q = last?.plane;
-    if (q && this.planes.includes(q) && q.phase !== 'roll' && this.time - last.at < 70) {
-      const ahead = Math.hypot(q.x - p.x, q.z - p.z);
-      if (ahead < RUNWAY_GAP) this.warn('conflict', [p.id, q.id], `${p.id} landed ${Math.round(ahead / 0.3048 / 100) * 100} ft behind ${q.id}`, -80);
-    }
-  }
-
-  private collisions(): void {
-    const near = this.planes.filter((p) => p.alt < 60 && (this.onRunway(p) || p.phase === 'final' || p.phase === 'goaround' || p.phase === 'climb'));
-    for (const a of near) for (const b of this.planes) {
-      if (a === b || Math.abs(a.alt - b.alt) > 11 || b.alt > 60) continue;
-      if (Math.hypot(a.x - b.x, a.z - b.z) > 120) continue;
-      if (touching(a, b)) {
-        this.crash = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, planes: [a.id, b.id] };
-        this.note('crash', [a.id, b.id], `${a.id} and ${b.id} collided`, -1000);
-        this.over = 'crash';
-        return;
-      }
-    }
+    const close = tooCloseBehind(this, p); if (close) this.warn('conflict', [p.id, close.plane.id], `${p.id} landed ${Math.round(close.metres / 0.3048 / 100) * 100} ft behind ${close.plane.id}`, -80);
   }
 }

@@ -1,0 +1,13 @@
+// What each type does in play, to hold against the makers' figures: AIRPORT=ksfo node --experimental-strip-types tools/numbers.ts [seeds]
+import { Autopilot } from '../src/sim/autopilot.ts'; import { SCENARIOS } from '../src/sim/scenario.ts'; import { World } from '../src/sim/world.ts'; import { lineOf, onLine } from '../src/sim/network.ts';
+type Row = { vref: number[]; sink: number[]; slope: number[]; stop: number[]; occupied: number[]; roll: number[]; vr: number[]; climb: number[]; taxi: number[] }; const by = new Map<string, Row>(), KT = 0.514444, FT = 0.3048;
+const row = (t: string) => by.get(t) ?? by.set(t, { vref: [], sink: [], slope: [], stop: [], occupied: [], roll: [], vr: [], climb: [], taxi: [] }).get(t)!;
+for (const seed of (process.argv[2] ?? '1,2,3').split(',').map(Number)) { const w = new World({ ...SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, seed), a = new Autopilot(w), was = new Map<string, { phase: string; alt: number; s: number; v: number; t: number; from: number; at: number }>();
+  while (w.time < 2400) { w.step(); a.step(); if (w.over) w.keepOn();
+    for (const p of w.planes) { const l = lineOf(p.rwy), s = onLine(l, p.x, p.z)[0], o = was.get(p.id), r = row(p.type.id); let from = o?.from ?? s, at = o?.at ?? w.time;
+      if (o) { const down = (o.alt - p.alt) / 0.05; if (o.alt >= 15.2 && p.alt < 15.2 && p.phase !== 'climb') { r.vref.push(p.v / KT); at = w.time; } if (o.alt >= 60 && p.alt < 60 && p.phase === 'final') r.slope.push(Math.atan(down / p.v) * 57.3);
+        if (p.phase === 'rollout' && o.phase === 'flare') { r.sink.push((o.v, down) / FT * 60); from = s; } if (p.phase === 'taxiIn' && o.phase === 'rollout') { r.stop.push(Math.abs(s - from)); r.occupied.push(w.time - at); }
+        if (p.phase === 'roll' && o.phase !== 'roll') from = s; if (p.phase === 'climb' && o.phase === 'roll') { r.roll.push(Math.abs(s - from)); r.vr.push(p.v / KT); } if (p.phase === 'climb' && o.alt < 305 && p.alt >= 305) r.climb.push(-down / FT * 60); }
+      if (p.phase === 'taxiOut' && p.v > 2) r.taxi.push(p.v / KT); was.set(p.id, { phase: p.phase, alt: p.alt, s, v: p.v, t: w.time, from, at }); } } }
+const m = (l: number[], d = 0) => (l.length ? [...l].sort((a, b) => a - b)[l.length >> 1]!.toFixed(d) : '-').padStart(6);
+console.log('type   ground kt@50ft  slope°  touch fpm  rollout m  runway s  takeoff roll m  lift-off kt  fpm@1000ft  taxi kt'); for (const [t, r] of [...by].sort()) console.log(t.padEnd(6), m(r.vref), '        ', m(r.slope, 2), m(r.sink), '    ', m(r.stop), '   ', m(r.occupied), '   ', m(r.roll), '        ', m(r.vr), '     ', m(r.climb), '    ', m(r.taxi));
