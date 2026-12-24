@@ -12,8 +12,8 @@ X0, Z0, W, H = -340, -1040, 4060, 2960; K, STEP = 2, 2  # drawn at K to the metr
 OUT = GAME + '/public/world-sfo'
 NONE, SOIL, HARD, SLAB, LEAF, PLANT = 0, 1, 2, 3, 4, 5
 # class, how it is drawn, and its lightness against plain asphalt or concrete; later ones lie on top
-KIND = dict(ground_lot=(HARD, 1.04), ground_street=(HARD, .78), ground_infield=(SOIL, 1), ground_gravel=(SOIL, 1.25), ground_taxiway=(HARD, 1), ground_apron=(HARD, .92), ground_road=(HARD, 1.02), ground_concrete=(SLAB, 1), ground_shoulder=(HARD, 1.13), ground_runway=(HARD, 1), ground_green=(LEAF, 1), concrete_structure=(SLAB, 1.05))
-kind = Image.new('L', (W * K, H * K), 0); tone = Image.new('L', (W * K, H * K), 128); lot = Image.new('1', (W * K, H * K), 0); dk, dt, dl = ImageDraw.Draw(kind), ImageDraw.Draw(tone), ImageDraw.Draw(lot); all_ = {}
+KIND = dict(ground_lot=(HARD, .7), ground_street=(HARD, .5), ground_infield=(SOIL, 1), ground_gravel=(SOIL, 1.25), ground_taxiway=(HARD, 1), ground_apron=(HARD, .92), ground_road=(HARD, 1.02), ground_concrete=(SLAB, 1), ground_shoulder=(HARD, 1.13), ground_runway=(HARD, 1), ground_green=(LEAF, 1), concrete_structure=(SLAB, 1.05))
+kind = Image.new('L', (W * K, H * K), 0); tone = Image.new('L', (W * K, H * K), 128); lot = Image.new('1', (W * K, H * K), 0); road = Image.new('1', (W * K, H * K), 0); dk, dt, dl, dr = ImageDraw.Draw(kind), ImageDraw.Draw(tone), ImageDraw.Draw(lot), ImageDraw.Draw(road); all_ = {}
 for m, at, y, ix, c in pieces('pavement'):
     if m not in KIND: continue
     t = (at[ix] - [X0, Z0]) * K; on = (t[..., 0].max(1) > 0) & (t[..., 0].min(1) < W * K) & (t[..., 1].max(1) > 0) & (t[..., 1].min(1) < H * K); k, light = KIND[m]; col = c[ix[on]].mean(1)
@@ -23,8 +23,8 @@ for m, at, y, ix, c in pieces('pavement'):
     all_.setdefault(m, []).append((t[on], k, np.clip(v * 128, 1, 255).astype(int)))
 for m in KIND:
     for t, k, v in all_.get(m, []):
-        for q, l in zip(t.reshape(-1, 6).tolist(), v.tolist()): dk.polygon(q, fill=k); dt.polygon(q, fill=l); dl.polygon(q, fill=int(m == 'ground_lot'))
-kind, tone = np.array(kind), np.array(tone).astype(np.float32)
+        for q, l in zip(t.reshape(-1, 6).tolist(), v.tolist()): dk.polygon(q, fill=k); dt.polygon(q, fill=l); dl.polygon(q, fill=int(m == 'ground_lot')); dr.polygon(q, fill=int(m == 'ground_street'))
+kind, tone = np.array(kind), np.array(tone).astype(np.float32); town = np.array(lot) | np.array(road)
 # splinters of soil the survey left lying across painted islands
 lab, n = nd.label(kind == SOIL); size = np.bincount(lab.ravel()); touch = np.unique(lab[nd.binary_dilation(kind == LEAF, iterations=2)])
 for i in touch[(touch > 0)]:
@@ -44,6 +44,8 @@ tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3
 gates = Image.new('1', (W * K, H * K), 0); dg = ImageDraw.Draw(gates)
 for g in json.load(open(DATA + '/network.json'))['stands'].values(): x, z = (g['stop'][0] - X0) * K, (g['stop'][1] - Z0) * K; dg.ellipse([x - 75 * K, z - 75 * K, x + 75 * K, z + 75 * K], fill=1)
 pale = np.clip((seen - .15) / (plain - .15), 1, 1.5); pale[np.array(gates) | (seen > .9)] = 1; pale = nd.gaussian_filter(pale, 1.5 * K); tone[tar] = np.clip(tone[tar] * np.maximum(1, pale)[tar], 0, 190)
+# car parks and streets keep the even grey of their own: what the photograph shows there is parked cars
+town &= tar; tone[town] = np.where(np.array(road), .5, .7)[town] * 128 * np.clip(nd.gaussian_filter(np.where(seen > .9, plain, seen), 9 * K) / plain, .9, 1.1)[town]
 # the runways as laid.py measured them, relaid stretch by relaid stretch and with the rubber on them; the busier pair goes on across the other
 gz, gx = np.mgrid[0:H * K, 0:W * K].astype(np.float32); gx, gz = gx / K + X0, gz / K + Z0; laid = json.load(open(DATA + '/laid.json'))
 for r in sorted(json.load(open(DATA + '/network.json'))['runways'], key=lambda r: r['id']):
