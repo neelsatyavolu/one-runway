@@ -21,7 +21,7 @@ export const SFO_COLOR = /* glsl */ `
   vec2 un = inside(p, uNearR), um = inside(p, uMidR), uf = inside(p, uFieldR);
   float inNear = within(un), inMid = within(um), inField = within(uf);
   vec2 dx = dFdx(p), dy = dFdy(p);
-  float wide = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))) * 1.4;
+  float wide = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))) * 1.4; /*GRAIN*/
   vec4 f = vec4(0.), worn = vec4(0.); if (inField > 0.) { vec2 fx = dx / uFieldR.zw, fy = dy / uFieldR.zw; f = textureGrad(uField, uf, fx, fy); worn = textureGrad(uWear, uf, fx, fy); }
   float edge = (f.r * 255. - 128.) / 8.;
   bool covered = inField >= 1. && edge > 3. + wide;

@@ -1,7 +1,9 @@
 // Uniforms every surface shares, and the two ways detail gets into three.js's own materials:
 // procedural patterns from the world position, and lamp light at night from one map of the airfield.
-import { type IUniform, type Material, type MeshStandardMaterial, type Texture, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector4 } from 'three';
+import { type IUniform, type Material, type MeshStandardMaterial, type Texture, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector4 } from 'three';
 
+/** How many cells the coarsest octave of each channel has across the tile. */
+const CELLS = [64, 4, 12, 128] as const;
 /** Four octaves of tiling value noise, one per channel. */
 function noise(size = 256): DataTexture {
   let seed = 9176;
@@ -19,16 +21,32 @@ function noise(size = 256): DataTexture {
     let lo = Infinity, hi = -Infinity; for (const q of out) { lo = Math.min(lo, q); hi = Math.max(hi, q); }
     return out.map((q) => (q - lo) / (hi - lo));
   };
-  const parts = [layer(64, 3), layer(4, 6), layer(12, 5), layer(128, 2)], data = new Uint8Array(size * size * 4);
+  const parts = CELLS.map((n, i) => layer(n, [3, 6, 5, 2][i]!)), data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) for (let k = 0; k < 4; k++) data[i * 4 + k] = parts[k]![i]! * 255;
   const t = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
   t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.colorSpace = NoColorSpace; t.needsUpdate = true;
   return t;
 }
+const NOISE = noise();
+/** The slopes of two sizes of wave made from the noise's third channel: how far it falls over 0.8 m to the right and down, where the tile is 47 m wide and where it is 13 m. */
+export function waves(noise: DataTexture = NOISE): DataTexture {
+  const n = noise.image.width, d = noise.image.data as Uint8Array, out = new Uint16Array(n * n * 4), at = (x: number, y: number) => d[((((y % n) + n) % n) * n + (((x % n) + n) % n)) * 4 + 2]! / 255;
+  const between = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j; return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; };
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++) for (const wide of [47, 13]) { const s = (0.8 / wide) * n, h = at(x, y); out[i++] = DataUtils.toHalfFloat(h - between(x + s, y)); out[i++] = DataUtils.toHalfFloat(h - between(x, y + s)); }
+  const t = new DataTexture(out, n, n, RGBAFormat, HalfFloatType); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+/** What each channel comes to on average. */
+const MEAN = CELLS.map((_, k) => { const d = NOISE.image.data as Uint8Array; let s = 0; for (let i = k; i < d.length; i += 4) s += d[i]!; return (s / (d.length / 4) / 255).toFixed(4); });
+/** `noted(at, size)`: noise whose grain is `size` metres, fading to its average, and not looked up at all, where a pixel is much wider than that. */
+export const THRIFT = `float gWide = 0.;
+vec4 noted(vec2 at, float size) { float k = gWide / size; if (k > 7.) return vec4(${MEAN.join(', ')}); return mix(texture2D(uNoise, at), vec4(${MEAN.join(', ')}), smoothstep(3., 7., k)); }
+`;
+/** Rewrites plain lookups by the place on the ground, `texture2D(uNoise, p / 23.).b`, into thrifty ones. */
+export const thrifty = (glsl: string): string => glsl.replace(/texture2D\(uNoise, (p(?:\.yx)?) \/ ([\d.]+)( \+ [\w.]+)?\)\.([rgba])/g, (_, at: string, wide: string, more: string | undefined, c: string) => `noted(${at} / ${wide}${more ?? ''}, ${(Number(wide) / CELLS['rgba'.indexOf(c)]!).toFixed(4)}).${c}`);
 const blank = new DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
 
 export const shared = {
-  uNoise: { value: noise() },
+  uNoise: { value: NOISE },
   uTime: { value: 0 },
   uDark: { value: 0 }, // 0 by day .. 1 full night
   uWindows: { value: 0 }, // share of rooms lit

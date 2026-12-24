@@ -4,7 +4,7 @@
 import { get } from './early.ts';
 import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { RUNWAY } from '../sim/network.ts';
-import { patch } from './shared.ts';
+import { THRIFT, patch, thrifty, waves } from './shared.ts';
 import { PICTURES, SFO } from './site.ts';
 import { SFO_COLOR, SFO_LAMPS } from './landSfo.ts';
 
@@ -43,19 +43,21 @@ float rubber(vec2 p, vec2 t, vec2 used) {
   return clamp(w * gear * (.38 + streak * 1.15) + marks * .5, 0., 1.) + .16 * exp(-pow((abs(p.y) - 3.6) / 3.4, 2.)) * streak;
 }
 `;
+/** How wide a pixel is for noise, which is looked up four times along its long side. */
+const GRAIN = 'gWide = max(min(length(dx), length(dy)), max(length(dx), length(dy)) / 4.) * 1.2;';
 const PARS = /* glsl */ `
-uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uWear, uStreets; uniform vec4 uBeams[6], uBeamAt[6];
+uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uWear, uStreets, uWaves; uniform vec4 uBeams[6], uBeamAt[6];
 uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
 vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
 float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
 bool ashore(vec2 p) { vec2 u = inside(p, uMidR); return min(min(u.x, u.y), min(1. - u.x, 1. - u.y)) > 0. && textureLod(uMask, u, 0.).r < .49; }
-uniform float uVeil; float gWater; float gPave; float gGloss; vec3 gGrain;
+uniform float uVeil; ${THRIFT}float gWater; float gPave; float gGloss; vec3 gGrain;
 /** Fine grain of asphalt, concrete and soil, about 1 on average; two turned samples hide the repeat. */
 vec3 grain(vec2 p) {
+  vec3 fine = texture2D(uDetail, mat2(.6, -.8, .8, .6) * p / 19.).rgb * .6, even = textureLod(uDetail, vec2(.5), 12.).rgb * 1.4; if (gWide > 1.6) return even + fine; // wider than its pebbles
   float pick = smoothstep(.42, .58, texture2D(uNoise, p / 23.).b);
-  vec3 a = texture2D(uDetail, p / 3.6).rgb, b = texture2D(uDetail, mat2(.8, .6, -.6, .8) * p / 4.3 + .37).rgb;
-  vec3 wide = texture2D(uDetail, mat2(.6, -.8, .8, .6) * p / 19.).rgb;
-  return mix(a, b, pick) * 1.4 + wide * .6;
+  vec3 near = texture2D(uDetail, p / 3.6).rgb, turned = texture2D(uDetail, mat2(.8, .6, -.6, .8) * p / 4.3 + .37).rgb;
+  return mix(mix(near, turned, pick) * 1.4, even, smoothstep(.8, 1.6, gWide)) + fine;
 }
 float clumps(vec2 p) { return texture2D(uNoise, p / 5.1).b * .6 + texture2D(uNoise, p.yx / 1.7).r * .4; }
 float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
@@ -86,12 +88,13 @@ float runwayPaint(vec2 p, vec2 t, float L) {
 `;
 
 const T27 = RUNWAY.thresholds[RUNWAY.high]!.toFixed(1), T09 = RUNWAY.thresholds[RUNWAY.low]!.toFixed(1);
-const COLOR = SFO ? SFO_COLOR : /* glsl */ `
+const COLOR = SFO ? SFO_COLOR.replace('/*GRAIN*/', GRAIN) : /* glsl */ `
   vec2 p = vWorld.xz;
   vec2 un = inside(p, uNearR), um = inside(p, uMidR), uf = inside(p, uFieldR);
   float inNear = within(un), inMid = within(um), inField = within(uf);
   vec2 dx = dFdx(p), dy = dFdy(p);
   float wide = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))) * 1.4; // metres to a pixel
+  ${GRAIN}
   vec4 f = inField > 0. ? textureGrad(uField, uf, dx / uFieldR.zw, dy / uFieldR.zw) : vec4(0.);
   float edge = (f.r * 255. - 128.) / 8.;
   // what is wholly under paving or deep water is painted over below, so nothing is worked out for it here
@@ -303,14 +306,13 @@ const SURFACE = /* glsl */ `
 const NORMAL = /* glsl */ `
   float away = length(vWorld - cameraPosition);
   float grainAt = dot(gGrain, vec3(.33)); vec3 bump = vec3(dFdx(grainAt), dFdy(grainAt), 0.); // outside the branch, where derivatives are defined
-  if (gWater > .01) {
+  if (gWater > .01) { if (gWide < 9.) {
     vec2 q = vWorld.xz; float t = uTime;
-    
-    #define W(v) (texture2D(uNoise, (v) / 47. + vec2(t * .011, t * .006)).b * 1.3 + texture2D(uNoise, (v).yx / 13. - vec2(t * .021, t * .013)).b * .5 + texture2D(uNoise, (v) / 211. + t * .002).g * 1.6)
-    float h0 = W(q), hx = W(q + vec2(.8, 0.)), hz = W(q + vec2(0., .8));
-    float amp = .55 / (1. + away / 900.);
-    vec3 wn = normalize(vec3((h0 - hx) * amp, 1., (h0 - hz) * amp));
-    normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz), gWater));
+    // slopes of long waves and short ones across them
+    vec2 fall = texture2D(uWaves, q / 47. + vec2(t * .011, t * .006)).rg * 1.3 + texture2D(uWaves, q.yx / 13. - vec2(t * .021, t * .013)).ab * .5;
+    float amp = .55 / (1. + away / 900.) * (1. - smoothstep(5., 9., gWide));
+    vec3 wn = normalize(vec3(fall.x * amp, 1., fall.y * amp));
+    normal = normalize(mix(normal, normalize((viewMatrix * vec4(wn, 0.)).xyz), gWater)); }
   } else {
     float near = 1. - smoothstep(12., 90., away);
     normal = normalize(normal + bump * .7 * near);
@@ -363,10 +365,10 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
   g.setAttribute('position', new BufferAttribute(position, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setIndex(new BufferAttribute(index, 1));
   g.computeVertexNormals();
   const material = patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
-    key: 'land', pars: PARS, color: COLOR, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
+    key: 'land', pars: thrifty(PARS), color: thrifty(COLOR), surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
     shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
     lit: 'reflectedLight.directSpecular *= 1. - gWater * uVeil;',
-    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uWear: { value: t.wear ?? null }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
+    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uWear: { value: t.wear ?? null }, uDetail: { value: t.detail }, uWaves: { value: waves() }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
   });
   const mesh = new Mesh(g, material); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing
   const find = (v: Float32Array, a: number) => { let lo = 0, hi = v.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (v[m]! <= a) lo = m; else hi = m - 1; } return lo; };
