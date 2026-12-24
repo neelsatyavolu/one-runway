@@ -1,4 +1,5 @@
 // The 3D airport. Draws a Game; never changes it.
+import { FieldPaint, fetchPaint } from './paintSfo.ts';
 import { type CarParks, carParks } from './carParks.ts';
 import { streets } from './sideStreets.ts';
 import { homes, type Homes, yardTrees } from './homes.ts';
@@ -92,11 +93,13 @@ export class Airport implements View {
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }
+  private paint: FieldPaint | null = null;
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / 16.7, `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour, max));
-    const [land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
+    const [paint, wear, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
+      SFO ? step(fetchPaint(`${base}${WORLD}/paint.bin`)) : null, SFO ? pic('wear', false) : undefined,
       step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic(matchMedia('(pointer: coarse)').matches ? 'mid.small' : 'mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
       step(get(`${base}${WORLD}/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
       step(get(`${base}${WORLD}/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
@@ -106,14 +109,14 @@ export class Airport implements View {
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
     const share = (low: number, high: number) => (quality === 'low' ? low : high);
-    await rest(); const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, detail });
+    await rest(); const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, wear, detail });
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
     await rest(); const built = terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
     a.height = height; a.scene.add(mesh, lotsIn.ground);
     await rest(); a.scene.add(cityMesh(things, near, mid), streets(lanes, height), homes(estate, height, share(0.5, 1)));
-    await rest(); a.scene.add(built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max));
+    await rest(); a.scene.add(built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
     await rest(); a.cars = new Cars(roads, height, share(0.4, 1), SFO ? park(roofRows()) : [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
@@ -125,7 +128,7 @@ export class Airport implements View {
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? garageLamps() : ROOF_LAMPS).map(([x, z]) => ({ x, y: (SFO ? GARAGE_LAMP : 20.4) - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
-    for (const t of [near, mid, far, mask, maskFar, field, detail]) { await rest(); a.renderer.initTexture(t); }
+    for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : [])]) { await rest(); a.renderer.initTexture(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     progress(1, 'Ready');
     return a;
@@ -173,6 +176,7 @@ export class Airport implements View {
     this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
     c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; const sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
     for (const s of this.scatters) s.update(planes, c.position, detail, cast);
+    this.paint?.update(planes, c.position, pixels);
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());

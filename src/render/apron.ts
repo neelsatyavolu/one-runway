@@ -88,6 +88,7 @@ function gate(b: Paint, s: Stand): void {
   // rubber along the wheels' tracks, oil where engines and noses stand
   for (const r of [-3.1, 0, 3.1]) b.smear(at(-back * 0.85, r), at(r ? -14 : 1, r), r ? 2.2 : 1.3, RUBBER, 0.012, 0.34);
   for (const [f, r, k] of [[-1, 0, 2.4], [-17, -5.5, 2.6], [-17, 5.5, 2.6], [-3, 0.6, 1.1], [-15, 0, 3]] as const) b.spot(...at(f, r), k, RUBBER, 0.014, 0.4);
+  if (SFO) return; // the rest is painted there as it really is: see paintSfo.ts
   b.strip([node, at(0, 0)], 0.5, BLACK, 0.02, 0.7); b.strip([node, at(1.5, 0)], 0.26, YELLOW, 0.026);
   for (const e of edgesAt(s.node)) { const p = pointsFrom(e, s.node)[1]!; const c = corner(p, node, at(0, 0)); b.strip(c, 0.5, BLACK, 0.02, 0.7); b.strip(c, 0.26, YELLOW, 0.026); }
   if (s.area === 'ga') return;
@@ -109,7 +110,7 @@ export const SERVICE_ROADS: readonly (readonly [P2, P2])[] = SFO ? [] : [[[930, 
 
 export function apron(): Mesh {
   const b = new Paint();
-  taxiLines(b); for (const s of Object.values(STANDS)) gate(b, s); for (const [a, c] of SERVICE_ROADS) road(b, a, c, 6.4);
+  if (!SFO) taxiLines(b); for (const s of Object.values(STANDS)) gate(b, s); for (const [a, c] of SERVICE_ROADS) road(b, a, c, 6.4);
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, depthWrite: false }), {
     key: 'apron-paint', color: `float worn = texture2D(uNoise, vWorld.xz / 1.7).r * .6 + texture2D(uNoise, vWorld.xz / 13.).b * .5; float close = shown(.4);
       diffuseColor.a *= mix(.86, smoothstep(.12, .42, worn) * .94, close); diffuseColor.rgb *= .84 + .24 * worn;`,

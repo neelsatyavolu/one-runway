@@ -1,0 +1,30 @@
+// The painted lines of San Francisco as tools/flightline/paint.py packs them: outlines in tiles, cut into triangles here.
+import { Earcut } from 'three/src/extras/Earcut.js';
+
+/** One tile: where its middle is, and its runs of the index, close up and from afar. */
+export interface PaintTile { x: number; z: number; close: [number, number]; afar: [number, number] }
+/** Corners as x, colour, z; the colour is a place in the painter's list. */
+export interface PaintMesh { corners: Float32Array; index: Uint32Array; tiles: PaintTile[] }
+export const FINE = 32;
+
+export function unpackPaint(file: ArrayBuffer): PaintMesh {
+  const v = new DataView(file), n = v.getUint32(0, true), halves = Array.from({ length: n * 2 }, (_, i) => { const o = 4 + (i >> 1) * 24 + 8 + (i & 1) * 8; return { rings: v.getUint32(o, true), corners: v.getUint32(o + 4, true) }; });
+  const rings = halves.reduce((s, h) => s + h.rings, 0), total = halves.reduce((s, h) => s + h.corners, 0); let o = 4 + n * 24;
+  const kind = new Uint8Array(file, o, rings); o += rings + (rings % 2); const size = new Uint16Array(file, o, rings); o += rings * 2;
+  const steps = (at: number): Int32Array => { let sum = 0; const lo = new Uint8Array(file, at, total), hi = new Uint8Array(file, at + total, total); return Int32Array.from(lo, (b, i) => { const z = b | (hi[i]! << 8); return (sum += z & 1 ? -(z + 1) / 2 : z / 2); }); };
+  const xs = steps(o), zs = steps(o + total * 2), corners = new Float32Array(total * 3), index: number[] = [], tiles: PaintTile[] = []; let r = 0, c = 0;
+  halves.forEach((h, i) => {
+    const x = v.getInt32(4 + (i >> 1) * 24, true), z = v.getInt32(8 + (i >> 1) * 24, true), from = index.length;
+    for (const end = r + h.rings; r < end;) {
+      const base = c, colour = kind[r]! & 127, holes: number[] = [], flat: number[] = [];
+      do { if (c > base) holes.push(c - base); for (let k = size[r]!; k--; c++) { const px = xs[c]! / FINE, pz = zs[c]! / FINE; flat.push(px, pz); corners[c * 3] = x + px; corners[c * 3 + 1] = colour; corners[c * 3 + 2] = z + pz; } r++; } while (r < end && kind[r]! & 128);
+      const t = Earcut.triangulate(flat, holes);
+      for (let k = 0; k < t.length; k += 3) { // all of them face up
+        const [a, b, d] = [t[k]!, t[k + 1]!, t[k + 2]!], up = (flat[b * 2]! - flat[a * 2]!) * (flat[d * 2 + 1]! - flat[a * 2 + 1]!) - (flat[b * 2 + 1]! - flat[a * 2 + 1]!) * (flat[d * 2]! - flat[a * 2]!) < 0;
+        index.push(base + a, base + (up ? b : d), base + (up ? d : b));
+      }
+    }
+    const run: [number, number] = [from, index.length - from]; if (i & 1) tiles[i >> 1]!.afar = run; else tiles.push({ x, z, close: run, afar: [0, 0] });
+  });
+  return { corners, index: Uint32Array.from(index), tiles };
+}

@@ -62,13 +62,13 @@ const painted = (end: string): string => end.replace(/^0/, '');
 export function marks(anisotropy: number): Mesh[] {
   const sheet = new Sheet(), paint = new Quads(), signs = new Quads(), posts = new Builder(), WHITE = '#e9e9e4', big = '700 66px "Arial Narrow", "Barlow Semi Condensed", sans-serif';
   const number = (t: string) => sheet.cell(`rwy${t}`, (c) => { c.fillStyle = WHITE; c.font = big; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(CELL_W / 2, CELL_H / 2 + 4); c.scale(3.1, 1); c.fillText(t, 0, 0); c.restore(); });
-  for (const l of LINES) for (const [end, way] of [[l.high, -1], [l.low, 1]] as const) paint.flat(offLine(l, l.thresholds[end]! + way * 72, 0), [l.u[0] * way, l.u[1] * way], painted(end).length > 2 ? 34 : 24, 19, number(painted(end)));
+  if (!SFO) for (const l of LINES) for (const [end, way] of [[l.high, -1], [l.low, 1]] as const) paint.flat(offLine(l, l.thresholds[end]! + way * 72, 0), [l.u[0] * way, l.u[1] * way], painted(end).length > 2 ? 34 : 24, 19, number(painted(end)));
   const bars = sheet.cell('hold', (c) => { c.fillStyle = '#15161a'; c.fillRect(0, 0, CELL_W, CELL_H); c.fillStyle = '#e0a020'; c.fillRect(0, 34, CELL_W, 8); c.fillRect(0, 50, CELL_W, 8); for (let x = 0; x < CELL_W; x += 25.6) { c.fillRect(x, 4, 13, 8); c.fillRect(x, 19, 13, 8); } });
   for (const c of Object.values(CONNECTORS)) {
     const l = lineNamed(c.line), n = outward(c), up: P2 = [-n[0], -n[1]], right: P2 = [-n[1], n[0]], way = Math.sign(right[0] * Math.abs(l.u[0]) + right[1] * Math.abs(l.u[1]));
     const name = facing(l, c.hold).map(painted).join('-'), off = (r: number, f: number): P2 => [c.hold[0] + right[0] * way * r + n[0] * f, c.hold[1] + right[1] * way * r + n[1] * f];
-    paint.flat(c.hold, up, 27, 2.3, bars);
-    paint.flat(off(0, 5), up, 5.4, 2.2, label(sheet, name, WHITE, '#a3181c'));
+    if (!SFO) paint.flat(c.hold, up, 27, 2.3, bars);
+    if (!SFO) paint.flat(off(0, 5), up, 5.4, 2.2, label(sheet, name, WHITE, '#a3181c'));
     for (const side of [-1, 1]) {
       const at = off(side * 21, 1.5), h = Math.atan2(right[1], right[0]), id = c.id.replace(/\..*/, '');
       signs.stand(at, n, 0.35, 3.4, 1.05, label(sheet, name, '#fff', '#b3161b'));
@@ -77,8 +77,8 @@ export function marks(anisotropy: number): Mesh[] {
       const post = off(side * 22, 1.33); posts.box(post[0], 0.25, post[1], 5.6, 1.25, 0.24, [0.05, 0.05, 0.055], h);
     }
   }
-  names(paint, sheet);
-  for (const s of Object.values(STANDS)) {
+  if (!SFO) names(paint, sheet);
+  if (!SFO) for (const s of Object.values(STANDS)) {
     const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
     const back = airline(s) ? -40 : 7.5, side = back < 0 ? 5 : 0; // read by the crew turning in
     paint.flat([s.stop[0] + d[0] * back - d[1] * side, s.stop[1] + d[1] * back + d[0] * side], d, 7.2, 2.6, label(sheet, s.id, '#f0bd1a', '#17181b'));
@@ -88,5 +88,5 @@ export function marks(anisotropy: number): Mesh[] {
   flat.receiveShadow = true; flat.renderOrder = 1;
   const lit = new Mesh(signs.build(), patch(new MeshStandardMaterial({ map, roughness: 0.6, side: 0 }), { key: 'signs', emissive: 'totalEmissiveRadiance += diffuseColor.rgb * (.12 + .95 * uDark);' }));
   const post = new Mesh(posts.build(), patch(new MeshStandardMaterial({ vertexColors: true }), { key: 'plain-colour' })); post.castShadow = true;
-  return [flat, lit, post];
+  return SFO ? [lit, post] : [flat, lit, post];
 }

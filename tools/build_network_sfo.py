@@ -81,6 +81,7 @@ WIDE = {'A': 66, 'G': 66}
 SUPER = {'A6': 80, 'A11': 80}   # where the A380s park
 JOINS = {'D1': ('5B', 'E5B'), 'D16': ('6B', 'E6B')}   # in the corners, where the lead-in line ends at the head of the lane
 def edge_pts(e): return [N[e[0]], *e[4], N[e[1]]]
+MARKS = json.load(open(os.path.join(ROOT, 'marks.json')))   # surveyed from newer pictures than the map: tools/flightline/stands.py
 cands = {}
 for e in els:
     if tag(e, 'aeroway') != 'parking_position' or not tag(e, 'ref'): continue
@@ -90,6 +91,8 @@ for e in els:
     stop = g[-1]; back = next((p for p in reversed(g[:-1]) if math.dist(p, stop) > 14), g[0]); h = math.atan2(stop[1]-back[1], stop[0]-back[0])
     length = sum(math.dist(g[i-1], g[i]) for i in range(1, len(g)))
     if near_term(stop) > 60: continue
+    for x, z, a in sorted(MARKS.get(ref, []), key=lambda m: math.dist(m[:2], stop))[:1]:
+        if math.dist((x, z), stop) < 14: stop, h = (x, z), a
     cands.setdefault(ref, []).append((length, stop, h))
 lead, stands = {}, {}
 for ref, list_ in cands.items():
@@ -117,10 +120,10 @@ def body(s, span):
     x, z = s['stop']; h = s['heading']; c, n = math.cos(h), math.sin(h); L = {36.5: 40, 38: 46, 42: 48, 52: 58, 60.5: 64, 61: 64, 66: 70, 80: 70}[span]
     fus = [(x - c*u, z - n*u, 2.6) for u in range(-4, L, 5)]; w = L * .46
     return fus + [(x - c*(w + abs(k)*L*.16) - n*k*span/2, z - n*(w + abs(k)*L*.16) + c*k*span/2, 1.5) for k in (-1, -.8, -.6, -.4, .4, .6, .8, 1)]
-def hit(a, sa, b, sb, room=3.5): return any(math.dist(p[:2], q[:2]) < p[2] + q[2] + room for p in body(a, sa) for q in body(b, sb))
+def hit(a, sa, b, sb, room=2): return any(math.dist(p[:2], q[:2]) < p[2] + q[2] + room for p in body(a, sa) for q in body(b, sb))
 DROP = set(sys.argv[2].split(',')) if len(sys.argv) > 2 else set()
 LIMIT = json.load(open(os.path.join(ROOT, 'limits.json'))) if os.path.exists(os.path.join(ROOT, 'limits.json')) else {}   # the widest plane that can push back; 0 closes the gate
-DROP |= {'A12'} | {r for r, w in LIMIT.items() if not w}   # overlaps its neighbours at the pier's end
+DROP |= {'A12', 'E12', 'F7'} | {r for r, w in LIMIT.items() if not w}   # overlaps its neighbours at the pier's end
 shut = {r: stands[r] for r, w in LIMIT.items() if not w and r in stands}
 kept = []
 for ref in sorted(stands, key=lambda r: (r not in SUPER, r[0] not in WIDE, r[0], int(r[1:]))):

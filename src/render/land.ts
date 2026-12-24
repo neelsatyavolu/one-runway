@@ -23,22 +23,7 @@ export async function picture(url: string, colour: boolean, anisotropy = 8): Pro
   return t;
 }
 
-const PARS = /* glsl */ `
-uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uStreets; uniform vec4 uBeams[6], uBeamAt[6];
-uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
-vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
-float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
-bool ashore(vec2 p) { vec2 u = inside(p, uMidR); return min(min(u.x, u.y), min(1. - u.x, 1. - u.y)) > 0. && textureLod(uMask, u, 0.).r < .49; }
-uniform float uVeil; float gWater; float gPave; float gGloss; vec3 gGrain;
-/** Fine grain of asphalt, concrete and soil, about 1 on average; two turned samples hide the repeat. */
-vec3 grain(vec2 p) {
-  float pick = smoothstep(.42, .58, texture2D(uNoise, p / 23.).b);
-  vec3 a = texture2D(uDetail, p / 3.6).rgb, b = texture2D(uDetail, mat2(.8, .6, -.6, .8) * p / 4.3 + .37).rgb;
-  vec3 wide = texture2D(uDetail, mat2(.6, -.8, .8, .6) * p / 19.).rgb;
-  return mix(a, b, pick) * 1.4 + wide * .6;
-}
-float clumps(vec2 p) { return texture2D(uNoise, p / 5.1).b * .6 + texture2D(uNoise, p.yx / 1.7).r * .4; }
-float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
+export const RUBBER = /* glsl */ `
 /** Rubber laid down by touchdowns at both ends, and streaks along the wheels' tracks. */
 float toSegment(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
 float rubber(vec2 p, vec2 t, vec2 used) {
@@ -56,7 +41,24 @@ float rubber(vec2 p, vec2 t, vec2 used) {
   marks *= w * (exp(-pow((abs(p.y) - 4.2) / 3.4, 2.)) + .25 * exp(-pow(p.y / 9., 2.))) * (1. - smoothstep(.5, 1.2, fw));
   return clamp(w * gear * (.38 + streak * 1.15) + marks * .5, 0., 1.) + .16 * exp(-pow((abs(p.y) - 3.6) / 3.4, 2.)) * streak;
 }
-/** Runway paint: white, worn where wheels touch. */
+`;
+const PARS = /* glsl */ `
+uniform sampler2D uDetail, uNear, uMid, uFar, uMask, uMaskFar, uField, uWear, uStreets; uniform vec4 uBeams[6], uBeamAt[6];
+uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
+vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
+float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
+bool ashore(vec2 p) { vec2 u = inside(p, uMidR); return min(min(u.x, u.y), min(1. - u.x, 1. - u.y)) > 0. && textureLod(uMask, u, 0.).r < .49; }
+uniform float uVeil; float gWater; float gPave; float gGloss; vec3 gGrain;
+/** Fine grain of asphalt, concrete and soil, about 1 on average; two turned samples hide the repeat. */
+vec3 grain(vec2 p) {
+  float pick = smoothstep(.42, .58, texture2D(uNoise, p / 23.).b);
+  vec3 a = texture2D(uDetail, p / 3.6).rgb, b = texture2D(uDetail, mat2(.8, .6, -.6, .8) * p / 4.3 + .37).rgb;
+  vec3 wide = texture2D(uDetail, mat2(.6, -.8, .8, .6) * p / 19.).rgb;
+  return mix(a, b, pick) * 1.4 + wide * .6;
+}
+float clumps(vec2 p) { return texture2D(uNoise, p / 5.1).b * .6 + texture2D(uNoise, p.yx / 1.7).r * .4; }
+float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
+${RUBBER}/** Runway paint: white, worn where wheels touch. */
 float runwayPaint(vec2 p, vec2 t, float L) {
   float t27 = t.y, t09 = t.x;
   float z = abs(p.y), m = 0.;
@@ -347,7 +349,7 @@ const EMISSIVE = /* glsl */ `
   }
 `;
 
-export interface LandTextures { near: Texture; mid: Texture; far: Texture; mask: Texture; maskFar: Texture; field: Texture; detail: Texture }
+export interface LandTextures { near: Texture; mid: Texture; far: Texture; mask: Texture; maskFar: Texture; field: Texture; wear?: Texture; detail: Texture }
 
 export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; height(x: number, z: number): number } {
   const [nx, nz] = new Int32Array(file, 0, 2) as unknown as [number, number];
@@ -363,7 +365,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
     key: 'land', pars: PARS, color: COLOR, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
     shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
     lit: 'reflectedLight.directSpecular *= 1. - gWater * uVeil;',
-    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
+    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uWear: { value: t.wear ?? null }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
   });
   const mesh = new Mesh(g, material); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing
   const find = (v: Float32Array, a: number) => { let lo = 0, hi = v.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (v[m]! <= a) lo = m; else hi = m - 1; } return lo; };
