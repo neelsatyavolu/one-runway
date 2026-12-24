@@ -44,10 +44,16 @@ export function plain(): BufferGeometry {
 export function block(): BufferGeometry {
   const s = createShape(); s.box([-2.25, 2.2], [0.25, 0.9], [-0.92, 0.92], null); s.cabin([-1.75, 1.15], [-1.1, 0.35], [0.9, 1.46], [0.84, 0.66], GLASS); return s.build();
 }
+/** Parked cars near each other, passed over together when out of view. */
+interface Row { x: number; y: number; z: number; r: number; cars: ParkedCar[] }
+function rowsOf(cars: readonly ParkedCar[]): Row[] {
+  const cells = new Map<string, ParkedCar[]>(); for (const c of cars) { const k = `${Math.floor(c.x / 60)} ${Math.floor(c.z / 60)}`, l = cells.get(k); if (l) l.push(c); else cells.set(k, [c]); }
+  return [...cells.values()].map((l) => { const mid = (k: 'x' | 'y' | 'z') => l.reduce((s, c) => s + c[k], 0) / l.length, x = mid('x'), y = mid('y'), z = mid('z'); return { x, y, z, r: 30 + Math.max(...l.map((c) => Math.hypot(c.x - x, c.y - y, c.z - z))), cars: l }; });
+}
 export class Cars {
-  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly mid: Set3; private readonly near = new Map<Kind, Set3>(); private readonly parked: readonly ParkedCar[]; private readonly lights: CarLights; private reach = NEAR; private readonly under = new Contacts(MOST_NEAR * 6);
+  readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly mid: Set3; private readonly near = new Map<Kind, Set3>(); private readonly rows: readonly Row[]; private readonly lights: CarLights; private reach = NEAR; private readonly under = new Contacts(MOST_NEAR * 6);
   constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
-    this.parked = parked.map((p) => ({ ...p, colour: unlit(p.colour) }));
+    this.rows = rowsOf(parked.map((p) => ({ ...p, colour: unlit(p.colour) })));
     const all = lanes(roads, height); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const total = NAMES.reduce((n, k) => n + KINDS[k].share, 0), pick = (): Kind => { let r = next() * total; return NAMES.find((k) => (r -= KINDS[k].share) < 0) ?? 'sedan'; };
     for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v * (0.88 + next() * 0.24), i: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
@@ -73,7 +79,7 @@ export class Cars {
       const i = c.i, d = l.ss[i + 1]! - l.ss[i]! || 1, t = c.s - l.ss[i]!, dx = (l.xs[i + 1]! - l.xs[i]!) / d, dy = (l.ys[i + 1]! - l.ys[i]!) / d, dz = (l.zs[i + 1]! - l.zs[i]!) / d;
       const x = l.xs[i]! + dx * t, y = l.ys[i]! + dy * t, z = l.zs[i]! + dz * t; const seen = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && seen) this.lights.put(x, y, z, dx, dy, dz);
     }
-    for (const p of this.parked) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
+    for (const t of this.rows) if (inside(planes, t.x, t.y, t.z, t.r) && Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r < 3.5 * pixels) for (const p of t.cars) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
     if (lit) this.lights.done(); this.far.done(); this.mid.done(); this.under.done(); for (const s of this.near.values()) s.done();
   }
 }

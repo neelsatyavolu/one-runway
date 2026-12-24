@@ -13,7 +13,14 @@ export type V3 = [number, number, number];
 export interface LampPlaces { navL: V3; navR: V3; tail: V3; beacon: V3[]; landing: V3[]; taxi: V3[]; engines: V3[] }
 interface Livery { registration?: unknown; freighter?: SkinPlace }
 interface Model { low: Map<string, BufferGeometry>; high: Map<string, BufferGeometry> | null; asked: boolean }
-export interface Craft { group: Group; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null; reversers: Reversers }
+/** A plane's group, whose places are worked out only while it moves. */
+class Standing extends Group {
+  /** Frames since it last moved. */
+  still = 0; private was = '';
+  moved(busy: boolean): void { const { x, y, z } = this.position, r = this.rotation, now = `${x} ${y} ${z} ${r.x} ${r.y} ${r.z}`; if (busy || now !== this.was) { this.was = now; this.still = 0; } else this.still++; }
+  override updateMatrixWorld(force?: boolean): void { if (this.still < 3 || force) super.updateMatrixWorld(force); }
+}
+export interface Craft { group: Standing; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null; reversers: Reversers }
 
 const white = new DataTexture(new Uint8Array([225, 228, 230, 255]), 1, 1); white.colorSpace = SRGBColorSpace; white.needsUpdate = true;
 /** Full-size liveries kept at once. */
@@ -81,7 +88,7 @@ export class Fleet {
     const g = m.low.get('mid') ?? [...m.low.values()][0]!;
     const paint = planeMaterial({ livery: this.livery(p.type.id, p.airline, false), skin: this.skin(p, g), freighter: !!this.index[p.type.id]?.[p.airline]?.freighter });
     const mesh = new Mesh(g, paint.material); mesh.castShadow = true; mesh.receiveShadow = true; mesh.rotation.y = -Math.PI / 2; mesh.userData.plane = p.id;
-    const group = new Group(); group.rotation.order = 'YZX'; group.add(mesh); this.scene.add(group);
+    const group = new Standing(); group.rotation.order = 'YZX'; group.add(mesh); this.scene.add(group);
     const wing = measure(m.low.values().next().value!, p.type.span), surfaces = wing && new Surfaces(wing); if (surfaces) group.add(surfaces.mesh);
     const reversers = new Reversers(m.low.values().next().value!, this.lights[p.type.id]?.engines ?? [], p.type.span); mesh.add(reversers.group);
     return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false, surfaces, reversers };
@@ -120,7 +127,7 @@ export class Fleet {
       const away = g.position.distanceTo(camera), size = (p.type.length / away) * pixels;
       this.dress(c, p, m, size * quality);
       c.surfaces?.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
-      c.reversers.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
+      c.reversers.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60); g.moved(c.reversers.group.visible);
     }
     this.time = world.time;
     for (const [id, c] of this.crafts) if (c.seen !== tick) this.drop(id, c);

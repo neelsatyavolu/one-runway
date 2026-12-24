@@ -1,4 +1,5 @@
 // The 3D airport. Draws a Game; never changes it.
+import { freeze } from './quiet.ts';
 import { FieldPaint, fetchPaint } from './paintSfo.ts';
 import { Structures, fetchStructures } from './structures.ts';
 import { type CarParks, carParks } from './carParks.ts';
@@ -97,6 +98,7 @@ export class Airport implements View {
   private paint: FieldPaint | null = null; private readonly packer: Packer;
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
+    const movers = new Set(a.scene.children); // the sun, the sky and the smoke
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 20.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour, max));
     const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
@@ -126,7 +128,7 @@ export class Airport implements View {
     await rest(); const planted = SFO ? [] : [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
     await rest(); a.scatters = [...boats, ...lotsIn.cars, ...(SFO ? [] : [hedges(bushes, height, share(0.5, 1))]), ...trees([...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); a.scene.add(lampPosts(lamps));
-    a.sailing = new Sailing(); a.scene.add(a.sailing.group);
+    a.sailing = new Sailing(); a.scene.add(a.sailing.group); for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) freeze(o);
     const deckLamps = Array.from({ length: (lots.lamps?.length ?? 0) / 3 }, (_, i) => [lots.lamps![i * 3]! / 10, lots.lamps![i * 3 + 1]! / 10, lots.lamps![i * 3 + 2]! / 10] as [number, number, number]);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
@@ -178,7 +180,7 @@ export class Airport implements View {
     const moved = game.paused ? 0 : dt * game.speed;
     this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
     c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; const sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
-    for (const s of this.scatters) s.update(planes, c.position, detail, cast);
+    const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; for (const s of this.scatters) s.update(planes, c.position, detail, cast); }
     this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio());
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
@@ -186,6 +188,7 @@ export class Airport implements View {
     this.placeSpots(w, pixels);
     this.shade(); this.renderer.render(this.scene, c);
   }
+  private from = '';
   private placeSpots(w: World, pixels: number): void {
     this.spots.clear(); this.camera.getWorldDirection(this.front);
     for (const p of w.planes) {

@@ -1,12 +1,13 @@
 // Every line painted on San Francisco's airfield, where it really lies: one mesh, of which only the tiles in view are drawn.
 import { BufferAttribute, BufferGeometry, type Material, Mesh, MeshStandardMaterial } from 'three';
-import type { PaintMesh, PaintTile } from './paintFile.ts';
+import { type PaintMesh, type PaintTile, REACH } from './paintFile.ts';
 import { RUBBER } from './land.ts';
 import { SFO_RUBBER } from './landSfo.ts';
 import { inside } from './scatter.ts';
 import { patch } from './shared.ts';
 
-const REACH = 200, CLOSE = 760; // half a tile's diagonal and a little; how far off outlines and small marks still show
+const CLOSE = 760; // how far off outlines and small marks still show
+const BRIDGE = 9000; // corners out of view worth drawing to save starting a new run
 
 export function fetchPaint(url: string): Promise<PaintMesh> {
   return new Promise((done, fail) => {
@@ -37,10 +38,14 @@ export class FieldPaint {
   /** Chooses what is drawn; pixels is how many a metre spans at one metre's distance. */
   update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number): void {
     const near = CLOSE * Math.min(2, pixels / 1000), runs: [number, number][] = [];
-    for (const t of this.tiles) {
-      if (!inside(planes, t.x, 0, t.z, REACH)) continue;
-      const [from, n] = Math.hypot(t.x - eye.x, eye.y, t.z - eye.z) < near ? t.close : t.afar, last = runs[runs.length - 1]; if (!n) continue;
-      if (last && last[0] + last[1] === from) last[1] += n; else runs.push([from, n]);
+    const level = this.tiles.map((t) => (!inside(planes, t.x, 0, t.z, REACH) ? null : Math.hypot(t.x - eye.x, eye.y, t.z - eye.z) < near ? 'close' : 'afar'));
+    for (const want of ['close', 'afar'] as const) {
+      let run: [number, number] | null = null;
+      for (const [i, t] of this.tiles.entries()) {
+        if (level[i] && level[i] !== want) { run = null; continue; } // drawn at the other level: never twice
+        if (level[i] !== want || !t[want][1]) continue;
+        const [from, n] = t[want]; if (run && from - run[0] - run[1] < BRIDGE) run[1] = from + n - run[0]; else runs.push(run = [from, n]);
+      }
     }
     const key = runs.join(); if (key === this.last) return; this.last = key;
     const g = this.mesh.geometry; g.clearGroups(); for (const [from, n] of runs) g.addGroup(from, n, 0); this.mesh.visible = runs.length > 0;

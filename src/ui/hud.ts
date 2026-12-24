@@ -10,6 +10,7 @@ import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
 import { MiniMap } from './minimap.ts';
 import { LINES } from '../sim/network.ts';
+import type { Fit } from '../sim/forecast.ts';
 import { Ribbon } from './ribbon.ts';
 import { Tags } from './tags.ts';
 import { ViewBar } from './viewbar.ts';
@@ -106,6 +107,7 @@ export class Hud {
     this.game.select(list[(list.findIndex((p) => p.id === this.game.selected) + 1) % list.length]!.id);
   }
 
+  private lastStrip = 0; private stripFor: string | null = null; private fit: Fit | null = null;
   draw(now: number): void {
     const g = this.game, w = g.world;
     if (g.demo) return;
@@ -116,7 +118,9 @@ export class Hud {
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.measure(); }
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
-    const fit = this.ribbon.draw(w, g.plane, hot), sheet = innerWidth <= 560;
+    // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame
+    if (now - this.lastStrip > 45 || this.stripFor !== g.selected) { this.lastStrip = now; this.stripFor = g.selected; this.fit = this.ribbon.draw(w, g.plane, hot); }
+    const fit = this.fit, sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
     this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,
       innerWidth <= NARROW && !this.board.folded); // the open list on a small screen names everyone who waits

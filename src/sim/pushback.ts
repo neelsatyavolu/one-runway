@@ -8,8 +8,14 @@ import type { World } from './world.ts';
 
 export interface PushPlan { options: DriveOptions; way: ReturnType<typeof plain>; blocks: string[]; node: string; heading: number; route: Route }
 
+/** Plans last worked out, and all that they rest on: a plane may ask for minutes before its lane is free. */
+const known = new WeakMap<Plane, { on: string; plan: PushPlan | null }>();
 /** The cheapest push that leaves the plane pointing along a route to the runway; null when none fits. */
 export function pushPlan(world: World, p: Plane): PushPlan | null {
+  const on = `${world.flowName} ${world.headwind} ${p.stand} ${p.mass}`, old = known.get(p); if (old?.on === on) return old.plan;
+  const plan = work(world, p); known.set(p, { on, plan }); return plan;
+}
+function work(world: World, p: Plane): PushPlan | null {
   const s = STANDS[p.stand]!, wb = p.type.wheelbase;
   const dir: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
   const start: P2 = [s.stop[0] - dir[0] * wb, s.stop[1] - dir[1] * wb];

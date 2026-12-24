@@ -56,7 +56,7 @@ export class World {
   score = 0;
   /** Who lands and leaves where, just now. */
   flow: Flow;
-  private flowName: string;
+  flowName: string;
   alerts: Alert[] = [];
   over: 'crash' | 'relieved' | 'done' | null = null;
   crash: { x: number; z: number; planes: string[] } | null = null;

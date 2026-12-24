@@ -6,6 +6,8 @@ export interface PaintTile { x: number; z: number; close: [number, number]; afar
 /** Corners as x, colour, z; the colour is a place in the painter's list. */
 export interface PaintMesh { corners: Float32Array; index: Uint32Array; tiles: PaintTile[] }
 export const FINE = 32;
+/** Half a tile's diagonal, and a little. */
+export const REACH = 200;
 
 const area = (p: readonly number[], from: number, to: number): number => { let a = 0; for (let i = from, j = to - 1; i < to; j = i++) a += p[j * 2]! * p[i * 2 + 1]! - p[i * 2]! * p[j * 2 + 1]!; return Math.abs(a / 2); };
 /** `check`, for the tests, is told each shape's place, its area and that of its triangles. */
@@ -29,5 +31,9 @@ export function unpackPaint(file: ArrayBuffer, check?: (x: number, z: number, wa
     }
     const run: [number, number] = [from, index.length - from]; if (i & 1) tiles[i >> 1]!.afar = run; else tiles.push({ x, z, close: run, afar: [0, 0] });
   });
-  return { corners, index: Uint32Array.from(index), tiles };
+  // all that is drawn close up lies together, and all that is drawn from afar, each in strips to and fro: what is in view is then a few long runs
+  const wide = 3 * REACH, row = (t: PaintTile) => Math.floor(t.z / wide); tiles.sort((a, b) => row(a) - row(b) || (row(a) % 2 ? b.x - a.x : a.x - b.x));
+  const packed = new Uint32Array(index.length); let to = 0;
+  for (const level of ['close', 'afar'] as const) for (const t of tiles) { const [from, n] = t[level]; packed.set(index.slice(from, from + n), to); t[level] = [to, n]; to += n; }
+  return { corners, index: packed, tiles };
 }
