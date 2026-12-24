@@ -61,6 +61,17 @@ The code is under the [MIT License](LICENSE). What the game is built from keeps 
 
 `tools/sounds.py` cuts the loops in `public/sounds` from CC0 field recordings on Freesound; its table says which part of which recording each one is.
 
+## San Francisco's map
+
+Its files are made in this order, with `AIRPORT=ksfo`, `FLIGHTLINE`, `GROUND` and `BUILT` set as each script's first lines say. After a change, run everything below it in the same group.
+
+- **Taxiways and paving:** `tools/build_network_sfo.py`, then in `tools/flightline`: `snap.py`, `airfield.py`, then `tools/lines.ts`, `laid.py`, `surfaces.py`, and `tools/masts.ts`.
+- **Buildings and railways** (`tools/flightline`): `rails.py`, `structures.py`, `pack.mjs`, then `tools/masts.ts`.
+- **Around the terminals** (`tools/flightline`): `planting.py`, `surfaces.py`, then `tools/build_lots.py`, `yards.py`, `paint.py`.
+- **Shore:** `tools/build_scene.py land`, then `tools/flightline/shore.py`.
+
+To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/memory.mjs` and `tools/triangles.mjs`.
+
 ## Flights and voices
 
 `tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). A test fails when a line has no recording.

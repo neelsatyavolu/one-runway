@@ -157,12 +157,12 @@ export class Airport implements View {
 
   get mode(): CameraMode { return this.cameras.mode; }
   setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
-  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (matchMedia('(pointer: coarse)').matches ? 1 : 0) : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
-  private auto = false; private pace = new Pace(); private rung = 0;
+  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? this.best : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
+  private readonly best = matchMedia('(pointer: coarse)').matches ? 1 : 0; private auto = false; private pace = new Pace(); private rung = 0;
   private readonly rest = new Rest(); private lit: readonly P2[] | null = null;
   private ease(dt: number): void {
-    if (!this.auto || document.hidden) return; const by = this.pace.feed(dt);
-    if (by && this.rung < STEPS.length - 1) { this.rung = Math.min(STEPS.length - 1, this.rung + by); this.resize(); }
+    if (!this.auto || document.hidden) return; const to = Math.min(STEPS.length - 1, Math.max(this.best, this.rung + this.pace.feed(dt, this.rung > this.best)));
+    if (to !== this.rung) { this.rung = to; this.resize(); }
   }
   /** The shadow map shows as coarse a grain as its reach is wide: a plane far off needs several frames to move by one. */
   private shade(): void {
