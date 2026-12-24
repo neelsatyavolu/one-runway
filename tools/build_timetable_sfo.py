@@ -1,6 +1,6 @@
 """Builds data/ksfo/timetable.json, one day at San Francisco.
 
-  python3 -I tools/build_timetable_sfo.py <folder> <board.json>
+  python3 -I tools/build_timetable_sfo.py <folder> <board.json> ...
 
 The folder is the one build_timetable.py reads, with sfo.csv (the SFO rows of the DOT's on-time table for the day) in it;
 board.json is the airport's own flight board (flysfo.com/flysfo/api/flight-status): international flights, which do not
@@ -14,7 +14,7 @@ model = {'N' + r['N-NUMBER'].strip(): ref.get(r['MFR MDL CODE'].strip(), '') for
 CODE = {'WN': 'SWA', 'AS': 'ASA', 'OO': 'SKW', 'UA': 'UAL', 'DL': 'DAL', 'AA': 'AAL', 'F9': 'FFT', 'B6': 'JBU', 'HA': 'HAL', 'G4': 'AAY', 'NK': 'NKS'}
 index = json.loads((LIV / 'index.json').read_text())
 # the nearest type there is in that airline's colours
-NEAR = {'a388': ['b77w'], 'a321': ['a21n', 'a320'], 'a21n': ['a321'], 'a320': ['a20n', 'a319'], 'a20n': ['a320'], 'b38m': ['b738'], 'b738': ['b739', 'b38m'], 'e75l': [], 'b764': ['b763'], 'a332': ['a333'], 'e295': ['bcs3'], 'b77l': ['b77w']}
+NEAR = {'a321': ['a21n', 'a320'], 'a21n': ['a321'], 'a320': ['a20n', 'a319'], 'a20n': ['a320'], 'b38m': ['b738'], 'b738': ['b739', 'b38m'], 'e75l': [], 'b764': ['b763'], 'a332': ['a333'], 'e295': ['bcs3'], 'b77l': ['b77w']}
 def painted(paint, t):
     for q in [t, *NEAR.get(t, [])]:
         if paint in index.get(q, {}): return q
@@ -26,7 +26,8 @@ def kind(m):
     if m.startswith('A320'): return 'a20n' if m.endswith('N') else 'a320'
     if m.startswith('A321'): return 'a21n' if 'N' in m else 'a321'
 mins = lambda t: (int(t[:2]) * 60 + int(t[-2:])) % 1440
-board = [r for r in json.load(open(sys.argv[2]))['data'] if not r.get('is_code_share') and not r.get('original_flight')]
+# the board only looks about sixteen hours ahead: boards read at different hours of the day make the whole one
+board = [r for f in sys.argv[2:] for r in json.load(open(f))['data'] if not r.get('is_code_share') and not r.get('original_flight')]
 flights, lost, seen = [], collections.Counter(), set()
 # who a regional airline flies for, from the board: SkyWest's planes wear the colours of United, Alaska, Delta or American
 wears = {}
@@ -58,6 +59,6 @@ for f in flights:
     then = next((g['id'] for g in flights if f['arr'] and not g['arr'] and g['tail'] == f['tail'] and g['at'] > f['at'] + 20), '')
     out.append([f['id'], f['paint'], f['type'], f['at'], 1 if f['arr'] else 0, f['city'], then])
 stands = json.load(open(Path(__file__).resolve().parent.parent / 'data/ksfo/network.json'))['stands']
-Path(__file__).resolve().parent.parent.joinpath('data/ksfo/timetable.json').write_text(json.dumps({'source': f'US DOT on-time table for {DAY}, FAA registry, and the flysfo.com flight board of 2026-12-23', 'gates': {k: sorted(g for g, n in v.items() if g in stands) for k, v in sorted(gates.items()) if any(f['paint'] == k for f in flights)}, 'flights': out}, ensure_ascii=False, separators=(',', ':')) + '\n')
+Path(__file__).resolve().parent.parent.joinpath('data/ksfo/timetable.json').write_text(json.dumps({'source': f'US DOT on-time table for {DAY}, FAA registry, and the flysfo.com flight board of 2026-12-23 and 24', 'gates': {k: sorted(g for g, n in v.items() if g in stands) for k, v in sorted(gates.items()) if any(f['paint'] == k for f in flights)}, 'flights': out}, ensure_ascii=False, separators=(',', ':')) + '\n')
 print(len(out), 'flights', abroad, 'abroad; links', sum(bool(o[6]) for o in out), 'lost', lost.most_common(20)); mix = collections.Counter((f['paint'], f['type']) for f in flights)
 for p in sorted({p for p, _ in mix}, key=lambda p: -sum(n for (q, _), n in mix.items() if q == p)): print(p, {t: n for (q, t), n in mix.items() if q == p}, sorted({g[0] for g in gates[p] if g in stands}))

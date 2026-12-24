@@ -5,7 +5,9 @@ export const NM = 1852;
 export const FT = 0.3048;
 
 /** Wake: how much disturbed air it leaves. */
-export type Wake = 'small' | 'large' | 'b757' | 'heavy';
+export type Wake = 'small' | 'large' | 'b757' | 'heavy' | 'super';
+/** The wide-bodies, the A380 among them. */
+export const isHeavy = (w: Wake): boolean => w === 'heavy' || w === 'super';
 
 export interface AircraftType {
   id: string; name: string; icao: string;
@@ -55,6 +57,7 @@ const LIST: readonly AircraftType[] = [
   t('b764', 'B764', 'Boeing 767-400', 61.4, 51.9, 26.2, 290, 550, 165, 140, 155, 145, 'heavy', 5),
   t('b78x', 'B78X', 'Boeing 787-10', 68.3, 60.1, 28.9, 377, 680, 225, 190, 165, 149, 'heavy', 5.8),
   t('a35k', 'A35K', 'Airbus A350-1000', 73.8, 64.8, 32.5, 464, 860, 270, 220, 160, 147, 'heavy', 4.9),
+  t('a388', 'A388', 'Airbus A380-800', 72.7, 79.8, 31.9, 845, 1244, 490, 370, 155, 138, 'super', 5),
   t('c68a', 'C68A', 'Cessna Latitude', 19.0, 22.0, 7.0, 50.4, 52, 13, 11, 108, 105, 'small', 2.2),
   t('e55p', 'E55P', 'Embraer Phenom 300', 15.6, 16.2, 5.9, 28.5, 31, 7.8, 6.9, 110, 108, 'small', 1.6),
 ];
@@ -69,10 +72,12 @@ export const typeOf = (id: string): AircraftType => {
 /** Miles an arrival must stay behind the one ahead, by the wake of each. */
 // FAA Order JO 7110.65, 5-5-4 (miles on final) and 3-9-6 (minutes between departures).
 export function wakeMiles(leader: Wake, follower: Wake): number {
-  if (leader === 'heavy') return follower === 'heavy' ? 4 : follower === 'small' ? 6 : 5;
+  if (leader === 'super') return isHeavy(follower) ? 5 : follower === 'small' ? 8 : 7;
+  if (leader === 'heavy') return isHeavy(follower) ? 4 : follower === 'small' ? 6 : 5;
   return leader !== 'small' && follower === 'small' ? 4 : 3;
 }
 /** Seconds between two departures (start of roll to start of roll) for wake; 0 when none is needed. */
 export function wakeSeconds(leader: Wake, follower: Wake): number {
+  if (leader === 'super') return 180;
   return leader === 'heavy' || (leader === 'b757' && follower === 'small') ? 120 : 0;
 }

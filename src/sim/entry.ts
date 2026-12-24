@@ -1,6 +1,6 @@
 // What a pilot checks before taxiing onto the runway, and before opening the throttles.
 import { bumps, inTheWay } from './contact.ts';
-import { direction, lineOf, onLine } from './network.ts';
+import { CONNECTORS, direction, lineOf, onLine } from './network.ts';
 import type { Plane } from './plane.ts';
 
 /** Metres past the hold line after which a plane is on its way and the others wait for it. */
@@ -50,7 +50,7 @@ export function inFront(p: Plane, planes: readonly Plane[], onRunway: (q: Plane)
     if (q.phase === 'rollout') {
       const gone = leaving(q), far = Math.max(0, (gone.s - from) * way - 60);
       if (onRunway(q) && gone.in > Math.sqrt((2 * far) / 1.9) + 5) return q.id;
-    } else if (q.phase === 'entering' ? committed(q) || q.blockedBy === null : q.phase === 'lined' || q.phase === 'crossing' || q.phase === 'flare' || onRunway(q)) return q.id;
+    } else if (q.phase === 'entering' ? committed(q) || q.blockedBy === null : q.phase === 'lined' || q.phase === 'crossing' && (!q.crossTo || CONNECTORS[q.crossTo]!.line === l.id) || q.phase === 'flare' || onRunway(q)) return q.id;
   }
   return null;
 }

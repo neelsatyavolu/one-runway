@@ -1,5 +1,5 @@
 // Who made what this game is built from. The full texts are in licences/ in the source.
-export const CREDITS = `One Runway is an original game and free software under the GNU General Public License, version 3 or later.
+export const CREDITS = `One Runway is an original game. Its code is free software under the MIT License; the aircraft models, map data, fonts and sounds keep their own licences, listed below.
 
 It is not affiliated with, or endorsed by, any airline, airport or the FAA. Airline names and liveries belong to their owners. Do not use it for navigation.
 
@@ -21,7 +21,7 @@ CODE
 three.js, MIT License.
 
 FLIGHTS
-Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from each airport's public flight board of December 23, 2026. At San Francisco the overseas flights are those from 11 in the morning on, and no Airbus A380 flies. San Diego's cargo and private flights are made up.
+Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from each airport's public flight board of December 23, 2026. San Francisco's overseas flights are from its boards of December 23 and 24; the few due between 7:40 and 11:30 in the morning are missing. San Diego's cargo and private flights are made up.
 
 SOUND
 Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard.

@@ -15,9 +15,10 @@ export const BANKS: readonly { voice: string; side: Side }[] = [{ voice: TOWER, 
 export const pilotOf = (id: string): string => (/^(BAW|VIR)/.test(id) ? BRITISH : PILOTS[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % PILOTS.length]!);
 export const CALLSIGNS: readonly string[] = [...new Set([...FLIGHTS.map((f) => f.id), ...Object.values(UNLISTED_IDS).flat()])];
 const HEAVY = new Set(FLIGHTS.filter((f) => (SFO ? /^(a33\d|a35.|b77.|b78.|b763)$/ : /^(a332|a359|b772|b788|b789|b763)$/).test(f.type)).map((f) => f.id));
+const SUPER = new Set(FLIGHTS.filter((f) => f.type === 'a388').map((f) => f.id));
 
 const AIRLINE: Record<string, string> = { SWA: 'Southwest', ASA: 'Alaska', SKW: 'SkyWest', UAL: 'United', AAL: 'American', DAL: 'Delta', JBU: 'JetBlue', FFT: 'Frontier Flight', HAL: 'Hawaiian', BAW: 'Speedbird', DLH: 'Lufthansa', JAL: 'Japan Air', WJA: 'WestJet', ACA: 'Air Canada', FDX: 'FedEx', MXY: 'Moxy', EJA: 'ExecJet', SCX: 'Sun Country',
-  ANA: 'All Nippon', CMP: 'Copa', AVA: 'Avianca', KAL: 'Korean Air', KLM: 'K L M', CCA: 'Air China', EVA: 'Eva', AMX: 'Aeromexico', FJI: 'Fiji', AFR: 'Air France', APZ: 'Air Premia', TZP: 'Zippy', TAP: 'Air Portugal', SAS: 'Scandinavian', VIR: 'Virgin', CAL: 'Dynasty', AIC: 'Air India', EIN: 'Shamrock', QFA: 'Qantas', SWR: 'Swiss', THY: 'Turkish', HVN: 'Vietnam Airlines', SIA: 'Singapore', SJX: 'Starwalker', PAL: 'Philippine', ANZ: 'New Zealand', FBU: 'French Bee', CPA: 'Cathay' };
+  ANA: 'All Nippon', CMP: 'Copa', AVA: 'Avianca', KAL: 'Korean Air', KLM: 'K L M', CCA: 'Air China', EVA: 'Eva', AMX: 'Aeromexico', FJI: 'Fiji', AFR: 'Air France', APZ: 'Air Premia', TZP: 'Zippy', TAP: 'Air Portugal', SAS: 'Scandinavian', VIR: 'Virgin', CAL: 'Dynasty', AIC: 'Air India', EIN: 'Shamrock', QFA: 'Qantas', SWR: 'Swiss', THY: 'Turkish', HVN: 'Vietnam Airlines', SIA: 'Singapore', SJX: 'Starwalker', UAE: 'Emirates', PAL: 'Philippine', ANZ: 'New Zealand', FBU: 'French Bee', CPA: 'Cathay' };
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'], TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 const LETTER: Record<string, string> = { A: 'alpha', B: 'bravo', C: 'charlie', D: 'delta', E: 'echo', F: 'foxtrot', G: 'golf', H: 'hotel', J: 'juliett', K: 'kilo', L: 'lima', M: 'mike', N: 'november', P: 'papa', Q: 'quebec', R: 'romeo', S: 'sierra', T: 'tango', X: 'x-ray', Y: 'yankee', Z: 'zulu' };
 const pair = (n: number): string => (n < 20 ? ONES[n]! : TENS[Math.floor(n / 10)]! + (n % 10 ? `-${ONES[n % 10]}` : ''));
@@ -28,7 +29,7 @@ export function grouped(n: string): string {
   if (back === '00') return front % 10 || front < 10 ? `${pair(front)} hundred` : `${pair(front / 10)} thousand`;
   return `${pair(front)} ${back[0] === '0' ? `oh ${ONES[Number(back[1])]}` : pair(Number(back))}`;
 }
-export const callsign = (id: string): string => `${AIRLINE[id.slice(0, 3)] ?? id.slice(0, 3)} ${grouped(id.slice(3))}${HEAVY.has(id) || id.startsWith('FDX') ? ' heavy' : ''}`;
+export const callsign = (id: string): string => `${AIRLINE[id.slice(0, 3)] ?? id.slice(0, 3)} ${grouped(id.slice(3))}${HEAVY.has(id) || id.startsWith('FDX') ? ' heavy' : SUPER.has(id) ? ' super' : ''}`;
 const place = (n: string): string => { const lane = /^(\d)([A-Z])$/.exec(n); if (lane) return `${ONES[Number(lane[1])]} ${LETTER[lane[2]!]}`; const [, l, d] = /^([A-Z]?)(\d*)$/.exec(n) ?? []; return [l && LETTER[l], d && grouped(d)].filter(Boolean).join(' '); };
 
 const WAYS = [...new Set([...EDGES.map((e) => e.via), ...Object.keys(CONNECTORS), ...Object.keys(NODES).map((k) => k.slice(2))].map(called))].filter((n) => (SFO ? /^([A-Z]\d{0,2}|\d[A-Z]?)$/.test(n) : /^[A-Z]\d{0,2}$/.test(n) && LETTER[n[0]!] && n[0] !== 'G' && n[0] !== 'K'));

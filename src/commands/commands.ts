@@ -1,4 +1,5 @@
 // What the controller can say to a plane right now, and what the pilot answers.
+import { isHeavy } from '../sim/aircraft.ts';
 import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
 import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
 import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
@@ -160,7 +161,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       p.takeoff = true;
       return said(`runway ${end}, cleared for takeoff`, `cleared for takeoff ${end}`);
     case 'immediate':
-      if (p.type.wake === 'heavy' && p.phase === 'holding') return said(`runway ${end}, cleared immediate takeoff`, 'unable immediate, we need a moment', false);
+      if (isHeavy(p.type.wake) && p.phase === 'holding') return said(`runway ${end}, cleared immediate takeoff`, 'unable immediate, we need a moment', false);
       p.takeoff = true; p.hustle = true; p.delay = Math.min(p.delay, 0.6);
       return said(`runway ${end}, cleared immediate takeoff`, `rolling ${end}`);
     case 'cancel':

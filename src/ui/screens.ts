@@ -35,7 +35,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
 function ownRows(now: OpenShift, change: (o: OpenShift) => void): HTMLElement[] {
   let o = now; const top = h('span.code', {}), show = () => { const n = best(openShift(o).slot!); top.textContent = n ? String(n) : 'none yet'; };
   const pick = <K extends keyof OpenShift>(name: string, key: K, all: Record<OpenShift[K], { name: string }>) => h('label', {}, name, h('select', { onchange: (e: Event) => { o = { ...o, [key]: (e.target as HTMLSelectElement).value }; change(o); show(); } }, ...(Object.keys(all) as OpenShift[K][]).map((k) => h('option', { value: k, selected: k === o[key] }, all[k].name))));
-  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top), h('p.fine', {}, 'As scheduled never ends by itself. The others end at your third close call.')];
+  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top), h('p.fine', {}, 'It never ends by itself: play through the day, the night and the next morning, and stop when you like.')];
 }
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
   const slider = (name: string, key: 'volume' | 'voice') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));

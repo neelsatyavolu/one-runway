@@ -1,7 +1,7 @@
 // A plain controller that can run the airport alone: for tests, for the title screen, and to show
 // what a sensible call would be. It plays by the rules but never cleverly.
 import { commandsFor, give } from '../commands/commands.ts';
-import { NM, wakeMiles, wakeSeconds } from './aircraft.ts';
+import { NM, wakeMiles, wakeSeconds, isHeavy } from './aircraft.ts';
 import { farSide } from './exits.ts';
 import { CONNECTORS, type Line, type RunwayEnd, crossings, direction, lineNamed, lineOf, onLine } from './network.ts';
 import type { Plane } from './plane.ts';
@@ -67,7 +67,7 @@ export class Autopilot {
     if (!first || crosser) return;
     // nobody lands here: the next one waits on the runway itself for its gap
     if (!w.flow.arrive.some((e) => lineOf(e) === line)) { if (busy.every((q) => q.phase === 'roll')) give(w, first, 'lineup'); return; }
-    const heavy = first.type.wake === 'heavy' ? 14 : 0;
+    const heavy = isHeavy(first.type.wake) ? 14 : 0;
     // while a landing plane is still slowing down, the next departure can already line up behind it
     const landing = busy.length === 1 && busy[0]!.phase === 'rollout' && busy[0]!.v < 60;
     if (landing && seconds > 82 + heavy && wakeOk(first)) give(w, first, 'lineup');

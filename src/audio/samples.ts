@@ -48,7 +48,7 @@ export class Engines {
   private readonly out: GainNode; private readonly air: BiquadFilterNode; private readonly pan: StereoPannerNode; private readonly parts: { part: Part; source: AudioBufferSourceNode; gain: GainNode }[] = [];
   private readonly c: AudioContext; private readonly size: number; private readonly own: number;
   static make(c: AudioContext, samples: Samples, to: AudioNode, plane: string, wake: string, type: string): Engines | null {
-    const big = wake === 'heavy' || wake === 'b757', bus = /^(a[23]|bcs)/.test(type), from: [Part, Sample][] = [['idle', 'idle'], ['front', big ? 'bigfront' : bus ? 'busfront' : 'front'], ['rear', big ? 'bigrear' : bus ? 'busrear' : 'rear'], ['glide', 'approach']];
+    const big = wake === 'heavy' || wake === 'super' || wake === 'b757', bus = /^(a[23]|bcs)/.test(type), from: [Part, Sample][] = [['idle', 'idle'], ['front', big ? 'bigfront' : bus ? 'busfront' : 'front'], ['rear', big ? 'bigrear' : bus ? 'busrear' : 'rear'], ['glide', 'approach']];
     return from.every(([, s]) => samples.get(s)) ? new Engines(c, samples, to, plane, wake === 'small' ? 1.4 : big ? 0.94 : 1.03, from) : null;
   }
   private constructor(c: AudioContext, samples: Samples, to: AudioNode, plane: string, size: number, from: [Part, Sample][]) {

@@ -10,15 +10,15 @@ A tower-control game that runs in the browser. Take San Diego's only runway, wit
 
 - Tell arrivals to speed up, slow down, extend, land or go around, then pick their exit and the way to the gate.
 - Departures push back and ask to taxi. Hover over a route to see it on the airport. Line them up, clear them, or make it immediate.
-- Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
+- Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet, and most behind an A380.
 - Drag to move. Right-drag, or slide two fingers, to turn and tilt. Scroll or pinch to zoom, from the whole airport down to a single gate. O shows the whole airport. Click a plane and its options open beside it; the camera stays put. Follow, or clicking its row in the list, flies along with it, and Stop following, or clicking away, takes you back to the view you had.
 - Two minimaps: Approach shows each arrival's way in, Airport shows every taxi path. Click a plane to choose it, or the ground to go there. B folds them.
 - Flights are those of a real day at each airport: numbers, times, cities, types and gates. Cargo and private flights are made up.
-- At San Francisco big jets bound overseas leave from 28L only, and nobody else does, as the FAA describes it. Everyone else takes 01L or 01R.
+- At San Francisco big jets bound overseas leave from 28L only, and nobody else does, as the FAA describes it. Everyone else takes 01L or 01R. The day's real Airbus A380s are there: Emirates 225 and 226 at gate A6, British Airways 285 and 284 at A11.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; the card's advice is safe to follow, but beating it scores more.
 - San Diego: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, and the 23:30 curfew.
 - San Francisco: a lesson, a gentle start, the morning rush, fog that closes a runway, the midday heavies, and the last wave of the night.
-- Both have an open shift that follows the real day for as long as you like, and any shift can be kept going after it ends.
+- Both have an open shift that starts at 6:30 in the morning and follows the real day, the night and the next morning for as long as you like. Nothing ends it but you or a crash, and any shift can be kept going after it ends.
 
 Not affiliated with, or endorsed by, any airline, airport or the FAA. Not for navigation.
 
@@ -50,7 +50,12 @@ Node 22 or later. There is no server: `dist/` works from any static host. Add `?
 
 ## Licence
 
-GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their authors, sources and conversion scripts are in `licences/aircraft`. Ground grain is from Poly Haven, CC0. Map data © OpenStreetMap contributors, ODbL. Airline names and liveries belong to their owners.
+The code is under the [MIT License](LICENSE). What the game is built from keeps its own terms:
+
+- **Aircraft models** (`public/models`, and the liveries made for them in `public/liveries`): most come from FlightGear under the GPL, one is CC BY 4.0. Authors, sources, licence texts and conversion scripts are in `licences/aircraft`. If you reuse them, those licences apply, not MIT.
+- **Map data** (`data`, `public/world*`): © OpenStreetMap contributors, ODbL. Aerial photographs and FAA data are public domain.
+- **Fonts**: SIL Open Font License 1.1. **Sounds and ground grain**: CC0.
+- Airline names and liveries belong to their owners.
 
 ## Sounds
 
@@ -58,4 +63,4 @@ GPL-3.0-or-later. Most aircraft models come from FlightGear under the GPL; their
 
 ## Flights and voices
 
-`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). A test fails when a line has no recording.
+`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). A test fails when a line has no recording.

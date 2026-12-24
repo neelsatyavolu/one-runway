@@ -1,5 +1,6 @@
 // The jet bridges: a fixed walkway off the wall, a round hub, two tunnels that slide inside each other,
 // and a cab on a wheeled lift that meets the plane's front door.
+import { isHeavy } from '../sim/aircraft.ts';
 import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
 import { STANDS, airline } from '../sim/network.ts';
@@ -11,20 +12,21 @@ import { Builder, type RGB } from './solids.ts';
 import { TERMINALS } from './terminals.ts';
 
 interface Door { back: number; side: number; sill: number }
-interface Bridge { stand: string; wall: P2; root: P2; rest: P2; out: number; door: Door }
+interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; out: number; door: Door }
 const FLOOR = 4.6, SHELL: RGB = [0.62, 0.62, 0.6], DARK: RGB = [0.05, 0.053, 0.058], STEEL: RGB = [0.3, 0.31, 0.32], YELLOW: RGB = [0.75, 0.48, 0.05];
 /** Metres from the nose gear back to the front door, and the door sill's height, by size. */
-const doorOf = (p: Plane): Door => {
-  const big = p.type.wake === 'heavy', small = p.type.id === 'e75l' || p.type.id.startsWith('bcs');
+const doorOf = (p: Plane, aft: boolean): Door => {
+  if (p.type.wake === 'super') return aft ? { back: 15, side: 3.6, sill: 4.7 } : { back: 4.6, side: 3.3, sill: 4.7 };
+  const big = isHeavy(p.type.wake), small = p.type.id === 'e75l' || p.type.id.startsWith('bcs');
   return { back: big ? 3.5 : small ? 0.6 : 0.9, side: big ? 2.9 : small ? 1.5 : 1.95, sill: big ? 4.6 : small ? 2.6 : 3.1 };
 };
 
 /** Finds the nearest wall to each stand and sets its hub a little off it, clear of the wing. */
 function plan(): Bridge[] {
   const out: Bridge[] = [];
-  for (const s of Object.values(STANDS)) {
+  for (const s of Object.values(STANDS)) for (const aft of s.span > 70 ? [false, true] : [false]) { // an A380 is met at two doors
     if (!airline(s)) continue;
-    const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], left: P2 = [d[1], -d[0]], want: P2 = [s.stop[0] + d[0] * 6 + left[0] * 21, s.stop[1] + d[1] * 6 + left[1] * 21];
+    const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], left: P2 = [d[1], -d[0]], side = aft ? 31 : 21, want: P2 = [s.stop[0] + d[0] * 6 + left[0] * side, s.stop[1] + d[1] * 6 + left[1] * side], rest = aft ? [-7, 24] as const : [-1, 12.5] as const;
     let wall: P2 | null = null, near = 60;
     for (const t of TERMINALS) for (let i = 0; i < t.p.length; i++) {
       const a = t.p[i]!, b = t.p[(i + 1) % t.p.length]!, far = pointToSegment(want, a, b); if (far >= near) continue;
@@ -33,7 +35,7 @@ function plan(): Bridge[] {
     }
     if (!wall) continue;
     const L = Math.hypot(want[0] - wall[0], want[1] - wall[1]) || 1, off = Math.min(L * 0.5, 7);
-    out.push({ stand: s.id, wall, root: [wall[0] + ((want[0] - wall[0]) / L) * off, wall[1] + ((want[1] - wall[1]) / L) * off], rest: [s.stop[0] - d[0] + left[0] * 12.5, s.stop[1] - d[1] + left[1] * 12.5], out: 0, door: { back: 0.9, side: 1.95, sill: 3.1 } });
+    out.push({ stand: s.id, aft, wall, root: [wall[0] + ((want[0] - wall[0]) / L) * off, wall[1] + ((want[1] - wall[1]) / L) * off], rest: [s.stop[0] + d[0] * rest[0] + left[0] * rest[1], s.stop[1] + d[1] * rest[0] + left[1] * rest[1]], out: 0, door: { back: 0.9, side: 1.95, sill: 3.1 } });
   }
   return out;
 }
@@ -130,7 +132,8 @@ export class JetBridges {
   /** Moves it on, and draws it as number `i` when it is in view. */
   private pose(k: Bridge, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
     const s = STANDS[k.stand]!, d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], P = this.parts, at = (x: number, y: number, z: number) => new Vector3(x, y, z);
-    k.out = clamp(k.out + (p ? dt / 14 : -dt / 10), 0, 1); if (p) k.door = doorOf(p);
+    const meets = p && (!k.aft || p.type.wake === 'super');
+    k.out = clamp(k.out + (meets ? dt / 14 : -dt / 10), 0, 1); if (meets) k.door = doorOf(p, k.aft);
     if (!sees((k.root[0] + s.stop[0]) / 2, (k.root[1] + s.stop[1]) / 2, REACH + Math.hypot(k.root[0] - s.stop[0], k.root[1] - s.stop[1]))) return false;
     const t = k.out * k.out * (3 - 2 * k.out), g = k.door, reach = g.side + 2.35;
     const root = at(k.root[0], FLOOR + 1.5, k.root[1]), tip = at(lerp(k.rest[0], s.stop[0] - d[0] * g.back + d[1] * reach, t), lerp(4.6, g.sill + 1.6, t), lerp(k.rest[1], s.stop[1] - d[1] * g.back - d[0] * reach, t));

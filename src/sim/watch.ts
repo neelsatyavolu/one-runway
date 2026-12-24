@@ -1,5 +1,5 @@
 // The rules of the air and the runway, checked four times a second.
-import { NM, wakeMiles } from './aircraft.ts';
+import { NM, wakeMiles, isHeavy } from './aircraft.ts';
 import { milesOut } from './approach.ts';
 import { type RunwayEnd, beside, crossings, lineOf, onLine } from './network.ts';
 import { willCross } from './crossing.ts';
@@ -32,7 +32,7 @@ function wayDown(w: World, end: RunwayEnd): Alert[] {
     if (miles < need * 0.8) {
       alerts.push({ planes: [b.id, a.id], text: `${b.id} is ${miles.toFixed(1)} nm behind ${a.id}, needs ${need}`, severe: miles < 2 });
       if (miles < 2) w.warn('conflict', [a.id, b.id], `${b.id} and ${a.id}: too close on final`, -80, 90);
-      else if (a.type.wake === 'heavy' || a.type.wake === 'b757') if (miles < need * 0.65) w.warn('wake', [a.id, b.id], `${b.id} in the wake of ${a.id}`, -60, 120);
+      else if (isHeavy(a.type.wake) || a.type.wake === 'b757') if (miles < need * 0.65) w.warn('wake', [a.id, b.id], `${b.id} in the wake of ${a.id}`, -60, 120);
     }
   }
   const first = final.find((p) => p.phase === 'final');

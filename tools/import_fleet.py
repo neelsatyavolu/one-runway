@@ -11,4 +11,6 @@ for want in sys.argv[2:]:
         if a in ours.get(t, {}): continue
         for end in ('.webp', '.small.webp'): shutil.copy(src / 'liveries' / t / (a + end), here / 'liveries' / t)
         ours.setdefault(t, {})[a] = theirs.get(t, {}).get(a, {})
+lamps, known = here / 'models/lights.json', json.loads((src / 'aircraft/lights.json').read_text())
+lamps.write_text(json.dumps({**json.loads(lamps.read_text()), **{w.split(':')[0]: known[w.split(':')[0]] for w in sys.argv[2:]}}, separators=(',', ':')))
 (here / 'liveries/index.json').write_text(json.dumps(ours, separators=(',', ':')))

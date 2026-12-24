@@ -1,11 +1,12 @@
 // San Francisco: another airport is another set of data, chosen before anything is loaded.
 import { beforeAll, describe as group, expect, it } from 'vitest';
+import { wakeMiles, wakeSeconds } from '../src/sim/aircraft.ts';
 import voices from '../public/voices-sfo/index.json';
 
 process.env.AIRPORT = 'ksfo';
 const load = async () => ({
   net: await import('../src/sim/network.ts'), ...(await import('../src/sim/world.ts')), ...(await import('../src/sim/autopilot.ts')), ...(await import('../src/sim/scenario.ts')), ...(await import('../src/sim/traffic.ts')),
-  ...(await import('../src/sim/forecast.ts')), words: await import('../src/audio/phrases.ts'), clear: await import('../src/render/clear.ts'), site: await import('../src/render/site.ts'), lights: await import('../src/render/lights.ts'), tell: await import('../src/ui/describe.ts'), game: await import('../src/game.ts'),
+  ...(await import('../src/sim/forecast.ts')), ...(await import('../src/sim/entry.ts')), words: await import('../src/audio/phrases.ts'), clear: await import('../src/render/clear.ts'), site: await import('../src/render/site.ts'), lights: await import('../src/render/lights.ts'), tell: await import('../src/ui/describe.ts'), game: await import('../src/game.ts'),
 });
 let m: Awaited<ReturnType<typeof load>>;
 beforeAll(async () => { m = await load(); }, 30000);
@@ -82,4 +83,29 @@ group('the day', () => {
       expect(gone.size, id).toBeGreaterThan(1);
     }
   }, 30000);
+});
+
+group('the A380s', () => {
+  const big = () => m.FLIGHTS.filter((f) => f.type === 'a388');
+  it('are the day\'s real ones, with wake and a name of their own', () => {
+    expect(big().map((f) => `${f.id} ${f.city} ${Math.floor(f.at / 3600)}:${String((f.at / 60) % 60).padStart(2, '0')}`)).toEqual(['UAE225 Dubai 13:35', 'BAW285 London 14:55', 'UAE226 Dubai 15:40', 'BAW284 London 17:25']);
+    expect(m.words.callsign('UAE226')).toBe('Emirates two twenty-six super'); expect(wakeMiles('super', 'large')).toBe(7); expect(wakeSeconds('super', 'heavy')).toBe(180);
+  });
+  it('come in, park at a gate wide enough, and leave from 28L when the timetable says', () => {
+    const w = new m.World({ ...m.openShift(m.OPEN), start: 13.2 * 3600 }, 1), pilot = new m.Autopilot(w), left = new Map<string, number>(), gates = new Set<string>();
+    while (w.time < 4.6 * 3600) {
+      w.step(); pilot.step(); if (w.over) w.keepOn();
+      for (const p of w.planes) { const wide = m.net.STANDS[p.stand]!.span > 70; if (p.type.id === 'a388') { gates.add(p.stand); if (p.phase === 'roll') { expect(p.rwy).toBe('28L'); } if (p.phase === 'push' && !left.has(p.id)) left.set(p.id, w.clock); } else expect(wide, `${p.id} at ${p.stand}`).toBe(false); }
+    }
+    expect([...gates].sort()).toEqual(['A11', 'A6']);
+    for (const f of big().filter((q) => !q.arrival)) expect(Math.abs(left.get(f.id)! - f.at), f.id).toBeLessThan(300);
+  }, 90000);
+});
+
+group('a takeoff', () => {
+  it('does not wait for a plane that is crossing another runway', () => {
+    const w = new m.World({ ...m.openShift(m.OPEN), parked: 0 }, 1), p = w.newPlane('UAL1', 'UAL', 'b738', false, 'F11', 0), q = w.newPlane('FDX1', 'FDX', 'b763', false, 'X1', 0);
+    Object.assign(p, { rwy: '01R', phase: 'lined', x: 2122, z: 1608 }); Object.assign(q, { rwy: '01R', phase: 'crossing', crossTo: 'E.s', x: 1553, z: 316 });
+    expect(m.inFront(p, [p, q], () => false)).toBeNull(); q.crossTo = 'F.o'; expect(m.inFront(p, [p, q], () => false)).toBe('FDX1');
+  });
 });
