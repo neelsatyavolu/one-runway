@@ -54,4 +54,9 @@ group('the day', () => {
     heavy.takeoff = true; expect(m.fitNow(w, small)?.reason).toMatch(/UAL1 goes first/);
     heavy.takeoff = false; small.takeoff = true; expect(m.fitNow(w, heavy)?.ok).toBe(false);
   });
+  it('puts the runway that starts on the left first on a hold sign, whichever side it is read from', () => {
+    const l = m.net.lineNamed('10R/28L'), at = (s: number, off: number): [number, number] => [l.origin[0] + s * l.u[0] - off * l.u[1], l.origin[1] + s * l.u[1] + off * l.u[0]]; // off: south of it
+    expect(m.net.facing(l, at(1500, 80))).toEqual(['10R', '28L']); expect(m.net.facing(l, at(1500, -80))).toEqual(['28L', '10R']);
+    expect(m.net.facing(l, at(5, 80))).toEqual(['10R']); expect(m.net.facing(l, at(l.length - 5, -80))).toEqual(['28L']);
+  });
 });

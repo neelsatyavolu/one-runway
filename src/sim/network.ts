@@ -62,6 +62,12 @@ export const heading = (end: RunwayEnd): number => { const u = lineOf(end).u; re
 const meet = new Map(LINES.map((l) => [l.id, LINES.flatMap((m) => { const det = l.u[0] * m.u[1] - l.u[1] * m.u[0]; if (Math.abs(det) < 0.2) return []; const dx = m.origin[0] - l.origin[0], dz = m.origin[1] - l.origin[1], s = (dx * m.u[1] - dz * m.u[0]) / det, o = (dx * l.u[1] - dz * l.u[0]) / det; return s > 0 && s < l.length && o > 0 && o < m.length ? [{ line: m, s, other: o }] : []; })]));
 export const crossings = (l: Line): readonly { line: Line; s: number; other: number }[] => meet.get(l.id)!;
 /** Side by side and so close that the wake of one drifts to the other. */
+/** The runway ends on the sign at a hold line, as the pilot faces them: the one whose start is to the left comes first. Only one where a runway begins. */
+export function facing(l: Line, hold: readonly [number, number]): RunwayEnd[] {
+  const [s, off] = onLine(l, ...hold); if (s < AT_START) return [l.low]; if (s > l.length - AT_START) return [l.high];
+  return off > 0 ? [l.low, l.high] : [l.high, l.low];
+}
+const AT_START = 45; // metres
 export const beside = (l: Line, m: Line): boolean => l !== m && Math.abs(l.u[0] * m.u[1] - l.u[1] * m.u[0]) < 0.05 && Math.abs(onLine(l, ...m.origin)[1]) < 760;
 export const NODES: Readonly<Record<string, P2>> = {
   ...data.nodes,
