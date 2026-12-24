@@ -36,7 +36,7 @@ export interface Drive {
   brake: number;
 }
 
-export interface Air { path: Path; s: number; threshold: number; base: number; side: 1 | -1; flown?: number } // flown: metres on earlier ways, before this one
+export interface Air { path: Path; s: number; threshold: number; base: number; side: 1 | -1; /** Metres on earlier ways, before this one. */ flown?: number; /** How far across its downwind leg is. */ width?: number; /** Where it meets the final, if it comes straight to it. */ join?: number; /** Metres up where it meets the glide path. */ level?: number; /** The published arrival it follows. */ way?: string }
 
 export type SpeedMode = 'slow' | 'normal' | 'fast';
 

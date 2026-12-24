@@ -1,4 +1,4 @@
-# One Runway
+# Hold Short
 
 A tower-control game that runs in the browser. Take San Diego's only runway, with a plane every ninety seconds or so, or San Francisco's four, which cross. Aircraft performance is real.
 
@@ -8,12 +8,13 @@ A tower-control game that runs in the browser. Take San Diego's only runway, wit
 
 ![Terminal 1 at night](docs/night.jpg)
 
-- Tell arrivals to speed up, slow down, extend, land or go around, then pick their exit and the way to the gate.
+- Tell arrivals to speed up, slow down, extend, make S-turns, land or go around, then pick their exit and the way to the gate.
+- Arrivals fly the published FAA routes, chosen by the city they come from: from the north, over the ocean, from the east or up the coast.
 - Departures push back and ask to taxi. Hover over a route to see it on the airport. Line them up, clear them, or make it immediate.
 - Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet, and most behind an A380.
-- Drag to move. Right-drag, or slide two fingers, to turn and tilt. Scroll or pinch to zoom, from the whole airport down to a single gate. O shows the whole airport. Click a plane and its options open beside it; the camera stays put. Follow, or clicking its row in the list, flies along with it, and Stop following, or clicking away, takes you back to the view you had.
+- Drag to move. In the Tower view you stand in the cab: drag to look around, scroll or pinch to zoom, as with binoculars. Right-drag, or slide two fingers, to turn and tilt. Scroll or pinch to zoom, from the whole airport down to a single gate. O shows the whole airport. Click a plane and its options open beside it; the camera stays put. Follow, or clicking its row in the list, flies along with it, and Stop following, or clicking away, takes you back to the view you had.
 - Two minimaps: Approach shows each arrival's way in, Airport shows every taxi path. Click a plane to choose it, or the ground to go there. B folds them.
-- Flights are those of a real day at each airport: numbers, times, cities, types and gates. Cargo and private flights are made up.
+- Flights are those of a real day at each airport: numbers, times, cities, types and gates. Cargo and private flights are made up. In an open shift, so are a few others: where arrivals or departures go quiet they get extra flights, with a real airline, route and type, and in busy hours none.
 - At San Francisco big jets bound overseas leave from 28L only, and nobody else does, as the FAA describes it. Everyone else takes 01L or 01R. The day's real Airbus A380s are there: Emirates 225 and 226 at gate A6, British Airways 285 and 284 at A11.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; Fold or L puts it away. The card's advice is safe to follow, but beating it scores more.
 - Now and then a pilot asks for something: a sick passenger or little fuel to get in quickly, a departure slot about to close, a tight connection. A countdown shows the time left; meeting it earns points and missing it costs none. Five landings and takeoffs in a row without a slip earn a bonus too.
@@ -85,3 +86,7 @@ To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/call
 ## Flights and voices
 
 `tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). For a few new words, record only those and join them on with `tools/voices_add.py`. A test fails when a line has no recording.
+
+`tools/build_arrivals.py` turns the FAA's published procedures (CIFP) into the ways in, `data/<airport>/arrivals.json`. `tools/stand_wheels.py` puts every wheel of the plane models on the ground: run it after `tools/import_fleet.py`, then check with `node tools/wheels.mjs`.
+
+`tools/extra_flights.py` makes up the flights for quiet spells (`data/<airport>/extras.json`). Run it again after changing a timetable, and record its new callsigns.

@@ -70,10 +70,10 @@ export class Autopilot {
     const heavy = isHeavy(first.type.wake) ? 14 : 0;
     // while a landing plane is still slowing down, the next departure can already line up behind it
     const landing = busy.length === 1 && busy[0]!.phase === 'rollout' && busy[0]!.v < 60;
-    if (landing && seconds > 82 + heavy && wakeOk(first)) give(w, first, 'lineup');
+    if (landing && seconds > 86 + heavy && wakeOk(first)) give(w, first, 'lineup');
     else if (!busy.length && room && wakeOk(first) && clear(first)) {
-      if (seconds > 74 + heavy) send(first, 'takeoff');
-      else if (seconds > 60 && !heavy) send(first, 'immediate');
+      if (seconds > 80 + heavy) send(first, 'takeoff');
+      else if (seconds > 66 && !heavy) send(first, 'immediate');
     }
   }
 }

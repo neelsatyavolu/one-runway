@@ -26,6 +26,11 @@ export function grounded(o: Orbit): Orbit {
   const e = eyeOf(o), tilt = Math.max(0.06, o.tilt), far = Math.min(LIMITS.far, (e.y - 2) / Math.sin(tilt)), c = Math.cos(tilt) * far;
   return { ...o, x: e.x + Math.cos(o.yaw) * c, y: e.y - Math.sin(tilt) * far, z: e.z + Math.sin(o.yaw) * c, far, tilt };
 }
+/** Standing at one spot and looking about: the view from there, holding on to the ground straight ahead or, near the skyline, the air before it. */
+export function standing(eye: Point, yaw: number, tilt: number, fov: number): Orbit {
+  const down = clamp(tilt, -0.35, 1.2), t = Math.max(FLAT, down), far = eye.y / Math.sin(Math.max(0.06, t)), c = Math.cos(t) * far;
+  return { x: eye.x + Math.cos(yaw) * c, y: eye.y - Math.sin(t) * far, z: eye.z + Math.sin(yaw) * c, far, yaw: wrap(yaw), tilt: down, fov: clamp(fov, 7, 62) };
+}
 /** Slides over the ground: right and forward as seen on screen, in metres. */
 export function slide(o: Orbit, right: number, forward: number): Orbit {
   const c = Math.cos(o.yaw), n = Math.sin(o.yaw);

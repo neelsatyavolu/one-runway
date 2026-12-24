@@ -6,7 +6,7 @@ import { clamp, wrap } from '../sim/geom.ts';
 import { RUNWAY, type RunwayEnd, direction, lineOf, offLine } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
-import { type Block, type Orbit, type Point, between, eyeOf, floorAt, grounded, held, lookOf, slide, turn, zoomAt } from './rig.ts';
+import { type Block, type Orbit, type Point, between, eyeOf, floorAt, grounded, held, lookOf, slide, standing, turn, zoomAt } from './rig.ts';
 import { MIDDLE, SFO, TOWER } from './site.ts';
 import { isSwipe } from './swipe.ts';
 
@@ -27,7 +27,7 @@ function startSfo(mode: CameraMode, end: RunwayEnd): Orbit {
     case 'intl': return { x: 1000, y: 6, z: 1120, far: tall ? 620 : 470, yaw: -0.5, tilt: 0.34, fov: 42 };
     case 'runway': { const l = lineOf(end), d = direction(end), [x, z] = offLine(l, l.thresholds[end]! - d * 40, 6); return { x, y: 2, z, far: 430, yaw: wrap(Math.atan2(l.u[1] * d, l.u[0] * d) - 0.31), tilt: 0.075, fov: 36 }; }
     case 'overhead': return { x: 1750, y: 0, z: 480, far: 3700, yaw: -SOUTH, tilt: 1.1, fov: 40 };
-    default: { const tilt = tall ? 0.22 : 0.09, far = TOWER.y / Math.sin(tilt), yaw = -0.62, flat = Math.cos(tilt) * far; return { x: TOWER.x + Math.cos(yaw) * flat, y: 0, z: TOWER.z + Math.sin(yaw) * flat, far, yaw, tilt, fov: 40 }; }
+    default: return standing(TOWER, -0.62, tall ? 0.16 : 0.09, 40);
   }
 }
 function start(mode: CameraMode, end: RunwayEnd): Orbit {
@@ -40,9 +40,8 @@ function start(mode: CameraMode, end: RunwayEnd): Orbit {
     case 't2': if (innerWidth < innerHeight) return { x: 262, y: 4, z: 330, far: 230, yaw: SOUTH + 0.38, tilt: 0.36, fov: 36 }; return { x: 262, y: 4, z: 318, far: 250, yaw: SOUTH + 0.38, tilt: 0.24, fov: 45 };
     case 'runway': { const d = direction(end), t = RUNWAY.thresholds[end]!; return { x: t - d * 40, y: 2, z: 6, far: 430, yaw: Math.atan2(-130, -d * 400), tilt: 0.075, fov: 36 }; }
     case 'overhead': return { x: 1330, y: 0, z: 70, far: 2480, yaw: -SOUTH, tilt: 1.02, fov: 40 };
-    // a tall screen looks down from higher up: from the cab, half of it would be the dirt below
-    default: if (innerWidth < innerHeight) return { x: 1420, y: 0, z: 178, far: 520, yaw: SOUTH, tilt: 0.36, fov: 36 }; else { // from the cab, a little along the field, so that the runway has some depth and the terminal stands beside the list
-      const tilt = 0.112, far = TOWER.y / Math.sin(tilt), yaw = SOUTH + 0.27, flat = Math.cos(tilt) * far; return { x: TOWER.x + Math.cos(yaw) * flat, y: 0, z: TOWER.z + Math.sin(yaw) * flat, far, yaw, tilt, fov: 29 }; }
+    // a little along the field, so that the runway has some depth and the terminal stands beside the list
+    default: return standing(TOWER, SOUTH + 0.27, innerWidth < innerHeight ? 0.16 : 0.112, 29);
   }
 }
 type Held = 'left' | 'right' | 'ahead' | 'back' | 'turnLeft' | 'turnRight' | 'in' | 'out';
@@ -50,6 +49,7 @@ const KEYS: Readonly<Record<string, Held>> = { KeyA: 'left', ArrowLeft: 'left', 
 
 /** Close enough that the rest of the way would not move a pixel. */
 const there = (a: Orbit, b: Orbit): boolean => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.z - b.z), Math.abs(a.far - b.far)) < b.far * 1e-6 && Math.max(Math.abs(wrap(a.yaw - b.yaw)), Math.abs(a.tilt - b.tilt), Math.abs(a.fov - b.fov) / 57) < 1e-6;
+const inTower = (o: Orbit): boolean => { const e = eyeOf(o); return Math.hypot(e.x - TOWER.x, e.y - TOWER.y, e.z - TOWER.z) < 1; };
 /** Tall narrow screens need a wider lens to see the same width of airfield. */
 const lensOf = (fov: number): number => (innerWidth < innerHeight ? Math.min(95, fov * 1.5) : fov);
 
@@ -93,7 +93,7 @@ export class Cameras {
       // a pinch on a trackpad arrives as a wheel with ctrl held, in much smaller steps
       const by = clamp(e.deltaMode ? e.deltaY * 30 : e.deltaY, -160, 160) * (e.ctrlKey ? 0.01 : 0.0016);
       // two fingers sliding on a trackpad turn the view, as they do on a touch screen; a mouse wheel zooms
-      if (!e.ctrlKey && isSwipe(e)) { this.turn(clamp(-e.deltaX, -90, 90) * 0.0034, clamp(-e.deltaY, -90, 90) * 0.0028); return; }
+      if (!e.ctrlKey && isSwipe(e)) { if (this.mode === 'tower') this.look(clamp(-e.deltaX, -90, 90), clamp(-e.deltaY, -90, 90)); else this.turn(clamp(-e.deltaX, -90, 90) * 0.0034, clamp(-e.deltaY, -90, 90) * 0.0028); return; }
       this.zoom(Math.exp(by), e.clientX, e.clientY);
     }, { passive: false });
   }
@@ -116,6 +116,7 @@ export class Cameras {
     if (!this.dragging && Math.hypot(at[0] - this.first[0], at[1] - this.first[1]) < 5) return;
     this.dragging = true;
     if (this.fingers.size === 2) this.pair(e.pointerId, was, at);
+    else if (this.mode === 'tower') { this.look(dx, dy); this.dom.style.cursor = 'grabbing'; }
     else if (this.fingers.size === 1) {
       if (e.buttons === 2 || e.shiftKey || e.ctrlKey || e.altKey) { this.turn(dx * 0.0052, dy * 0.0042); this.dom.style.cursor = 'move'; }
       else { this.pan(was, at); this.dom.style.cursor = 'grabbing'; }
@@ -129,9 +130,15 @@ export class Cameras {
     const a = [was[0] - other[0], was[1] - other[1]] as const, b = [at[0] - other[0], at[1] - other[1]] as const;
     const la = Math.hypot(...a), lb = Math.hypot(...b); if (la < 8 || lb < 8) return;
     this.zoom(la / lb, (at[0] + other[0]) / 2, (at[1] + other[1]) / 2);
+    if (this.mode === 'tower') { this.look((at[0] - was[0]) / 2, (at[1] - was[1]) / 2); return; }
     // each finger reports by itself, so each is half of the slide
     this.turn(wrap(Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])) + (at[0] - was[0]) * 0.0026, (at[1] - was[1]) * 0.0021);
   }
+  /** Radians to a pixel, as seen through the lens. */
+  private get fine(): number { return (2 * Math.tan((lensOf(this.goal.fov) * Math.PI) / 360)) / innerHeight; }
+  /** From the tower the player only looks about, and the picture stays under the pointer. */
+  private look(dx: number, dy: number): void { this.face(this.goal.yaw - (dx * this.fine) / Math.max(0.35, Math.cos(this.goal.tilt)), this.goal.tilt - dy * this.fine); }
+  private face(yaw: number, tilt: number, fov = this.goal.fov): void { this.goal = standing(TOWER, yaw, tilt, fov); }
   private free(): void {
     if (this.mode === 'follow') this.goal = this.now = grounded(this.now);
     this.mode = 'free'; this.plane = this.back = null; this.from = null;
@@ -155,15 +162,19 @@ export class Cameras {
   private turn(yaw: number, tilt: number): void { if (this.mode !== 'follow') this.free(); this.goal = turn(this.goal, yaw, tilt); }
   private zoom(by: number, x: number, y: number): void {
     if (this.mode === 'follow') { this.goal = zoomAt(this.goal, by, null); return; }
+    // binoculars: what is under the pointer stays there
+    if (this.mode === 'tower') { const a = this.fine; this.face(this.goal.yaw, this.goal.tilt, this.goal.fov * by); const k = a - this.fine; this.look(-(x - innerWidth / 2) * k / this.fine, -(y - innerHeight / 2) * k / this.fine); return; }
     const at = this.ground(x, y); this.free(); this.goal = zoomAt(this.goal, by, at);
   }
   /** Flies to the ground under a point of the screen. */
   goTo(x: number, y: number): void {
+    if (this.mode === 'tower') { this.leave(); this.look(innerWidth / 2 - x, innerHeight / 2 - y); this.face(this.goal.yaw, this.goal.tilt, Math.min(this.goal.fov, Math.max(12, this.goal.fov * 0.5))); return; }
     const at = this.ground(x, y); if (!at) return;
     this.free(); this.leave(); this.goal = held({ ...this.goal, x: at.x, y: 2, z: at.z, far: Math.min(this.goal.far * 0.45, 190), tilt: clamp(this.goal.tilt, 0.14, 0.42) });
   }
   /** Goes to a place on the ground without leaving the height the player chose. */
   show(p: { x: number; z: number }): void {
+    if (this.mode === 'tower') { const dx = p.x - TOWER.x, dz = p.z - TOWER.z; this.leave(); this.face(Math.atan2(dz, dx), Math.atan2(TOWER.y, Math.hypot(dx, dz))); return; } // from the tower, heads turn
     this.free(); this.leave(); this.goal = held({ ...this.goal, x: p.x, z: p.z, y: 2, far: clamp(this.goal.far, 120, 700) });
   }
   /** Backs away until all of these ground points are in sight, inside the part of the screen no panel covers. */
@@ -187,6 +198,7 @@ export class Cameras {
     if (!this.keys.size) return;
     const on = (k: Held) => (this.keys.has(k) ? 1 : 0), rate = dt * (this.quick ? 2.2 : 1);
     const right = on('right') - on('left'), ahead = on('ahead') - on('back'), spin = on('turnRight') - on('turnLeft'), near = on('out') - on('in');
+    if (this.mode === 'tower') { const k = this.fine * innerHeight * 0.9 * rate; if (right || ahead || spin) this.face(this.goal.yaw + (right + spin) * k, this.goal.tilt - ahead * k * 0.6); if (near) this.zoom(Math.exp(near * 1.3 * rate), innerWidth / 2, innerHeight / 2); return; }
     if (right || ahead) { this.free(); this.goal = slide(this.goal, right * (this.goal.far * 0.7 + 14) * rate, ahead * (this.goal.far * 0.7 + 14) * rate); }
     if (spin) this.turn(spin * 1.3 * rate, 0);
     if (near) { const by = Math.exp(near * 1.3 * rate); if (this.mode !== 'follow') this.free(); this.goal = zoomAt(this.goal, by, null); }
@@ -242,10 +254,11 @@ export class Cameras {
       // round the same side all the way, even if the plane turns meanwhile
       const turn = wrap(aim.yaw - from.yaw); this.swing = this.swing === null ? turn : this.swing + wrap(turn - this.swing);
       this.now = { ...at, yaw: from.yaw + this.swing * t, far: at.far * Math.exp(this.rise * Math.sin(Math.PI * t) ** 2) };
+      if (this.mode === 'tower' && inTower(from)) this.now = standing(TOWER, this.now.yaw, at.tilt, at.fov); // only the head turns
       if (this.moved >= 1) this.from = null;
     } else {
       const glide = this.calm ? 1 : 1 - Math.exp(-dt * 16), n = there(this.now, aim) ? aim : between(this.now, aim, glide);
-      this.now = this.mode === 'follow' ? { ...n, x: aim.x, y: aim.y, z: aim.z } : n;
+      this.now = this.mode === 'follow' ? { ...n, x: aim.x, y: aim.y, z: aim.z } : this.mode === 'tower' ? standing(TOWER, n.yaw, n.tilt, n.fov) : n;
     }
     if (dt > 0.001) this.speed = { x: (this.now.x - was.x) / dt, z: (this.now.z - was.z) / dt };
     this.place(dt, height);

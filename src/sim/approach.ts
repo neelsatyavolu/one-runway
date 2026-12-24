@@ -1,9 +1,10 @@
-// The way in: a downwind leg, a turn onto base, a turn onto final, and the speeds and heights flown.
+// The way in: along one of the FAA's published arrivals, onto the final, and the speeds and heights flown.
+import { arrivals } from './airport.ts';
 import { FT, KT, NM } from './aircraft.ts';
 import { flying, powerFor, spool } from './flight.ts';
 import { type P2, Path, clamp, lerp, wrap } from './geom.ts';
 import { type RunwayEnd, direction, heading, lineOf, offLine, onLine } from './network.ts';
-import type { Plane } from './plane.ts';
+import type { Air, Plane } from './plane.ts';
 
 export const PATTERN_WIDTH = 5600;
 export const PATTERN_HEIGHT = 2600 * FT;
@@ -12,6 +13,26 @@ export const FURTHEST_BASE = 21000;
 export const NEAREST_BASE = 7400;
 export const EXTEND = 2200;
 const TURN = 1700;
+/** Metres still to fly when a plane joins the game. */
+export const LEFT = 26000;
+/** A plane that meets the final straight on is called on final this far out. */
+const FINAL = 13500;
+/** Above where the glide path is met, planes come down by this much per metre from here on in. */
+const DESCENT = 0.04, DESCENT_FROM = 17600;
+/** S-turns: straight on, out to the side and back, each way this far along the final; done this far from the runway. */
+const AHEAD = 1500, WEAVE = 3400, WOVEN = 9300;
+/** Where a plane that comes in at an angle meets the final can be moved this far. */
+const REJOIN = 4400, NEAREST_JOIN = 11000;
+
+/** A published way in. With `across`, a downwind leg that far from the runway, then base; with `join`, straight to the final, that far out. */
+export interface Way { id: string; of: string; side: 1 | -1; across?: number; join?: number; alone?: boolean; level: number; fixes: readonly (readonly [string, number, number])[] }
+export const WAYS = arrivals.ways as Record<RunwayEnd, readonly Way[]>;
+const CITIES = arrivals.cities as Record<string, string>;
+/** The ways a flight could take to a runway, by where it comes from. `alone`: it is the only runway landing, so nobody's final is crossed. Flights from nowhere in particular take any, always the same one. */
+export function waysOf(id: string, city: string | undefined, end: RunwayEnd, alone: boolean): readonly Way[] {
+  const open = WAYS[end]!.filter((w) => alone || !w.alone), from = city ? CITIES[city] : undefined; if (from) return open.filter((w) => w.of === from);
+  return [open[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % open.length]!];
+}
 /** The wheels are aimed this far past the threshold. */
 const AIM = 330;
 
@@ -20,11 +41,26 @@ export const outFrom = (end: RunwayEnd, x: number, z: number): number => { const
 /** The place this far out from the threshold and this far across. */
 export const placeAt = (end: RunwayEnd, out: number, across = 0): P2 => { const l = lineOf(end); return offLine(l, l.thresholds[end]! - out * direction(end), across); };
 
-export function wayIn(end: RunwayEnd, from: readonly P2[], base: number, side: 1 | -1) {
-  const w = PATTERN_WIDTH * side, length = lineOf(end).length;
+/** Along a published arrival, with this much still to fly. */
+export function comeIn(end: RunwayEnd, way: Way, left = LEFT): Air {
+  const from = way.fixes.map(([, x, z]): P2 => [x, z]), length = lineOf(end).length, more = { side: way.side, way: way.id, level: way.level * FT };
+  if (way.join === undefined) { const a = wayIn(end, [...from, placeAt(end, -1500, way.across! * way.side)], BASE, way.side, way.across); return { ...a, ...more, s: a.threshold - left, flown: left - a.threshold }; }
+  const path = new Path([...from, placeAt(end, way.join), placeAt(end, -length)], TURN, 120), threshold = path.length - length;
+  return { path, s: threshold - left, threshold, base: Math.min(FINAL, way.join), join: way.join, flown: left - threshold, ...more };
+}
+
+/** Where that puts it. */
+export function comeInAt(end: RunwayEnd, way: Way, left: number): { x: number; z: number } {
+  const key = `${end} ${way.id} ${left}`, was = starts.get(key); if (was) return was;
+  const a = comeIn(end, way, left), q = { x: a.path.at(a.s).x, z: a.path.at(a.s).z }; starts.set(key, q); return q;
+}
+const starts = new Map<string, { x: number; z: number }>();
+
+export function wayIn(end: RunwayEnd, from: readonly P2[], base: number, side: 1 | -1, width = PATTERN_WIDTH): Air {
+  const w = width * side, length = lineOf(end).length;
   const path = new Path([...from, placeAt(end, base, w), placeAt(end, base), placeAt(end, -length)], TURN, 120);
   // the threshold is a known way back from the end of the straight final leg
-  return { path, s: 0, threshold: path.length - length, base, side };
+  return { path, s: 0, threshold: path.length - length, base, side, width };
 }
 
 /** Speed wanted this far from landing. */
@@ -40,6 +76,9 @@ export function speedWanted(p: Plane, toGo: number): number {
 
 export const glideHeight = (end: RunwayEnd, toGo: number): number => Math.tan((lineOf(end).glide[end]! * Math.PI) / 180) * (toGo + AIM);
 
+/** The height to be at this far from the runway. */
+export const heightAt = (end: RunwayEnd, a: Air, toGo: number): number => Math.min(a.level === undefined ? PATTERN_HEIGHT : a.level + Math.max(0, toGo - DESCENT_FROM) * DESCENT, glideHeight(end, toGo));
+
 export function flyIn(p: Plane, headwind: number, gust: number, dt: number): void {
   const a = p.air!, end = p.rwy;
   const toGo = a.threshold - a.s;
@@ -47,9 +86,8 @@ export function flyIn(p: Plane, headwind: number, gust: number, dt: number): voi
   const wind = headwind * Math.cos(h - heading(end)); // positive when it slows the plane
   const air = p.v + wind;
   const wanted = speedWanted(p, toGo);
-  // height: hold the pattern height until the glide path comes down to it
-  const level = Math.min(PATTERN_HEIGHT, glideHeight(end, toGo));
-  const glide = toGo < glideDistance(end) ? -Math.tan((lineOf(end).glide[end]! * Math.PI) / 180) : 0;
+  // height: down slowly, level until the glide path is met, then along it
+  const level = heightAt(end, a, toGo), glide = (heightAt(end, a, toGo - 50) - level) / 50;
   const climb = clamp(glide + (level - p.alt) * 0.0022, -0.09, 0.09);
   p.climb += (climb - p.climb) * (1 - Math.exp(-dt / 1.6));
   const config = clamp((190 * KT - air) / (190 * KT - p.type.approach - 4), 0, 1);
@@ -72,17 +110,32 @@ export function flyIn(p: Plane, headwind: number, gust: number, dt: number): voi
   p.pitch += (p.climb + 0.035 + 0.075 * p.flaps + gust * 0.004 - p.pitch) * Math.min(1, dt * 1.2);
 }
 
-const glideDistance = (end: RunwayEnd): number => PATTERN_HEIGHT / Math.tan((lineOf(end).glide[end]! * Math.PI) / 180) - AIM;
 export const milesOut = (p: Plane): number => (p.air ? (p.air.threshold - p.air.s) / NM : 0);
 
-/** Can the base turn still be moved, and to where? */
-export function baseRange(p: Plane): { now: number; canMove: boolean } {
-  const out = outFrom(p.rwy, p.x, p.z), across = onLine(lineOf(p.rwy), p.x, p.z)[1];
-  const now = Math.max(NEAREST_BASE, out + TURN + 250);
-  return { now, canMove: p.phase === 'pattern' && Math.abs(across) > PATTERN_WIDTH * 0.97 && out < p.air!.base - TURN - 150 };
-}
 /** Metres since it came into the airspace, whatever it was told on the way. */
 export const flown = (p: Plane): number => (p.air ? (p.air.flown ?? 0) + p.air.s : 0);
-export function moveBase(p: Plane, base: number): void {
-  p.air = { ...wayIn(p.rwy, [placeAt(p.rwy, outFrom(p.rwy, p.x, p.z), PATTERN_WIDTH * p.air!.side)], base, p.air!.side), flown: flown(p) };
+
+/** What a plane can still be told about its way in: a base turn moved on the downwind leg, a different place to meet the final, or S-turns once it is on it. */
+export interface Moves { kind: 'downwind' | 'join' | 'straight'; longer: number | null; shorter: number | null }
+export function moves(p: Plane): Moves | null {
+  const a = p.air; if (!a || p.phase !== 'pattern') return null;
+  const out = outFrom(p.rwy, p.x, p.z), across = Math.abs(onLine(lineOf(p.rwy), p.x, p.z)[1]);
+  if (a.join === undefined) {
+    if (across <= (a.width ?? PATTERN_WIDTH) * 0.97 || out >= a.base - TURN - 150) return null;
+    const now = Math.max(NEAREST_BASE, out + TURN + 250); return { kind: 'downwind', longer: a.base < FURTHEST_BASE ? Math.min(FURTHEST_BASE, Math.max(a.base, now) + EXTEND) : null, shorter: now < a.base - 100 ? now : null };
+  }
+  if (across < 60) return { kind: 'straight', longer: out > AHEAD + 2 * WEAVE + WOVEN ? out : null, shorter: null };
+  if (a.threshold - a.s - a.join < 2600 || across < 1200) return null;
+  const longer = Math.min(a.join + REJOIN, out + across * 0.15), shorter = Math.max(NEAREST_JOIN, a.join - REJOIN / 2);
+  // coming in at a shallow angle there is little to gain that way: it waits for S-turns
+  const gain = Math.hypot(out - longer, across) + longer - (a.threshold - a.s);
+  return { kind: 'join', longer: longer > a.join + 800 && gain > 1200 ? longer : null, shorter: shorter < a.join - 800 ? shorter : null };
+}
+/** Sends it that way: `to` is where the base leg or the meeting with the final goes, metres out. */
+export function moveTo(p: Plane, kind: Moves['kind'], to: number): void {
+  const a = p.air!, end = p.rwy, out = outFrom(end, p.x, p.z), l = lineOf(end), here: P2 = [p.x, p.z], kept = { flown: flown(p), level: a.level, way: a.way };
+  if (kind === 'downwind') { const width = a.width ?? PATTERN_WIDTH; p.air = { ...wayIn(end, [placeAt(end, out, width * a.side)], to, a.side, width), ...kept }; return; }
+  const h = a.path.at(a.s).h, on: P2 = [p.x + Math.cos(h) * 900, p.z + Math.sin(h) * 900];
+  const points = kind === 'join' ? [here, on, placeAt(end, to)] : [here, placeAt(end, out - AHEAD), placeAt(end, out - AHEAD - WEAVE, WEAVE * a.side), placeAt(end, out - AHEAD - 2 * WEAVE)];
+  const path = new Path([...points, placeAt(end, -l.length)], TURN, 120); p.air = { ...a, ...kept, path, s: 0, threshold: path.length - l.length, join: kind === 'join' ? to : a.join, base: kind === 'join' ? Math.min(FINAL, to) : a.base };
 }

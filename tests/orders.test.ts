@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { SCENARIOS, type Scenario } from '../src/sim/scenario.ts';
 import type { Plane } from '../src/sim/plane.ts';
+import { WAYS } from '../src/sim/approach.ts';
 import { World } from '../src/sim/world.ts';
 
 const world = (over: Partial<Scenario>) => { const w = new World({ ...SCENARIOS[1]!, parked: 0, arrivals: [1e9, 1e9], departures: [1e9, 1e9], minutes: 600, ...over }); (w.traffic as unknown as { nextArrival: number }).nextArrival = 1e9; return w; };
 const run = (w: World, until: () => boolean, most = 900) => { const end = w.time + most; while (!until() && w.time < end && !w.over) w.step(); return until(); };
-const landing = (stand: string, over: Partial<Scenario> = {}) => { const w = world(over), p = w.newPlane('SWA100', 'SWA', 'b738', true, stand, 400); w.addArrival(p, 1, 8000); give(w, p, 'land'); return { w, p }; };
+const landing = (stand: string, over: Partial<Scenario> = {}) => { const w = world(over), p = w.newPlane('SWA100', 'SWA', 'b738', true, stand, 400); w.addArrival(p, WAYS['27']![0]!, 18500); give(w, p, 'land'); return { w, p }; };
 const leaving = (stand: string, over: Partial<Scenario> = {}, type = 'b738') => { const w = world(over), p = w.newPlane('SWA200', 'SWA', type, false, stand, 0); w.addAtGate(p); return { w, p }; };
 const can = (w: World, p: Plane, id: string) => commandsFor(w, p).some((c) => c.id === id);
 /** Every turning-off plane keeps going away from the runway. */
@@ -38,7 +39,7 @@ describe('orders given late', () => {
     }
   });
   it('a plane on the runway does not wait for its exit behind one still in the air', () => {
-    const { w, p } = landing('112'); run(w, () => p.phase === 'rollout'); const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400), line = `n:H:${p.exit!}`; w.addArrival(q, 1, 8000);
+    const { w, p } = landing('112'); run(w, () => p.phase === 'rollout'); const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400), line = `n:H:${p.exit!}`; w.addArrival(q, WAYS['27']![0]!, 18500);
     q.phase = 'final'; q.cleared = true; q.exit = p.exit; q.air!.s = q.air!.threshold - 2000;
     expect(w.kept(line, p.id)).toBeUndefined(); expect(w.kept(line, 'SWA999')).toBe(p.id);
     p.exit = null; expect(w.kept(line, 'SWA999')).toBe(q.id); // the one in the air still keeps it free of everybody else
@@ -90,8 +91,8 @@ it('a route given in a fast turn-off does not make the plane brake', () => {
   give(w, p, 'taxi', w.taxiChoices(p)[0]!.id); expect(p.drive!.limits[0]!).toBeGreaterThan(Math.min(v, limit) - 1.5);
 });
 it('turning in twice changes nothing the second time, and new arrivals keep coming', () => {
-  const w = world({}), p = w.newPlane('SWA100', 'SWA', 'b738', true, '112', 400); w.addArrival(p, 1, 3200);
-  run(w, () => can(w, p, 'extend') && p.air!.s > 2500); give(w, p, 'extend'); expect((p.air!.flown ?? 0) + p.air!.s).toBeGreaterThan(2400);
+  const w = world({}), p = w.newPlane('SWA100', 'SWA', 'b738', true, '112', 400); w.addArrival(p, WAYS['27']![0]!);
+  run(w, () => can(w, p, 'extend') && (p.air!.flown ?? 0) + p.air!.s > 2500); give(w, p, 'extend'); expect((p.air!.flown ?? 0) + p.air!.s).toBeGreaterThan(2400);
   give(w, p, 'turn'); expect(can(w, p, 'turn')).toBe(false);
 });
 it('one long breach of the spacing is one close call', () => {

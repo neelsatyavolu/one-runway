@@ -10,7 +10,7 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 
 const C = { field: '#3b4d49', house: '#56665f', runway: '#101a19', paint: '#eef2ea', soft: '#a9b8b2', in: '#8ccbe8', out: '#f2b84b', bad: '#ff8a73', desk: '#162322' };
-const NM = 1852, EVERY = 33;
+const NM = 1852, EVERY = 33, RINGS_NM = [3, 6, 9, 12];
 const STILL: ReadonlySet<string> = new Set(['gate', 'parked']);
 
 /** A piece of ground drawn to scale, north up. */
@@ -18,7 +18,7 @@ export interface Frame { w: number; h: number; scale: number; x0: number; z0: nu
 const frame = (w: number, x0: number, x1: number, z0: number, z1: number): Frame => { const scale = w / (x1 - x0); return { w, h: Math.round((z1 - z0) * scale), scale, x0, z0 }; };
 export const airportFrame = (w: number): Frame => (SFO ? frame(w, -330, 3700, -1010, 1880) : frame(w, -330, 2960, -600, 620));
 /** From where planes join to where they leave, with the room on the side they come from. */
-export const skyFrame = (w: number, end: World['end']): Frame => (lineOf(end).high === end ? frame(w, -8000, 25500, -7100, 7100) : frame(w, RUNWAY.length - 25500, RUNWAY.length + 8000, -7100, 7100));
+export const skyFrame = (w: number, end: World['end']): Frame => (lineOf(end).high === end ? frame(w, -5500, 29500, -9200, 9200) : frame(w, RUNWAY.length - 29500, RUNWAY.length + 5500, -11800, 10000));
 export const toMap = (f: Frame, x: number, z: number): P2 => [(x - f.x0) * f.scale, (z - f.z0) * f.scale];
 export const toGround = (f: Frame, x: number, y: number): P2 => [x / f.scale + f.x0, y / f.scale + f.z0];
 const inside = (f: Frame, x: number, y: number, edge = 2): boolean => x > edge && y > edge && x < f.w - edge && y < f.h - edge;
@@ -109,9 +109,9 @@ export class MiniMap {
   private air(c: CanvasRenderingContext2D, f: Frame, end: World['end']): void {
     const high = lineOf(end).high === end, out = high ? 1 : -1, from = high ? RUNWAY.length : 0, y = toMap(f, 0, 0)[1], [t] = toMap(f, from, 0);
     c.strokeStyle = C.field; c.lineWidth = 1; c.fillStyle = C.soft; c.font = '500 11px "Barlow Semi Condensed"'; c.textAlign = 'center';
-    for (const n of [3, 6, 9]) { c.beginPath(); c.arc(t, y, n * NM * f.scale, 0, 7); c.stroke(); }
+    for (const n of RINGS_NM) { c.beginPath(); c.arc(t, y, n * NM * f.scale, 0, 7); c.stroke(); }
     c.setLineDash([2, 3]); c.beginPath(); c.moveTo(t, y); c.lineTo(out > 0 ? f.w : 0, y); c.stroke(); c.setLineDash([]);
-    for (const n of [3, 6, 9]) { const u = toMap(f, from + out * n * NM, 0)[0]; c.fillStyle = C.desk; c.fillRect(u - 9, y + 5, 18, 13); c.fillStyle = C.soft; c.fillText(n === 9 ? '9 nm' : String(n), u, y + 15); }
+    for (const n of RINGS_NM) { const u = toMap(f, from + out * n * NM, 0)[0]; c.fillStyle = C.desk; c.fillRect(u - (n === 12 ? 15 : 9), y + 5, n === 12 ? 30 : 18, 13); c.fillStyle = C.soft; c.fillText(n === 12 ? '12 nm' : String(n), u, y + 15); }
     c.strokeStyle = C.paint; c.lineWidth = SFO ? 1.6 : 3; for (const l of LINES) { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, 0, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length, 0))); c.stroke(); }
   }
   /** Where the camera stands and which way it faces. */

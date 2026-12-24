@@ -9,16 +9,32 @@ const shared = (a: Box, b: Box): number => Math.max(0, Math.min(a.x + a.w, b.x +
 export const holds = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 export const within = (free: Box, b: Box): Box => ({ ...b, x: clamp(b.x, free.x, Math.max(free.x, free.x + free.w - b.w)), y: clamp(b.y, free.y, Math.max(free.y, free.y + free.h - b.h)) });
 
-/** Beside the plane, clear of it and of the route being shown. Keeps its side while that side still works. */
+/** A line on the screen as dots this many pixels apart, those in the free space only. */
+const DOT = 10;
+export function dotted(line: readonly Dot[], free: Box): Dot[] {
+  const out: Dot[] = [];
+  for (let i = 1; i < line.length; i++) {
+    const [a, b] = line[i - 1]!, [c, d] = line[i]!; if (Math.max(a, c) < free.x || Math.min(a, c) > free.x + free.w || Math.max(b, d) < free.y || Math.min(b, d) > free.y + free.h) continue;
+    const n = Math.min(400, Math.ceil(Math.hypot(c - a, d - b) / DOT)); for (let k = 0; k < n; k++) { const x = a + ((c - a) * k) / n, y = b + ((d - b) * k) / n; if (holds(free, x, y)) out.push([x, y]); }
+  }
+  return out;
+}
+/** How much of the line lies under a box, with a little room round it. */
+export const covered = (b: Box, dots: readonly Dot[], room = 8): number => { const r = { x: b.x - room, y: b.y - room, w: b.w + room * 2, h: b.h + room * 2 }; return dots.reduce((n, [x, y]) => n + (holds(r, x, y) ? 1 : 0), 0); };
+
+/** Beside the plane, clear of it and of the routes being shown. Keeps its side while that side still works; when every side lies on a route, the nearest place that does not. */
 export function placeCard(plane: { x: number; y: number; r: number }, size: { w: number; h: number }, free: Box, avoid: readonly Dot[], last: Side | null, taken: readonly Box[] = []): Box & { side: Side } {
   const { x, y, r } = plane, { w, h } = size, gap = r + 26, body: Box = { x: x - r, y: y - r * 0.6, w: r * 2, h: r * 1.2 };
   const spots: [Side, number, number][] = [['right', x + gap, y - h * 0.4], ['left', x - gap - w, y - h * 0.4], ['below', x - w / 2, y + r * 0.6 + 30], ['above', x - w / 2, y - r * 0.6 - 54 - h]];
-  let best: (Box & { side: Side }) | null = null, least = Infinity;
-  spots.forEach(([side, sx, sy], i) => {
-    const b = within(free, { x: sx, y: sy, w, h }), crossed = avoid.reduce((n, [a, c]) => n + (holds(b, a, c) ? 1 : 0), 0);
-    const cost = shared(b, body) * 0.05 + taken.reduce((n, t) => n + shared(b, t), 0) * 0.012 + (crossed / Math.max(1, avoid.length)) * 260 + Math.hypot(b.x - sx, b.y - sy) * 0.2 + i * 6 - (side === last ? 40 : 0);
-    if (cost < least) { least = cost; best = { ...b, side }; }
-  });
+  let best: (Box & { side: Side }) | null = null, least = Infinity, under = 0;
+  const weigh = (side: Side, b: Box, more: number) => {
+    const cost = more + shared(b, body) * 0.05 + taken.reduce((n, t) => n + shared(b, t), 0) * 0.012; if (cost >= least) return;
+    const crossed = covered(b, avoid), all = cost + (crossed ? 90 + crossed * 14 : 0); if (all < least) { least = all; best = { ...b, side }; under = crossed; }
+  };
+  spots.forEach(([side, sx, sy], i) => { const b = within(free, { x: sx, y: sy, w, h }); weigh(side, b, Math.hypot(b.x - sx, b.y - sy) * 0.2 + i * 6 - (side === last ? 40 : 0)); });
+  if (under) for (let gy = 0; gy <= 8; gy++) for (let gx = 0; gx <= 14; gx++) {
+    const b = { x: free.x + (Math.max(0, free.w - w) * gx) / 14, y: free.y + (Math.max(0, free.h - h) * gy) / 8, w, h }, [nx, ny] = nearestOn(b, x, y); weigh(nx > x ? 'right' : nx < x ? 'left' : ny > y ? 'below' : 'above', b, 30 + Math.hypot(nx - x, ny - y) * 0.25);
+  }
   return best!;
 }
 

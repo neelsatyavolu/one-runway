@@ -9,7 +9,7 @@ import { CONNECTORS, EDGES, FLOWS, LINES, NODES, STANDS } from './network.ts';
 import { Random } from './random.ts';
 import { Requests } from './requests.ts';
 import type { Scenario } from './scenario.ts';
-import { FLIGHTS, Queue, Traffic } from './traffic.ts';
+import { EXTRAS, FLIGHTS, Queue, Traffic } from './traffic.ts';
 import { World } from './world.ts';
 
 /** Counts up whenever a saved world no longer means the same to the code. */
@@ -17,7 +17,7 @@ const VERSION = 1;
 const CLASSES: Readonly<Record<string, { prototype: object }>> = { Blocks, Lookout, Path, Queue, Random, Requests, Traffic, World };
 const FIXED: ReadonlyMap<object, string> = new Map<object, string>([
   ...Object.entries(TYPES).map(([k, v]) => [v, `type:${k}`] as const), ...LINES.map((l) => [l, `line:${l.id}`] as const),
-  ...Object.entries(FLOWS).map(([k, v]) => [v as object, `flow:${k}`] as const), ...Object.entries(CONNECTORS).map(([k, v]) => [v, `way:${k}`] as const), ...FLIGHTS.map((f, i) => [f, `flight:${i}`] as const),
+  ...Object.entries(FLOWS).map(([k, v]) => [v as object, `flow:${k}`] as const), ...Object.entries(CONNECTORS).map(([k, v]) => [v, `way:${k}`] as const), ...FLIGHTS.map((f, i) => [f, `flight:${i}`] as const), ...EXTRAS.map((f) => [f, `extra:${f.id}`] as const),
 ]);
 const NAMED: ReadonlyMap<string, object> = new Map([...FIXED].map(([o, k]) => [k, o]));
 
@@ -70,7 +70,7 @@ export function restore(s: Snapshot): World | null {
       case 'object': {
         // the world brings its own functions along, so it is made anew and then filled
         const o: object = n.of === 'World' ? new World({ ...scenario(n.v.scenario), parked: 0 }, 1) : n.of ? Object.create(CLASSES[n.of]!.prototype) as object : {}; made[i] = o;
-        for (const [k, v] of Object.entries(n.v)) (o as Record<string, unknown>)[k] = get(v); return o;
+        for (const [k, v] of Object.entries(n.v)) (o as Record<string, unknown>)[k] = get(v); if (o instanceof Queue) o.complete(); return o;
       }
     }
   };

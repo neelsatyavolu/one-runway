@@ -1,4 +1,4 @@
-# One Runway: design system
+# Hold Short: design system
 
 ## Idea: the tower cab at dusk
 
@@ -89,7 +89,8 @@ brackets instead, since its card names it. `H` hides all but those that need you
 toward it. Clicking goes there.
 
 **Views.** Tower, Terminal 1, Terminal 2, Runway, Map and Follow are starting places, not modes: drag, turn and zoom are
-the same in all of them. My views keeps three of the player's own.
+the same in all of them. My views keeps three of the player's own. The Tower is the exception: the eye
+stays in the cab, dragging looks around with the picture held under the pointer, and zoom works as binoculars do.
 
 **Requests.** One slip at the top right: callsign, what is wanted, time left. Its outline has the plane's own colour, and the
 time turns to the conflict colour in the last minute. On a phone only callsign and time stay. Clicking opens the plane.

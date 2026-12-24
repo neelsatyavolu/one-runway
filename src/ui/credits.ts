@@ -1,5 +1,5 @@
 // Who made what this game is built from. The full texts are in licences/ in the source.
-export const CREDITS = `One Runway is an original game. Its code is free software under the MIT License; the aircraft models, map data, fonts and sounds keep their own licences, listed below.
+export const CREDITS = `Hold Short is an original game. Its code is free software under the MIT License; the aircraft models, map data, fonts and sounds keep their own licences, listed below.
 
 It is not affiliated with, or endorsed by, any airline, airport or the FAA. Airline names and liveries belong to their owners. Do not use it for navigation.
 
@@ -9,6 +9,7 @@ Buildings, roads, terminals and piers: © OpenStreetMap contributors, Open Datab
 San Francisco's terminals, hangars, garages, jet bridges, signs, painted lines and paving: adapted from the survey behind Airports 3D (sfo.airports3d.com), which rests on OpenStreetMap, US Geological Survey lidar, aerial photographs by San Mateo County and open data of the City and County of San Francisco. San Mateo County cannot vouch for the data or for analyses derived from it.
 Heights: Mapzen terrain tiles, from USGS and other public sources.
 Runway and taxiways: FAA airport diagrams for KSAN and KSFO. Public domain.
+Arrival routes: FAA Coded Instrument Flight Procedures. Public domain. City positions: OurAirports. Public domain.
 Close-up grain of asphalt, concrete, grass and soil: Poly Haven photographs (asphalt_04, concrete_floor_worn_001, aerial_grass_rock, gravelly_sand), CC0.
 
 AIRCRAFT

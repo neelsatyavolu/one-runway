@@ -1,6 +1,6 @@
 import { describe as group, expect, it } from 'vitest';
 import { isSwipe } from '../src/render/swipe.ts';
-import { LIMITS, type Orbit, between, block, eyeOf, floorAt, grounded, isOrbit, lookOf, slide, turn, zoomAt } from '../src/render/rig.ts';
+import { LIMITS, type Orbit, between, block, eyeOf, floorAt, grounded, isOrbit, lookOf, slide, standing, turn, zoomAt } from '../src/render/rig.ts';
 
 const o: Orbit = { x: 1200, y: 0, z: 250, far: 300, yaw: Math.PI / 2, tilt: 0.3, fov: 45 };
 group('the camera', () => {
@@ -27,6 +27,13 @@ group('the camera', () => {
   it('keeps the same picture when it lets go of a flying plane', () => {
     const air = { ...o, y: 800, tilt: 0.2, far: 95 }, n = grounded(air), a = eyeOf(air), b = eyeOf(n);
     expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(0.01); expect(n.y).toBeLessThan(3); expect(n.yaw).toBe(air.yaw); expect(n.tilt).toBe(air.tilt);
+  });
+  it('stands still in the tower, wherever it looks', () => {
+    const eye = { x: 1497, y: 47, z: -358 };
+    for (const yaw of [-3, 0, 1.8]) for (const tilt of [-0.3, 0, 0.05, 0.11, 0.6, 1.2]) for (const fov of [8, 29, 60]) {
+      const v = standing(eye, yaw, tilt, fov), e = eyeOf(v), l = lookOf(v); expect(Math.hypot(e.x - eye.x, e.y - eye.y, e.z - eye.z), `${yaw} ${tilt}`).toBeLessThan(1e-6);
+      expect(Math.atan2(l.z - e.z, l.x - e.x)).toBeCloseTo(yaw, 5); expect(l.y < e.y).toBe(tilt > 0); expect(v.far).toBeLessThan(LIMITS.far);
+    }
   });
   it('tells a trackpad from a mouse wheel', () => {
     expect(isSwipe({ deltaMode: 0, deltaX: 0, deltaY: 7, wheelDeltaY: -21 })).toBe(true); expect(isSwipe({ deltaMode: 0, deltaX: 3, deltaY: 0, wheelDeltaY: 0 })).toBe(true);

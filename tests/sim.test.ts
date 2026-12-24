@@ -11,6 +11,7 @@ import { Path } from '../src/sim/geom.ts';
 import { CONFLICTS, CONNECTORS, RUNWAY, STANDS } from '../src/sim/network.ts';
 import { SCENARIOS, type Scenario, OPEN, isOpenShift, openShift } from '../src/sim/scenario.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
+import { WAYS } from '../src/sim/approach.ts';
 import { World } from '../src/sim/world.ts';
 
 const scenario = (over: Partial<Scenario> = {}): Scenario => ({ ...SCENARIOS[1]!, ...over });
@@ -20,7 +21,7 @@ const run = (w: World, until: () => boolean, most = 900) => { const end = w.time
 function withArrival(typeId = 'b738', stand = '112', over: Partial<Scenario> = {}) {
   const w = new World(empty(over)); (w.traffic as unknown as { nextArrival: number }).nextArrival = 1e9;
   const p = w.newPlane('SWA100', 'SWA', typeId, true, stand, 400);
-  w.addArrival(p, 1, 8000);
+  w.addArrival(p, WAYS['27']![0]!, 18500);
   return { w, p };
 }
 function withDeparture(typeId = 'b738', stand = '112', over: Partial<Scenario> = {}) {
@@ -74,7 +75,7 @@ describe('looking out', () => {
 describe('landing', () => {
   it('breaks off by itself rather than fly into the plane ahead', () => {
     const { w, p } = withArrival(); run(w, () => p.phase === 'final');
-    const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400); w.addArrival(q, 1, 8000);
+    const q = w.newPlane('SWA101', 'SWA', 'b738', true, '113', 400); w.addArrival(q, WAYS['27']![0]!, 18500);
     // put it on the same final, a little over a mile behind, and faster
     Object.assign(q, { phase: 'final', x: p.x, z: p.z, alt: p.alt + 90, h: p.h, v: p.v + 25 }); q.air = { ...p.air!, s: p.air!.s - 2100 };
     give(w, p, 'land'); give(w, q, 'land');

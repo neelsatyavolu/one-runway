@@ -10,7 +10,7 @@ export interface Line { id: string; low: RunwayEnd; high: RunwayEnd; origin: P2;
 /** Where departures join: the connector and the end they leave from. `from`: only for stands on that side of the first runway. */
 export interface Spot { at: string; end: RunwayEnd; from?: 1 | -1; crossing?: boolean; /** Offered to wide jets only. */ big?: boolean }
 /** Which way the airport works: who lands where, who leaves from where, and what it turns into when the wind does. */
-export interface Flow { arrive: readonly RunwayEnd[]; depart: readonly RunwayEnd[]; spots: readonly Spot[]; turnsTo?: string; leave?: Readonly<Record<RunwayEnd, readonly number[]>>; sides?: Readonly<Record<RunwayEnd, 1 | -1>> }
+export interface Flow { arrive: readonly RunwayEnd[]; depart: readonly RunwayEnd[]; spots: readonly Spot[]; turnsTo?: string; leave?: Readonly<Record<RunwayEnd, readonly number[]>> }
 export interface Edge { index: number; a: string; b: string; via: string; span: number; points: P2[]; length: number }
 export interface Connector {
   id: string; hold: P2; links: string[];

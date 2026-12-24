@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest';
-import { type Box, clearOf, holds, onEdge, placeCard, placeLabels } from '../src/ui/layout.ts';
+import { type Box, clearOf, covered, dotted, holds, onEdge, placeCard, placeLabels } from '../src/ui/layout.ts';
 
 const free: Box = { x: 290, y: 56, w: 1140, h: 760 }, size = { w: 292, h: 240 };
 const hit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -17,6 +17,15 @@ group('the card', () => {
     const p = { x: 800, y: 400, r: 40 }, line = Array.from({ length: 40 }, (_, i) => [840 + i * 14, 400] as const);
     expect(placeCard(p, size, free, [], null).side).toBe('right'); const b = placeCard(p, size, free, line, null);
     expect(line.filter(([x, y]) => holds(b, x, y))).toHaveLength(0);
+  });
+  it('leaves a whole route in sight wherever there is room, even one that winds past every side of the plane', () => {
+    const r = some(77); let clear = 0; const n = 400;
+    for (let i = 0; i < n; i++) {
+      const p = { x: free.x + r() * free.w, y: free.y + r() * free.h, r: 14 + r() * 60 }, line: [number, number][] = [[p.x, p.y]];
+      for (let k = 0; k < 4; k++) { const [x, y] = line[line.length - 1]!; line.push(k % 2 ? [free.x + r() * free.w, y] : [x, free.y + r() * free.h]); }
+      const dots = dotted(line, free), b = placeCard(p, size, free, dots, null); if (!covered(b, dots, 0)) clear++; expect(b.x).toBeGreaterThanOrEqual(free.x - 0.01); expect(b.y + b.h).toBeLessThanOrEqual(free.y + free.h + 0.01);
+    }
+    expect(clear / n).toBeGreaterThan(0.9);
   });
   it('keeps its side while a plane drifts', () => { const a = placeCard({ x: 1100, y: 400, r: 30 }, size, free, [], null); expect(placeCard({ x: 1106, y: 402, r: 30 }, size, free, [], a.side).side).toBe(a.side); });
 });

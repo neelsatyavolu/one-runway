@@ -10,12 +10,14 @@ import { settle } from './choose.ts';
 import { askOf } from './asks.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
-import { type Box, type Side, holds, nearestOn, onEdge, placeCard, within } from './layout.ts';
+import { type Box, type Dot, covered, dotted, holds, nearestOn, onEdge, placeCard, type Side, within } from './layout.ts';
 
 const STANDING: ReadonlySet<string> = new Set(['gate', 'parked', 'ready', 'roll', 'rollout']); // the last two already show it
 
 /** Down or not yet out: no runway to name. */
 const AT_GATE: ReadonlySet<string> = new Set(['gate', 'parked', 'push', 'taxiIn', 'climb']);
+/** Milliseconds between looks for a better place. */
+const LOOK = 200;
 export class Card {
   readonly root = h('div.card', { role: 'dialog', 'aria-label': 'Selected plane', hidden: true });
   /** Beside its plane, rather than docked at an edge or lying at the bottom. */
@@ -26,7 +28,7 @@ export class Card {
   private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly asked = h('p.note.asked'); private readonly note = h('p.note', { role: 'status' }); private readonly advice = h('p.note.advice', { role: 'status' });
   private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
   private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 348, h: 200 };
-  private route: readonly P2[] = []; private way: { of: object; points: readonly P2[] } | null = null; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
+  private route: readonly P2[] = []; /** Every line on the ground that the card should leave in sight. */ private lines: readonly (readonly P2[])[] = []; private looked = 0; private way: { of: object; points: readonly P2[] } | null = null; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
   private readonly game: Game; private readonly view: View;
 
   constructor(game: Game, view: View) {
@@ -43,7 +45,7 @@ export class Card {
   draw(now: number, fit: Fit | null, free: Box, taken: readonly Box[], sheet: boolean): void {
     const p = this.game.plane;
     if (this.root.hidden !== !p) this.root.hidden = !p;
-    if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; return; }
+    if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; this.lines = []; return; }
     if (p.id !== this.who) { this.who = p.id; this.at = this.rest = null; this.side = null; }
     this.write(p); this.commands(!fit || fit.ok ? null : advised(fit) ?? ''); this.routes(p); this.say(now, fit); this.place(now, p, free, taken, sheet);
   }
@@ -74,12 +76,12 @@ export class Card {
           h('kbd', {}, String(i + 1)), h('span', {}, h('b', {}, it.title), h('span', { className: it.blocked ? 'no' : '' }, it.blocked ? `${it.detail}. Meets ${it.blocked} head-on` : it.detail)), h('span.num.code', {}, it.figure))));
     }
     if (m) this.menu.querySelectorAll<HTMLElement>(':scope > button').forEach((b, i) => cls(b, 'on', i === m.on));
-    if (m?.items.length) { this.route = m.items[m.on]!.points; this.view.setRoutes(this.route, m.items.filter((_, i) => i !== m.on).map((i) => i.points)); return; }
-    this.route = [];
+    if (m?.items.length) { this.route = m.items[m.on]!.points; this.view.setRoutes(this.route, m.items.filter((_, i) => i !== m.on).map((i) => i.points)); this.lines = m.items.map((i) => i.points); return; }
+    this.route = []; this.lines = [];
     if (p.drive && !p.drive.reverse && p.routed && ['taxiIn', 'taxiOut', 'crossing'].includes(p.phase)) {
       const d = p.drive;
       if (this.way?.of !== d) { const all: P2[] = []; for (let q = 0; q < d.path.length; q += 12) { const a = d.path.at(q); all.push([a.x, a.z]); } const z = d.path.at(d.path.length); all.push([z.x, z.z]); this.way = { of: d, points: all }; }
-      this.view.setRoutes(this.way.points, [], d.s + p.type.nose + 2);
+      this.view.setRoutes(this.way.points, [], d.s + p.type.nose + 2); this.lines = [this.way.points.slice(Math.floor(d.s / 12))];
     } else this.view.setRoutes(null, []);
   }
   private say(now: number, fit: Fit | null): void {
@@ -97,10 +99,10 @@ export class Card {
     // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it
     const fits = kept && kept.x + kept.w <= free.x + free.w && kept.y + kept.h <= free.y + free.h && kept.x >= free.x
       && !taken.some((b) => kept.x < b.x + b.w && b.x < kept.x + kept.w && kept.y < b.y + b.h && b.y < kept.y + kept.h);
-    if (kept && this.over) this.rest = within(free, kept);
-    else {
-      const to = this.want(s, seen, free, taken), r = s ? Math.min(190, s.size * 0.55) : 0;
-      if (!kept || !fits || Math.hypot(to.x - kept.x, to.y - kept.y) > 150 || (s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)) || this.shown !== `${seen}${this.menuKey}`) this.rest = { x: to.x, y: to.y };
+    if (kept && this.over && this.shown === `${seen}${this.menuKey}`) this.rest = within(free, kept);
+    else if (!kept || !fits || this.shown !== `${seen}${this.menuKey}` || now - this.looked > LOOK) {
+      this.looked = now; const dots = this.lines.flatMap((l) => dotted(this.view.onScreen(l), free)), to = this.want(s, seen, free, taken, dots), under = kept ? covered(kept, dots) : 0, r = s ? Math.min(190, s.size * 0.55) : 0;
+      if (!kept || !fits || Math.hypot(to.x - kept.x, to.y - kept.y) > 150 || (under > 1 && covered({ ...to, ...this.size }, dots) < under * 0.6) || (s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)) || this.shown !== `${seen}${this.menuKey}`) this.rest = { x: to.x, y: to.y };
       this.shown = `${seen}${this.menuKey}`;
     }
     const to = this.rest!, k = this.at ? 1 - Math.exp(-Math.min(0.1, (now - this.drawn) / 1000) * 11) : 1; this.drawn = now; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
@@ -108,12 +110,12 @@ export class Card {
     this.root.style.transform = `translate(${this.at.x.toFixed(1)}px, ${this.at.y.toFixed(1)}px)`;
     this.box = { x: this.at.x, y: this.at.y, w: this.size.w, h: this.size.h };
   }
-  private want(s: Spot | null, seen: boolean, free: Box, taken: readonly Box[]): { x: number; y: number } {
+  private want(s: Spot | null, seen: boolean, free: Box, taken: readonly Box[], dots: readonly Dot[]): { x: number; y: number } {
     if (s && seen) {
-      const b = placeCard({ x: s.x, y: s.y, r: Math.min(190, s.size * 0.55) }, this.size, free, this.route.length ? this.view.onScreen(this.route) : [], this.side, taken);
+      const b = placeCard({ x: s.x, y: s.y, r: Math.min(190, s.size * 0.55) }, this.size, free, dots, this.side, taken);
       this.side = b.side; return b;
     }
-    const e = onEdge(s?.x ?? innerWidth, s?.y ?? 0, free); this.side = null;
+    const e = onEdge(s?.x ?? innerWidth, s?.y ?? 0, free); this.side = null; if (dots.length) return placeCard({ x: e.x, y: e.y, r: 0 }, this.size, free, dots, null, taken);
     return within(free, { x: e.x - this.size.w / 2, y: e.y - this.size.h / 2, ...this.size });
   }
 }

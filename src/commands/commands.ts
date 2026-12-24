@@ -1,6 +1,6 @@
 // What the controller can say to a plane right now, and what the pilot answers.
 import { isHeavy } from '../sim/aircraft.ts';
-import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
+import { BASE, milesOut, moveTo, moves } from '../sim/approach.ts';
 import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
 import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
 import type { Plane, SpeedMode } from '../sim/plane.ts';
@@ -35,9 +35,9 @@ export function commandsFor(world: World, p: Plane): Command[] {
     case 'pattern': {
       if (!p.cleared) out.push(C('land', '1', 'Clear to land', { main: milesOut(p) < 7 }));
       speeds();
-      const { canMove, now } = baseRange(p);
-      if (canMove && p.air!.base < FURTHEST_BASE) out.push(C('extend', '5', 'Extend approach'));
-      if (canMove && now < p.air!.base - 100) out.push(C('turn', '6', 'Turn in now'));
+      const can = moves(p);
+      if (can?.longer) out.push(C('extend', '5', can.kind === 'straight' ? 'S-turns for spacing' : 'Extend approach'));
+      if (can?.shorter) out.push(C('turn', '6', 'Turn in now'));
       if (p.exit) out.push(C('exit', '7', p.exitChosen ? `Exit ${p.exit}` : 'Choose exit', { opens: 'exits' }));
       break;
     }
@@ -104,14 +104,13 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       const [t, r] = SPEED_TALK[id];
       return said(t, r);
     }
-    case 'extend':
-      moveBase(p, Math.min(FURTHEST_BASE, Math.max(p.air!.base, baseRange(p).now) + EXTEND));
-      return said('extend your downwind', 'extending');
+    case 'extend': {
+      const { kind, longer } = moves(p)!; moveTo(p, kind, longer!);
+      return kind === 'downwind' ? said('extend your downwind', 'extending') : kind === 'join' ? said('vectors for spacing', 'vectors for spacing') : said('make s-turns for spacing', 'making s-turns');
+    }
     case 'turn': {
-      const { now } = baseRange(p);
-      const others = Math.min(now, p.air!.base);
-      moveBase(p, others);
-      return said('turn base now', 'turning base');
+      const { kind, shorter } = moves(p)!; moveTo(p, kind, shorter!);
+      return kind === 'downwind' ? said('turn base now', 'turning base') : said('turn in, direct to final', 'direct to final');
     }
     case 'around':
       world.goAround(p, `${me} sent around`, -40);

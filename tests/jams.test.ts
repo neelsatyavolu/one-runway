@@ -17,7 +17,7 @@ group('nobody stands still for good', () => {
         const facing = p.blockedBy ? w.plane(p.blockedBy)?.blockedBy === p.id : false;
         if (facing && rest > 240) stuck.add(p.id); // each waits for the other
         if (p.phase === 'crossing' && w.onRunway(p, w.crossingLine(p)!) && rest > 25 && !p.drive!.brakeFor && w.plane(p.blockedBy ?? '')?.phase === 'final') across.add(p.id); // left standing on the runway for a plane still in the air
-        if (p.phase === 'pattern' && p.v > 100 && !high.has(p.id)) { high.add(p.id); joined++; expect(w.planes.every((q) => q === p || q.alt < 100 || Math.hypot(q.x - p.x, q.z - p.z) > 2500), `${p.id} joined on top of another`).toBe(true); }
+        if (p.phase === 'pattern' && p.v > 100 && !high.has(p.id)) { high.add(p.id); joined++; expect(w.planes.every((q) => q === p || q.alt < 100 || Math.hypot(q.x - p.x, q.z - p.z) > (q.arrival && q.rwy !== p.rwy ? 1400 : 2500)), `${p.id} joined on top of another`).toBe(true); }
       }
     }
     expect([...stuck]).toEqual([]); expect([...across]).toEqual([]); expect(joined).toBeGreaterThan(8);

@@ -1,7 +1,7 @@
 // The whole shift: every plane, the runway, the rules and the score. No drawing happens here, so a
 // shift can run in a test. One step is 1/20 s; the same seed and commands give the same shift.
 import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
-import { BASE, flown, flyIn, outFrom, placeAt, wayIn, PATTERN_WIDTH } from './approach.ts';
+import { BASE, comeIn, flown, flyIn, heightAt, LEFT, outFrom, PATTERN_WIDTH, wayIn, type Way } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
 import { climbOut } from './climb.ts';
 import { beforeRunway, headOn } from './headon.ts';
@@ -118,10 +118,11 @@ export class World {
     };
   }
 
-  addArrival(p: Plane, side: 1 | -1, start: number, end = this.end): void {
-    p.rwy = end; p.air = wayIn(end, [placeAt(end, start, PATTERN_WIDTH * side)], BASE, side);
-    const q = p.air.path.at(0);
-    p.x = q.x; p.z = q.z; p.h = q.h; p.alt = 2600 * 0.3048; p.v = 200 * KT; p.power = 0.2; p.gear = 0;
+  /** On its way in, with this much still to fly. */
+  addArrival(p: Plane, way: Way, left = LEFT, end = this.end): void {
+    p.rwy = end; p.air = comeIn(end, way, left);
+    const q = p.air.path.at(p.air.s);
+    p.x = q.x; p.z = q.z; p.h = q.h; p.alt = heightAt(end, p.air, left); p.v = 200 * KT; p.power = 0.2; p.gear = 0;
     this.planes.push(p);
     this.say(p, `${p.id}, inbound runway ${end}`);
   }

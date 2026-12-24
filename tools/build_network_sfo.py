@@ -161,7 +161,7 @@ out = {'source': 'FAA NASR 26 Nov 2026 (public domain); (c) OpenStreetMap contri
   dict(id=Lr, low='10R', high='28L', origin=[149, L28], u=[1, 0], length=3464.6, width=61, thresholds={'28L': 3373.3, '10R': 0}, glide={'28L': 2.85, '10R': 3.0}),
   dict(id=ONE_L, low='01L', high='19R', origin=[X1L, 1613.7], u=[0, -1], length=2329.6, width=61, thresholds={'01L': 640*FT, '19R': 2329.6}, glide={'01L': 3.0, '19R': 3.15}),
   dict(id=ONE_R, low='01R', high='19L', origin=[X1R, 1689.8], u=[0, -1], length=2634, width=61, thresholds={'01R': 560*FT, '19L': 2634}, glide={'01R': 3.0, '19L': 3.0})],
- 'flows': (lambda west: {'west': west, 'fog': {**west, 'arrive': ['28R'], 'sides': {'28R': -1}}})(dict(arrive=['28R', '28L'], depart=['01R', '01L', '28L'], sides={'28R': -1, '28L': 1}, leave={'01L': [-.9, -.6, -.35], '01R': [0, .35, .8], '28L': [-.5, -.2]},
+ 'flows': (lambda west: {'west': west, 'fog': {**west, 'arrive': ['28R']}})(dict(arrive=['28R', '28L'], depart=['01R', '01L', '28L'], leave={'01L': [-.9, -.6, -.35], '01R': [0, .35, .8], '28L': [-.5, -.2]},
    spots=[dict(at='A1', end='01R'), dict(at='M1', end='01L'), dict(at='M', end='01L'), dict(at='H', end='01L'), dict(at='F', end='28L', crossing=True, big=True)])),
  'tastes': [{}, {'A': .55}, {'B': .6, 'A': 1.8}, {'M2': .5}, {'Y': 3}, {'H': .1, 'B': .7}, {'L': 4}, {'L': 4, 'H': .1, 'B': .7}],
  'closed': [dict(id=r, stop=r1(s['stop']), heading=round(s['heading'], 4)) for r, s in shut.items() if not any(hit(s, 36.5, stands[k], stands[k]['span'], 1) for k in kept)],
