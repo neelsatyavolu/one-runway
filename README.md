@@ -1,6 +1,6 @@
 # One Runway
 
-A tower-control game that runs in the browser. You have San Diego's only runway, real aircraft performance, and a plane every ninety seconds or so.
+A tower-control game that runs in the browser. Take San Diego's only runway, with a plane every ninety seconds or so, or San Francisco's four, which cross. Aircraft performance is real.
 
 ![The tower's view](docs/tower.jpg)
 
@@ -13,11 +13,11 @@ A tower-control game that runs in the browser. You have San Diego's only runway,
 - Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
 - Drag to move. Right-drag, or slide two fingers, to turn and tilt. Scroll or pinch to zoom, from the whole airport down to a single gate. O shows the whole airport. Click a plane and its options open beside it; the camera stays put. Follow, or clicking its row in the list, flies along with it, and Stop following, or clicking away, takes you back to the view you had.
 - Two minimaps: Approach shows each arrival's way in, Airport shows every taxi path. Click a plane to choose it, or the ground to go there. B folds them.
-- Flights are those of a real day at San Diego: numbers, times, cities, types and gates.
+- Flights are those of a real day at each airport: numbers, times, cities, types and gates.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; the card's advice is safe to follow, but beating it scores more.
 - Six shifts: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, the 23:30 curfew, and an open shift with your own traffic, sky and hour that lasts until your third close call.
 
-Not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Not for navigation.
+Not affiliated with, or endorsed by, any airline, airport or the FAA. Not for navigation.
 
 ## Run it
 
@@ -41,7 +41,7 @@ Node 22 or later. There is no server: `dist/` works from any static host. Add `?
 | `src/render` | The 3D airport and the plain map |
 | `src/ui`, `src/audio` | Strips, command bar, runway ribbon, screens, sound |
 | `tools` | Builds the airport from map, height and photograph data; checks and screenshots |
-| `data/ksan` | The runway, taxiway and terminal data |
+| `data/ksan`, `data/ksfo` | The runway, taxiway and terminal data of each airport. The page loads one: `?airport=sfo`; tools and tests take `AIRPORT=ksfo` |
 
 `DESIGN.md` describes the look, `PLAN.md` the game design, `NIGHT-LOG.md` how the airport was built.
 

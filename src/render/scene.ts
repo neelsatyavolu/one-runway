@@ -32,7 +32,7 @@ import { type Road, newRoads, offRoads } from './roads.ts';
 import { LAMP_HEIGHT, lampPosts, lightStreets, streetLamps } from './streets.ts';
 import { type Things, cityMesh, seated } from './buildings.ts';
 import { MIDDLE, SFO, TOWER, WORLD } from './site.ts';
-import { roofRows } from './terminalsSfo.ts';
+import { GARAGE_LAMP, garageLamps, roofRows } from './terminalsSfo.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
@@ -123,7 +123,7 @@ export class Airport implements View {
     await rest(); a.scatters = [...boats, ...lotsIn.cars, ...(SFO ? [] : [hedges(bushes, height, share(0.5, 1))]), ...trees([...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group);
-    a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? [] : ROOF_LAMPS).map(([x, z]) => ({ x, y: 20.4 - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
+    a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? garageLamps() : ROOF_LAMPS).map(([x, z]) => ({ x, y: (SFO ? GARAGE_LAMP : 20.4) - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
     for (const t of [near, mid, far, mask, maskFar, field, detail]) { await rest(); a.renderer.initTexture(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();

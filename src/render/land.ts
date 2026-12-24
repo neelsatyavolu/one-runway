@@ -301,7 +301,7 @@ const EMISSIVE = /* glsl */ `
     for (int i = 0; i < 11; i++) { // the same lamps as below, each a streak along the line of sight
       vec2 cell = floor((vWorld.xz + from * (float(i) * 30. + 12.)) / 34.), at = (cell + .2 + .6 * vec2(hash12(cell + 3.), hash12(cell + 9.))) * 34.; if (hash12(cell) < .7) continue;
       vec2 to = at - vWorld.xz; float ahead = dot(to, from), off = dot(to, vec2(-from.y, from.x)) + rip * ahead * .12, wide = 1.6 + ahead * .02;
-      if (ahead > 0. && ashore(at)) sum += exp(-off * off / (wide * wide)) * (1. - ahead / 340.); }
+      if (ahead > 0. && ashore(at)${SFO ? ' && (at.x < -250. || at.y > 1900.)' : ''}) sum += exp(-off * off / (wide * wide)) * (1. - ahead / 340.); }
     totalEmissiveRadiance += vec3(1., .72, .42) * min(sum, 1.4) * .36 * (.35 + 1.3 * smoothstep(.35, .75, fine)) * uDark;
   }
   // the city at night: streets and yards glow where the picture is pale

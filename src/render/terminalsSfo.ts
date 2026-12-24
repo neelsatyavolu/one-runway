@@ -54,11 +54,13 @@ function hall(b: Builder, s: Shape): void {
   }
 }
 
+/** Lamp posts on the garage roof. */
+export const garageLamps = (): P2[] => { const g = SHAPES.find((s) => s.kind === 'garage'); if (!g) return []; const o = outset(g.p, -8), xs = g.p.map((p) => p[0]), zs = g.p.map((p) => p[1]), out: P2[] = []; for (let z = Math.min(...zs) + 24; z < Math.max(...zs) - 10; z += 34) for (let x = Math.min(...xs) + 20; x < Math.max(...xs) - 10; x += 36) if (inside(x, z, o)) out.push([x, z]); return out; };
+export const GARAGE_LAMP = GARAGE_TOP + 7;
 function garage(b: Builder, s: Shape): void {
   sweep(b, s.p, [0, 0], [{ out: 0, y: GARAGE_TOP + 1.1, skin: 'deck', colour: [0.5, 0.48, 0.44] }, { out: -0.3, y: GARAGE_TOP + 1.1, skin: 'plain', colour: CONCRETE }, { out: -0.3, y: GARAGE_TOP, skin: 'plain', colour: CONCRETE }], 0);
   lid(b, outset(s.p, -0.3), GARAGE_TOP, [0.27, 0.265, 0.25]);
-  const xs = s.p.map((p) => p[0]), zs = s.p.map((p) => p[1]); b.tag = skin('plain');
-  for (let z = Math.min(...zs) + 24; z < Math.max(...zs) - 10; z += 34) for (let x = Math.min(...xs) + 20; x < Math.max(...xs) - 10; x += 36) if (inside(x, z, outset(s.p, -8))) { b.tube(x, GARAGE_TOP, z, 0.3, 0.7, CONCRETE, 0.3, 8); b.tube(x, GARAGE_TOP + 0.7, z, 0.1, 6.4, GREY, 0.07, 6); b.box(x, GARAGE_TOP + 7.1, z, 2.4, 0.12, 0.4, GREY); }
+  b.tag = skin('plain'); for (const [x, z] of garageLamps()) { b.tube(x, GARAGE_TOP, z, 0.3, 0.7, CONCRETE, 0.3, 8); b.tube(x, GARAGE_TOP + 0.7, z, 0.1, 6.4, GREY, 0.07, 6); b.box(x, GARAGE_TOP + 7.1, z, 2.4, 0.12, 0.4, GREY); }
 }
 /** Rows of bays on the garage roof: x, z and how far each row runs. */
 export function roofRows(): { x: number; z: number; y: number; bays: number; rows: number; pitch: number; row: number; full: number }[] {
