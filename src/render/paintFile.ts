@@ -3,7 +3,7 @@ import { Earcut } from 'three/src/extras/Earcut.js';
 
 /** One tile: where its middle is, and its runs of the index: the service roads' surface, and the paint close up and from afar. */
 export interface PaintTile { x: number; z: number; road: [number, number]; close: [number, number]; afar: [number, number] }
-/** Corners as x, colour, z; the colour is a place in the painter's list. `out` is the way each moves as its shape grows by a metre, in 1/50 m. */
+/** Corners as x, colour, z; the colour is a place in the painter's list. `out` is the way each moves as its shape grows by a metre, in 1/50 m, then half the shape's width, in 1/40 m. */
 export interface PaintMesh { corners: Float32Array; out: Int8Array; index: Uint32Array; tiles: PaintTile[] }
 export const FINE = 32;
 const ROAD = 5;
@@ -15,7 +15,7 @@ const area = (p: readonly number[], from: number, to: number): number => { let a
 function grow(flat: readonly number[], from: number, to: number, hole: boolean, out: Int8Array, at: number): void {
   let turn = 0; for (let i = from, j = to - 1; i < to; j = i++) turn += flat[j * 2]! * flat[i * 2 + 1]! - flat[i * 2]! * flat[j * 2 + 1]!;
   const way = turn > 0 !== hole ? 1 : -1, side = (i: number, j: number) => { const x = flat[j * 2]! - flat[i * 2]!, z = flat[j * 2 + 1]! - flat[i * 2 + 1]!, l = Math.hypot(x, z) || 1; return [(z / l) * way, (-x / l) * way] as const; };
-  for (let i = from; i < to; i++) { const a = side(i === from ? to - 1 : i - 1, i), b = side(i, i + 1 === to ? from : i + 1), x = a[0] + b[0], z = a[1] + b[1], k = 50 * Math.min(2 / Math.max(x * x + z * z, 0.1), 2.5 / Math.max(Math.hypot(x, z), 0.1)); out[(at + i) * 2] = Math.round(x * k); out[(at + i) * 2 + 1] = Math.round(z * k); }
+  for (let i = from; i < to; i++) { const a = side(i === from ? to - 1 : i - 1, i), b = side(i, i + 1 === to ? from : i + 1), x = a[0] + b[0], z = a[1] + b[1], k = 50 * Math.min(2 / Math.max(x * x + z * z, 0.1), 2.5 / Math.max(Math.hypot(x, z), 0.1)); out[(at + i) * 4] = Math.round(x * k); out[(at + i) * 4 + 1] = Math.round(z * k); }
 }
 /** `check`, for the tests, is told each shape's place, its area and that of its triangles. */
 export function unpackPaint(file: ArrayBuffer, check?: (x: number, z: number, want: number, got: number) => void): PaintMesh {
@@ -23,7 +23,7 @@ export function unpackPaint(file: ArrayBuffer, check?: (x: number, z: number, wa
   const rings = heads.reduce((s, h) => s + h.rings, 0), total = heads.reduce((s, h) => s + h.corners, 0); let o = 4 + n * 16, bit = 0;
   const kind = new Uint8Array(file, o, rings); o += rings + (rings % 2); const size = new Uint16Array(file, o, rings); o += rings * 2;
   const steps = (at: number): Int32Array => { let sum = 0; const lo = new Uint8Array(file, at, total), hi = new Uint8Array(file, at + total, total); return Int32Array.from(lo, (b, i) => { const z = b | (hi[i]! << 8); return (sum += z & 1 ? -(z + 1) / 2 : z / 2); }); };
-  const xs = steps(o), zs = steps(o + total * 2), stay = new Uint8Array(file, o + total * 4), corners = new Float32Array(total * 3), out = new Int8Array(total * 2), under: number[] = [], near: number[] = [], far: number[] = [], tiles: PaintTile[] = []; let r = 0, c = 0;
+  const xs = steps(o), zs = steps(o + total * 2), stay = new Uint8Array(file, o + total * 4), corners = new Float32Array(total * 3), out = new Int8Array(total * 4), under: number[] = [], near: number[] = [], far: number[] = [], tiles: PaintTile[] = []; let r = 0, c = 0;
   for (const { x, z, rings: many } of heads) {
     const from = [under.length, near.length, far.length] as const;
     /** Cuts one shape, its holes after it, into triangles that all face up. `ids` are its corners' places in the whole. */
@@ -45,6 +45,8 @@ export function unpackPaint(file: ArrayBuffer, check?: (x: number, z: number, wa
         }
         grow(flat, first, c - base, hole, out, base); r++;
       } while (r < end && kind[r]! & 128);
+      const ends = [...holes, flat.length / 2]; let round = 0, across = 0; [0, ...holes].forEach((from, k) => { across += (k ? -1 : 1) * area(flat, from, ends[k]!); for (let i = from, j = ends[k]! - 1; i < ends[k]!; j = i++) round += Math.hypot(flat[i * 2]! - flat[j * 2]!, flat[i * 2 + 1]! - flat[j * 2 + 1]!); });
+      const half = Math.min(127, Math.max(2, Math.round((across / Math.max(round, 0.1)) * 40))); for (let i = base; i < c; i++) out[i * 4 + 2] = half; // of a long thin shape that is what it comes to
       cut(flat, holes, ids, colour === ROAD ? under : near); if (less.ids.length) cut(less.flat, less.holes, less.ids, far);
     }
     tiles.push({ x, z, road: [from[0], under.length - from[0]], close: [from[1], near.length - from[1]], afar: [from[2], far.length - from[2]] });

@@ -58,6 +58,7 @@ import { type Scatter, sides, sight } from './scatter.ts';
 import { shed } from './shed.ts';
 import { stores } from './stores.ts';
 import { grove } from './grove.ts';
+import { setPixels } from './thin.ts';
 import { beds, hedges, northern, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
@@ -163,8 +164,9 @@ export class Airport implements View {
       if (buildings && blocks) for (const [i, t] of (await blocks.whole(`${base}${WORLD}/buildings.fine.bin`)).entries()) { shed(buildings.refine(i, t)); if (i % 6 === 5) { a.rest.wake(); await frame(); } }
       a.rest.wake();
     };
+    const plain = async (): Promise<void> => { if (!buildings || !blocks) return; for (const m of buildings.distant(await blocks.distant(`${base}${WORLD}/buildings.far.bin`))) shed(m); a.from = ''; a.rest.wake(); };
     const marked = async (): Promise<void> => { if (!lines) return; lines.use(await fetchPaint(`${base}${WORLD}/paint.bin`)); shed(lines.mesh); a.rest.wake(); };
-    void thin().catch(late).then(() => { void marked().catch(late); return sharpen('field', kinds, false); }).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
+    void plain().catch(late).then(thin).catch(late).then(() => { void marked().catch(late); return sharpen('field', kinds, false); }).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
     return a;
   }
 
@@ -210,7 +212,7 @@ export class Airport implements View {
     this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.trains?.update(moved); 
     const detail = pixels * STEPS[this.rung]!.detail, sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
     const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
-    this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio(), planes, cast ?? { x: 0, z: 0 });
+    const ratio = this.renderer.getPixelRatio(); setPixels(pixels, ratio); this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * ratio, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());

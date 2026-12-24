@@ -6,18 +6,19 @@ import { CONNECTORS, EDGES, NODES, STANDS, type Stand, edgesAt, isCrossing, leav
 import { patch } from './shared.ts';
 import { SFO } from './site.ts';
 import type { RGB } from './solids.ts';
+import { THIN, uPixels } from './thin.ts';
 
 const YELLOW: RGB = [0.74, 0.47, 0.03], WHITE: RGB = [0.72, 0.72, 0.69], RED: RGB = [0.5, 0.045, 0.03], BLACK: RGB = [0.028, 0.028, 0.03], RUBBER: RGB = [0.03, 0.03, 0.032];
 const RADIUS = 30;
 
 /** Flat strips and shapes, sorted by height so that what is painted later lies on top. */
 class Paint {
-  private p: number[] = []; private c: number[] = []; private ix: number[] = [];
+  private p: number[] = []; private c: number[] = []; private ix: number[] = []; private readonly o = new Map<number, readonly [number, number, number]>(); // which way a line's edge lies from its middle, and half its width; not for stains
   strip(points: readonly P2[], wide: number, colour: RGB, y: number, alpha = 1, side = 0): void {
     const n = points.length; if (n < 2) return; const base = this.p.length / 3;
     points.forEach((q, i) => {
       const a = points[Math.max(0, i - 1)]!, b = points[Math.min(n - 1, i + 1)]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
-      for (const s of [-1, 1]) { const k = side + (s * wide) / 2; this.p.push(q[0] + nx * k, y, q[1] + nz * k); this.c.push(...colour, alpha); }
+      for (const s of [-1, 1]) { const k = side + (s * wide) / 2; this.o.set(this.p.length / 3, [nx * s, nz * s, wide / 2]); this.p.push(q[0] + nx * k, y, q[1] + nz * k); this.c.push(...colour, alpha); }
       if (i) { const k = base + i * 2; this.ix.push(k - 2, k - 1, k, k - 1, k + 1, k); }
     });
   }
@@ -37,6 +38,7 @@ class Paint {
   }
   build(): BufferGeometry {
     const g = new BufferGeometry(), n = this.p.length / 3; g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(this.c), 4));
+    const out = new Float32Array(n * 3); for (const [i, v] of this.o) out.set(v, i * 3); g.setAttribute('out_', new BufferAttribute(out, 3));
     g.setAttribute('normal', new BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(n * 2), 2)); g.setIndex(new BufferAttribute(new Uint32Array(this.ix), 1)); return g;
   }
 }
@@ -112,8 +114,12 @@ export function apron(): Mesh {
   const b = new Paint();
   if (!SFO) taxiLines(b); for (const s of Object.values(STANDS)) gate(b, s); for (const [a, c] of SERVICE_ROADS) road(b, a, c, 6.4);
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, depthWrite: false }), {
-    key: 'apron-paint', color: `float worn = texture2D(uNoise, vWorld.xz / 1.7).r * .6 + texture2D(uNoise, vWorld.xz / 13.).b * .5; float close = shown(.4);
-      diffuseColor.a *= mix(.86, smoothstep(.12, .42, worn) * .94, close); diffuseColor.rgb *= .84 + .24 * worn;`,
+    key: 'apron-paint', uniforms: { uPixels }, vertexPars: `attribute vec3 out_; centroid varying float vFaint; ${THIN}`, pars: 'centroid varying float vFaint;',
+    // yellow and white keep a pixel; the black beside them goes before it is too thin to show evenly
+    vertex: `vFaint = 1.; if (out_.z > 0.) { bool hem = color.r < .1; float add = hem ? 0. : wider(transformed, out_.xy, out_.z, color.b < .1 && color.g > .2 ? 1.7 : 1.35); transformed.xz += out_.xy * add;
+      vFaint = hem ? 1. - smoothstep(.09, .2, distance(cameraPosition, transformed) / uPixels) : max(.14, fainter(out_.z, add, color.b < .1 && color.g > .2 ? .4 : .15)); }`,
+    color: `float worn = texture2D(uNoise, vWorld.xz / 1.7).r * .6 + texture2D(uNoise, vWorld.xz / 13.).b * .5; float close = shown(.4);
+      diffuseColor.a *= vFaint * mix(.86, smoothstep(.12, .42, worn) * .94, close); diffuseColor.rgb *= .84 + .24 * worn; diffuseColor = clamp(diffuseColor, 0., 1.);`,
   }));
   m.receiveShadow = true; m.renderOrder = 1; return m;
 }

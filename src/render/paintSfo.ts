@@ -6,12 +6,12 @@ import { RUBBER } from './land.ts';
 import { SFO_RUBBER } from './landSfo.ts';
 import { inside } from './scatter.ts';
 import { patch } from './shared.ts';
+import { THIN, uPixels } from './thin.ts';
 
 const CLOSE = 760; // how far off outlines and small marks still show
-// pixels across that a white and a yellow line are widened to, and how many metres more on each side at most: taxi routes must be read from far off
-const LEAST = [1.1, 1.8] as const, WIDER = [0.22, 0.5] as const;
+// pixels across that a white and a yellow line have at least, and how many metres more on each side do not make them fainter: taxi routes must be read from far off
+const LEAST = [1.3, 1.5] as const, WIDER = [0.22, 0.3] as const;
 const HEM = 0.16; // metres
-const uPixels = { value: 1000 };
 const BRIDGE = 9000; // corners out of view worth drawing to save starting a new run
 
 export function fetchPaint(url: string): Promise<PaintMesh> {
@@ -21,15 +21,16 @@ export function fetchPaint(url: string): Promise<PaintMesh> {
 
 function material(): Material {
   const m = patch(new MeshStandardMaterial({ transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, depthWrite: false }), {
-    key: 'field-paint', pars: `varying vec3 vPaint;\n${RUBBER}`, vertexPars: 'attribute vec2 grow; uniform float uPixels; varying vec3 vPaint;', uniforms: { uPixels },
-    vertex: `{ int k = int(position.y + .5); transformed.y = k == 5 ? .018 : .02 + .002 * position.y;
-      if (k == 2 || k == 3) transformed.xz += grow * .02 * clamp(distance(cameraPosition, transformed) / uPixels * (k == 3 ? ${(LEAST[1] / 2).toFixed(2)} : ${(LEAST[0] / 2).toFixed(2)}) - .075, 0., k == 3 ? ${WIDER[1].toFixed(2)} : ${WIDER[0]});
-      if (k == 0) transformed.xz -= grow * .02 * ${HEM} * smoothstep(.05, .13, distance(cameraPosition, transformed) / uPixels); // a black hem draws in under its line before it is too thin to show evenly
+    key: 'field-paint', pars: `centroid varying vec3 vPaint; centroid varying float vFaint;\n${RUBBER}`, vertexPars: `attribute vec4 grow; centroid varying vec3 vPaint; centroid varying float vFaint; ${THIN}`, uniforms: { uPixels },
+    vertex: `vFaint = 1.; { int k = int(position.y + .5); transformed.y = k == 5 ? .018 : .02 + .002 * position.y;
+      if (k > 0 && k < 5) { float half_ = grow.z / 40., add = wider(transformed, grow.xy, half_, k == 3 ? ${LEAST[1]} : ${LEAST[0]}); transformed.xz += grow.xy * .02 * add; vFaint = max(k == 3 ? .18 : .1, fainter(half_, add, k == 3 ? ${WIDER[1].toFixed(1)} : ${WIDER[0]})); }
+      if (k == 0) transformed.xz -= grow.xy * .02 * ${HEM} * smoothstep(.05, .13, distance(cameraPosition, transformed) / uPixels); // a black hem draws in under its line before it is too thin to show evenly
       vPaint = k == 0 ? vec3(.03, .03, .032) : k == 1 ? vec3(.5, .045, .03) : k == 2 ? vec3(.8, .8, .77) : k == 3 ? vec3(.78, .46, .01) : k == 4 ? vec3(.05, .12, .5) : vec3(0.); }`,
     // a line thinner than a pixel is spread over it: made brighter, so it is still seen
     color: `diffuseColor.rgb = vPaint; float worn = texture2D(uNoise, vWorld.xz / 1.7).r * .6 + texture2D(uNoise, vWorld.xz / 13.).b * .5, close = shown(.4); ${SFO_RUBBER}
       diffuseColor.a *= mix(.95, smoothstep(.05, .34, worn) * .97, close) * (1. - .62 * soot); diffuseColor.rgb *= (.84 + .24 * worn) * (1. + .45 * (1. - shown(.55)) * step(.2, vPaint.r));
-      if (vPaint.r + vPaint.b < .001) { diffuseColor.rgb = vec3(.128, .126, .122) * (.86 + .3 * worn); diffuseColor.a = .62; }`,
+      if (vPaint.r + vPaint.b < .001) { diffuseColor.rgb = vec3(.128, .126, .122) * (.86 + .3 * worn); diffuseColor.a = .62; }
+      diffuseColor.rgb = clamp(diffuseColor.rgb, 0., 1.); diffuseColor.a = clamp(diffuseColor.a * vFaint, 0., 1.);`,
   }), before = m.onBeforeCompile;
   m.onBeforeCompile = function (this: Material, shader, renderer) { before.call(this as MeshStandardMaterial, shader, renderer); shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);'); };
   return m;
@@ -42,12 +43,12 @@ export class FieldPaint {
   }
   /** Draws these lines instead of those so far. */
   use(p: PaintMesh): void {
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p.corners, 3)); g.setAttribute('grow', new BufferAttribute(p.out, 2)); g.setIndex(new BufferAttribute(p.index, 1));
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p.corners, 3)); g.setAttribute('grow', new BufferAttribute(p.out, 4)); g.setIndex(new BufferAttribute(p.index, 1));
     this.mesh.geometry.dispose(); this.mesh.geometry = g; this.tiles = p.tiles; this.last = '';
   }
   /** Chooses what is drawn; pixels is how many a metre spans at one metre's distance. */
   update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number): void {
-    uPixels.value = pixels; const near = CLOSE * Math.min(2, pixels / 1000), runs: [number, number][] = [];
+    const near = CLOSE * Math.min(2, pixels / 1000), runs: [number, number][] = [];
     const level = this.tiles.map((t) => (!inside(planes, t.x, 0, t.z, REACH) ? null : Math.hypot(t.x - eye.x, eye.y, t.z - eye.z) < near ? 'close' : 'afar'));
     for (const want of ['road', 'close', 'afar'] as const) {
       let run: [number, number] | null = null;
