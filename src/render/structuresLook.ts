@@ -69,7 +69,8 @@ const WALLS = /* glsl */ `
   diffuseColor.rgb = mix(mix(wall, rim, frame), seen * .35, glass); gGlass = glass * (1. - blind * .7); gRough = mix(mix(gRough, .42, frame), .1, gGlass);
   if (gGlass > .01) { // the sky in the panes, each hung a hair out of true
     vec3 n = normalize(vWorldN), d = normalize(vWorld - cameraPosition), side = normalize(vec3(n.z, 0., -n.x) + vec3(1e-5)); vec2 tilt = (vec2(which, fract(which * 7.31)) - .5) * .03;
-    float f = .22 + .78 * pow(1. - clamp(-dot(d, n), 0., 1.), 4.); gSeen = (skyAt(reflect(d, normalize(n + side * tilt.x + vec3(0., tilt.y, 0.)))) * f + seen * .3 * texture2D(uSkyMap, vec2(.5, .75)).rgb) * gGlass;
+    float f = .1 + .9 * pow(1. - clamp(-dot(d, n), 0., 1.), 5.); vec3 sky = skyAt(reflect(d, normalize(n + side * tilt.x + vec3(0., tilt.y, 0.)))); sky = mix(vec3(dot(sky, vec3(.3, .6, .1))) * vec3(.72, 1., .98), sky, .35 + .5 * f); // coated glass: greenish head on, a mirror at a slant
+    gSeen = (sky * f + seen * .3 * texture2D(uSkyMap, vec2(.5, .75)).rgb) * gGlass;
   }
   if (uDark > .001 && share > 0.) {
     vec2 at = floor(vec2(u, v) / room) + floor(vWorld.xz / 60.) * 17.; float chance = clamp(uWindows * share, 0., .97), crisp = 1. - smoothstep(.25, .8, max(fwidth(u) / room.x, fwidth(v) / room.y));

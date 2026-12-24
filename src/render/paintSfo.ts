@@ -10,6 +10,7 @@ import { patch } from './shared.ts';
 const CLOSE = 760; // how far off outlines and small marks still show
 const LEAST = 1.1; // pixels across that a line is widened to, up to WIDER metres more on each side
 const WIDER = 0.22;
+const HEM = 0.16; // metres
 const uPixels = { value: 1000 };
 const BRIDGE = 9000; // corners out of view worth drawing to save starting a new run
 
@@ -23,6 +24,7 @@ function material(): Material {
     key: 'field-paint', pars: `varying vec3 vPaint;\n${RUBBER}`, vertexPars: 'attribute vec2 grow; uniform float uPixels; varying vec3 vPaint;', uniforms: { uPixels },
     vertex: `{ int k = int(position.y + .5); transformed.y = k == 5 ? .018 : .02 + .002 * position.y;
       if (k == 2 || k == 3) transformed.xz += grow * .02 * clamp(distance(cameraPosition, transformed) / uPixels * ${(LEAST / 2).toFixed(2)} - .075, 0., ${WIDER});
+      if (k == 0) transformed.xz -= grow * .02 * ${HEM} * smoothstep(.05, .13, distance(cameraPosition, transformed) / uPixels); // a black hem draws in under its line before it is too thin to show evenly
       vPaint = k == 0 ? vec3(.03, .03, .032) : k == 1 ? vec3(.5, .045, .03) : k == 2 ? vec3(.8, .8, .77) : k == 3 ? vec3(.78, .46, .01) : k == 4 ? vec3(.05, .12, .5) : vec3(0.); }`,
     // a line thinner than a pixel is spread over it: made brighter, so it is still seen
     color: `diffuseColor.rgb = vPaint; float worn = texture2D(uNoise, vWorld.xz / 1.7).r * .6 + texture2D(uNoise, vWorld.xz / 13.).b * .5, close = shown(.4); ${SFO_RUBBER}
