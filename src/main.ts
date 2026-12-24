@@ -178,6 +178,7 @@ async function open(): Promise<void> {
     if (!wanted) await demo; stage.style.opacity = '';
   }
   if (back) { begin(back.world.scenario, false, back.world); if (back.paused) pause(); } else if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();
+  try { sessionStorage.removeItem('again'); } catch { /* not allowed here */ } // index.html counts its tries there
   soundSoon();
   last = performance.now();
   requestAnimationFrame(frame);

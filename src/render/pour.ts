@@ -1,5 +1,5 @@
 // Large pictures reach the graphics card in strips, one a frame: a whole one takes long enough to show as a stumble.
-import { stamped } from '../stamp.ts';
+import { whole as patiently } from '../patient.ts';
 import { Box2, DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Texture, Vector2, type WebGLRenderer } from 'three';
 import type { Packer } from './compress.ts';
 
@@ -16,7 +16,7 @@ export class Pourer {
   /** Reads a picture and answers when all of it is on the card. */
   async load(url: string, colourSpace: string, anisotropy: number): Promise<Texture> { this.open++; try { return await this.read(url, colourSpace, anisotropy); } finally { this.open--; } }
   private async read(url: string, colourSpace: string, anisotropy: number): Promise<Texture> {
-    const reply = await fetch(stamped(url)); if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
+    const reply = await patiently(url); if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
     const whole = await createImageBitmap(await reply.blob(), HOW), { width, height } = whole;
     const to = new DataTexture(null, width, height); to.source.dataReady = false; // room for it, still empty
     to.colorSpace = colourSpace; to.anisotropy = anisotropy; to.magFilter = LinearFilter; to.minFilter = LinearMipmapLinearFilter; to.generateMipmaps = true; to.needsUpdate = true;

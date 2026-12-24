@@ -1,7 +1,7 @@
 // Reads the aircraft model files written by viewer/models/aircraft/mesh.py: gzipped
 // levels of detail with positions, normals, a zone per vertex (what it is made of) and
 // two numbers per vertex (its place in the livery texture, or a part parameter).
-import { stamped } from '../stamp.ts';
+import { whole } from '../patient.ts';
 import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 export interface SkinPlace { left: readonly [number, number, number, number]; right: readonly [number, number, number, number] }
 
@@ -207,7 +207,7 @@ export function geometryOf(level: ModelLevel): BufferGeometry {
 }
 
 export async function loadModel(url: string): Promise<Map<string, BufferGeometry>> {
-  const reply = await fetch(stamped(url));
+  const reply = await whole(url);
   if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
   const levels = parseModel(await unpack(await reply.arrayBuffer()));
   return new Map([...levels].map(([name, level]) => [name, geometryOf(level)]));

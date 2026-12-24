@@ -1,5 +1,5 @@
 // Draws the planes: model, livery, wheels, lights, and where each one stands on screen.
-import { stamped } from '../stamp.ts';
+import { whole } from '../patient.ts';
 import { BufferGeometry, Color, Group, Mesh, NoColorSpace, type Scene, SRGBColorSpace, type Texture, Vector3, DataTexture } from 'three';
 import type { Plane } from '../sim/plane.ts';
 import { Reversers } from './reversers.ts';
@@ -53,7 +53,7 @@ export class Fleet {
   }
 
   async load(types: readonly string[], progress: (done: number) => void): Promise<void> {
-    const json = async <T>(u: string) => (await fetch(stamped(this.base + u))).json() as Promise<T>;
+    const json = async <T>(u: string) => (await whole(this.base + u)).json() as Promise<T>;
     [this.index, this.lights] = await Promise.all([json<typeof this.index>('liveries/index.json'), json<typeof this.lights>('models/lights.json')]);
     let n = 0;
     await Promise.all(types.map(async (t) => { await this.model(t); progress(++n / types.length); }));
