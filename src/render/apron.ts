@@ -2,8 +2,9 @@
 // planes follow, and everything marked out around a gate. Also the rubber and oil that planes leave there.
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { type P2, Path, wrap } from '../sim/geom.ts';
-import { CONNECTORS, EDGES, NODES, STANDS, type Stand, edgesAt, isCrossing, leaving, pointsFrom } from '../sim/network.ts';
+import { CONNECTORS, EDGES, NODES, STANDS, type Stand, edgesAt, isCrossing, leaving, lineNamed, offLine, onLine, pointsFrom } from '../sim/network.ts';
 import { patch } from './shared.ts';
+import { SFO } from './site.ts';
 import type { RGB } from './solids.ts';
 
 const YELLOW: RGB = [0.74, 0.47, 0.03], WHITE: RGB = [0.72, 0.72, 0.69], RED: RGB = [0.5, 0.045, 0.03], BLACK: RGB = [0.028, 0.028, 0.03], RUBBER: RGB = [0.03, 0.03, 0.032];
@@ -59,8 +60,8 @@ function taxiLines(b: Paint): void {
   }
   for (const c of Object.values(CONNECTORS)) for (const path of [...Object.values(c.entries), ...Object.values(c.exits).map((x) => x?.path)]) if (path) {
     // where it meets the runway the line runs on beside the white one, as real ones do
-    const out = path[0]![1] === 0 ? path : [...path].reverse(), [a, b] = [out[0]!, out[1]!], beside = 0.95 * c.side, on = Math.sign(a[0] - b[0]);
-    line(rounded([[a[0] + on * 24, beside], [a[0] - on * 4, beside], ...out.slice(1), c.hold]));
+    const l = lineNamed(c.line), over = (q: P2) => Math.abs(onLine(l, ...q)[1]), out = over(path[0]!) < 0.1 ? path : [...path].reverse(), a = onLine(l, ...out[0]!)[0], b = onLine(l, ...out[1]!)[0], beside = 0.95 * c.side, on = Math.sign(a - b);
+    line(rounded([offLine(l, a + on * 24, beside), offLine(l, a - on * 4, beside), ...out.slice(1), c.hold]));
   }
 }
 
@@ -104,7 +105,7 @@ function road(b: Paint, a: P2, c: P2, wide: number): void {
   for (const s of [-1, 1]) { b.dashes(a, c, 0.24, 1.2, 1.2, WHITE, 0.024, (s * wide) / 2); const L = Math.hypot(c[0] - a[0], c[1] - a[1]), k = 1.2 / L; b.dashes([a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k], c, 0.24, 1.2, 1.2, WHITE, 0.024, (s * (wide - 0.5)) / 2); }
   b.dashes(a, c, 0.14, 3, 6, WHITE, 0.024);
 }
-export const SERVICE_ROADS: readonly (readonly [P2, P2])[] = [[[930, 268], [1552, 268]]];
+export const SERVICE_ROADS: readonly (readonly [P2, P2])[] = SFO ? [] : [[[930, 268], [1552, 268]]];
 
 export function apron(): Mesh {
   const b = new Paint();

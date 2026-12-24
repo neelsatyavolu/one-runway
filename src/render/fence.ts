@@ -1,16 +1,16 @@
 // The airport's own fence: chain-link along the outside of the ramps, wherever nothing else stands there.
 import { Mesh, MeshStandardMaterial } from 'three';
-import airfield from '../../data/ksan/airfield.json' with { type: 'json' };
 import type { P2 } from '../sim/geom.ts';
 import { clearOfWings, paved } from './clear.ts';
 import { patch } from './shared.ts';
+import { RINGS } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 
 const STEEL: RGB = [0.33, 0.34, 0.35], OUT = 7, STEP = 3;
 /** Posts `OUT` metres outside the pavement, in the part of the field `inside` says, clear of roads and buildings. */
 export function fenceLine(inside: (x: number, z: number) => boolean, free: (x: number, z: number) => boolean): [P2, P2][] {
   const out: [P2, P2][] = [], fine = ([x, z]: P2) => inside(x, z) && !paved(x, z) && clearOfWings(x, z, 6) && free(x, z);
-  for (const ring of airfield.pavement as unknown as P2[][]) for (let i = 0; i < ring.length; i++) {
+  for (const ring of RINGS) for (let i = 0; i < ring.length; i++) {
     const a = ring[i]!, b = ring[(i + 1) % ring.length]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1) continue;
     const u: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], side = paved(mid[0] - u[1] * 2, mid[1] + u[0] * 2) ? -1 : 1;
     const at = (d: number): P2 => [a[0] + u[0] * d - u[1] * OUT * side, a[1] + u[1] * d + u[0] * OUT * side], n = Math.max(1, Math.round(L / STEP));

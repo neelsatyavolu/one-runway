@@ -7,15 +7,16 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from osm_frame import Frame, load
-OUT = os.path.join(HERE, '..', 'public', 'world'); f = Frame(load('airfield')); rng = np.random.default_rng(3)
+from areas import AREAS, SITE, DATA, WORLD, SFO
+OUT = WORLD; f = Frame(load('airfield')); rng = np.random.default_rng(3)
 things = json.load(open(f'{OUT}/things.json'))['buildings']; est = json.load(open(f'{OUT}/homes.json')); H = est['homes']
 walls = [Polygon(list(zip(b['p'][::2], b['p'][1::2]))).buffer(.8) for b in things + est['blocks']] + [Point(H[i], H[i + 1]).buffer(max(H[i + 2], H[i + 3]) / 20 + 1) for i in range(0, len(H), 8)]; near = STRtree(walls)
 roads = []
 from shapely.geometry import LineString
 for r in json.load(open(f'{OUT}/roads.json')): roads.append(LineString(list(zip(r['p'][::3], r['p'][1::3]))).buffer(r['n'] * (1.75 if r['one'] else 3.5) + 1.6))
-road = STRtree(roads); pave = [Polygon(p).buffer(4) for p in json.load(open(os.path.join(HERE, '../data/ksan/airfield.json')))['pavement'] if len(p) > 3]
+road = STRtree(roads); pave = [Polygon(p).buffer(4) for p in json.load(open(DATA + '/airfield.json'))['pavement'] if len(p) > 3]
 # drawn already, or changed since: the terminals' own ground and the tower's yard
-ours = unary_union([box(-260, 100, 740, 860), box(500, 100, 2110, 640), box(1260, -470, 2110, -180)] + pave)
+ours = unary_union(([] if SFO else [box(-260, 100, 740, 860), box(500, 100, 2110, 640), box(1260, -470, 2110, -180)]) + pave)
 lots, cars, seen = [], [], set()
 # the hire-car yard on the harbour side, traced from the photograph
 TRACED = [[(1742, 612), (1572, 662), (1400, 700), (1249, 720), (1128, 722), (1117, 648), (1194, 622), (1326, 598), (1429, 572), (1583, 538), (1750, 520)]]
@@ -23,9 +24,9 @@ mapped = []
 for e in load('lots'):
     if e.get('tags', {}).get('amenity') != 'parking' or e['id'] in seen or not e.get('geometry'): continue
     seen.add(e['id']); mapped.append(([f(g['lat'], g['lon']) for g in e['geometry']], ours))
-for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED]:
+for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED if not SFO]:
     p = Polygon(outline).buffer(0)
-    if p.is_empty or not (-3000 < p.centroid.x < 5200 and -1900 < p.centroid.y < 1700): continue
+    if p.is_empty or not ((-2200 < p.centroid.x < 3800 and -2200 < p.centroid.y < 3000) if SFO else -3000 < p.centroid.x < 5200 and -1900 < p.centroid.y < 1700): continue
     p = p.difference(taken)
     hit = [walls[k] for k in near.query(p)] + [roads[k] for k in road.query(p)]
     if hit: p = p.difference(unary_union(hit))

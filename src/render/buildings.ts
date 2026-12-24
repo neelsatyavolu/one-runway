@@ -1,7 +1,7 @@
 // The city around the airport: every mapped building with its photographed roof, and a wall pattern by kind.
 import { Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { openRoof } from './landside.ts';
-import { SHAPES } from './terminals.ts';
+import { MIDDLE, PICTURES, SFO, SHAPES, TOWER } from './site.ts';
 import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
@@ -14,9 +14,10 @@ const TOWERS: readonly RGB[] = [[0.16, 0.22, 0.27], [0.5, 0.48, 0.44], [0.3, 0.3
 
 const HOTEL: RGB = [0.72, 0.68, 0.6];
 
+const f1 = (n: number) => n.toFixed(1), corner = ([x, z, w, h]: readonly number[]) => `vec2(${f1(x!)}, ${f1(z!)})) / vec2(${f1(w!)}, ${f1(h!)})`;
 const COLOR = /* glsl */ `
   if (vSurf.x < -.5) {
-    vec2 a = (vWorld.xz - vec2(-1130., -1280.)) / vec2(5120., 2560.), b = (vWorld.xz - vec2(-6760., -6144.)) / vec2(16384., 12288.);
+    vec2 a = (vWorld.xz - ${corner(PICTURES.near)}, b = (vWorld.xz - ${corner(PICTURES.mid)};
     bool sharp = all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.)));
     vec3 roof = sharp ? mix(texture2D(uNear, a).rgb, diffuseColor.rgb, .5) : mix(mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.33))), .4), texture2D(uMid, b).rgb, .16) * (.8 + .4 * texture2D(uNoise, vWorld.xz / 33.).b);
     roof = mix(roof, vec3(dot(roof, vec3(.34)) + .06), smoothstep(.04, .22, (min(roof.g, roof.b) - roof.r) / max(roof.b, .04))); // the picture leans: where it shows the bay on a roof, the roof is grey
@@ -98,17 +99,17 @@ export function seated(t: Things, height: (x: number, z: number) => number): Thi
 export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
-    if (Math.hypot(t.p[0]! - 1497, t.p[1]! + 358) < 40 || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
+    if (Math.hypot(t.p[0]! - TOWER.x, t.p[1]! - TOWER.z) < (SFO ? 12 : 40) || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
-    const hotel = t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
+    const hotel = !SFO && t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
     const wall: RGB = hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
     const area = plot(pts), kind = hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
     if (t.pier) { b.tag = 9.01; b.prism(outset(pts, APRON), -7, DECK, [0.24, 0.22, 0.19], [0.36, 0.34, 0.3], i % 97); }
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
     if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }
     b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97, ...floors(b.tag > 8 ? 9 : kind, Math.min(t.y, 0) - 2.5, t.y, t.y + t.h));
-    if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - 1400, pts[0]![1]) < 5200) plant(b, pts, area, t.y + t.h, i);
+    if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - MIDDLE[0], pts[0]![1] - MIDDLE[1]) < 5200) plant(b, pts, area, t.y + t.h, i);
     // a plant room or a crown, so towers do not end in a bare slab
     if (t.h > 34) {
       const cx = pts.reduce((n, p) => n + p[0], 0) / pts.length, cz = pts.reduce((n, p) => n + p[1], 0) / pts.length, s = i % 2 ? 0.55 : 0.75;

@@ -42,4 +42,4 @@ export interface View {
   dispose(): void;
 }
 /** Places to look from. 'free' is wherever the player has moved to since. */
-export type CameraMode = 'field' | 'tower' | 't1' | 't2' | 'runway' | 'overhead' | 'follow' | 'free';
+export type CameraMode = 'field' | 'tower' | 't1' | 't2' | 'intl' | 'runway' | 'overhead' | 'follow' | 'free';

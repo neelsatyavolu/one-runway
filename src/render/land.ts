@@ -5,10 +5,12 @@ import { get } from './early.ts';
 import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { RUNWAY } from '../sim/network.ts';
 import { patch } from './shared.ts';
+import { PICTURES, SFO } from './site.ts';
+import { SFO_COLOR, SFO_LAMPS } from './landSfo.ts';
 
 const rect = (x0: number, z0: number, w: number, h: number) => ({ value: new Vector4(x0, z0, w, h) });
 /** As in tools/areas.py and tools/build_scene.py. */
-const RECTS = { near: rect(-1130, -1280, 5120, 2560), mid: rect(-6760, -6144, 16384, 12288), far: rect(-29290, -30720, 61440, 61440), field: rect(-260, -640, 3360, 1320) };
+const RECTS = { near: rect(...PICTURES.near), mid: rect(...PICTURES.mid), far: rect(...PICTURES.far), field: rect(...PICTURES.field) };
 
 export async function picture(url: string, colour: boolean, anisotropy = 8): Promise<Texture> {
   const reply = await get(url);
@@ -38,16 +40,16 @@ vec3 grain(vec2 p) {
 float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
 /** Rubber laid down by touchdowns at both ends, and streaks along the wheels' tracks. */
 float toSegment(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
-float rubber(vec2 p) {
-  float at27 = ${RUNWAY.thresholds['27'].toFixed(1)} - p.x, at09 = p.x - ${RUNWAY.thresholds['09'].toFixed(1)};
-  float w = smoothstep(80., 300., at27) * (1. - smoothstep(500., 1150., at27)) + .35 * smoothstep(80., 300., at09) * (1. - smoothstep(450., 900., at09));
+float rubber(vec2 p, vec2 t, vec2 used) {
+  float at27 = t.y - p.x, at09 = p.x - t.x;
+  float w = used.y * smoothstep(80., 300., at27) * (1. - smoothstep(500., 1150., at27)) + used.x * smoothstep(80., 300., at09) * (1. - smoothstep(450., 900., at09));
   float gear = .85 * exp(-pow((abs(p.y) - 4.2) / 3., 2.)) + .4 * exp(-pow(p.y / 11., 2.));
   float streak = texture2D(uNoise, p * vec2(1. / 170., 1. / 5.)).b * .75 + texture2D(uNoise, p * vec2(1. / 41., 1. / 1.7)).r * .45;
   return clamp(w * gear * (.25 + streak), 0., 1.) + .16 * exp(-pow((abs(p.y) - 3.6) / 3.4, 2.)) * streak;
 }
 /** Runway paint: white, worn where wheels touch. */
-float runwayPaint(vec2 p) {
-  float t27 = ${RUNWAY.thresholds['27'].toFixed(1)}, t09 = ${RUNWAY.thresholds['09'].toFixed(1)}, L = ${RUNWAY.length.toFixed(1)};
+float runwayPaint(vec2 p, vec2 t, float L) {
+  float t27 = t.y, t09 = t.x;
   float z = abs(p.y), m = 0.;
   if (z > 31.) return 0.;
   m = max(m, line(z - 29.4, .46) * step(0., p.x) * step(p.x, L)); // side stripes
@@ -71,7 +73,8 @@ float runwayPaint(vec2 p) {
 }
 `;
 
-const COLOR = /* glsl */ `
+const T27 = RUNWAY.thresholds[RUNWAY.high]!.toFixed(1), T09 = RUNWAY.thresholds[RUNWAY.low]!.toFixed(1);
+const COLOR = SFO ? SFO_COLOR : /* glsl */ `
   vec2 p = vWorld.xz;
   vec2 un = inside(p, uNearR), um = inside(p, uMidR), uf = inside(p, uFieldR);
   float inNear = within(un), inMid = within(um), inField = within(uf);
@@ -235,9 +238,9 @@ const COLOR = /* glsl */ `
         float lane = floor((p.y + 200.) / 7.62);
         vec3 r = vec3(.098, .097, .097) * (1. + (hash12(vec2(lane, 3.)) - .5) * .16 + n2 * .2) * gGrain.r;
         r *= 1. - .12 * stripe(p.x, .038, 0., .007) * shown(.03); // grooves
-        float rub = rubber(p);
+        float rub = rubber(p, vec2(${T09}, ${T27}), vec2(.35, 1.));
         r = mix(r, vec3(.024), min(rub, 1.) * .8);
-        float paint = runwayPaint(p) * (1. - .62 * min(rub, 1.)) * (.86 + .3 * n1);
+        float paint = runwayPaint(p, vec2(${T09}, ${T27}), ${RUNWAY.length.toFixed(1)}) * (1. - .62 * min(rub, 1.)) * (.86 + .3 * n1);
         r = mix(r, vec3(.74, .74, .71), paint);
         k = mix(k, r, runway);
       }
@@ -288,7 +291,7 @@ const NORMAL = /* glsl */ `
 `;
 const EMISSIVE = /* glsl */ `
   // what the planes' own lights show of the ground ahead of them
-  if (uDark > .01 && abs(vWorld.z) < 700.) for (int i = 0; i < 6; i++) {
+  if (uDark > .01 && abs(vWorld.z - ${SFO ? '400' : '0'}.) < ${SFO ? '1500' : '700'}.) for (int i = 0; i < 6; i++) {
     vec4 b = uBeams[i]; if (b.w <= 0.) continue; vec2 d = vWorld.xz - b.xy, w = uBeamAt[i].xy; float ahead = dot(d, w), off = dot(d, vec2(-w.y, w.x)), wide = 2.5 + ahead * .2;
     if (ahead > 0. && ahead < b.z * 3.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .84) * b.w * uDark * smoothstep(2., 14., ahead) * exp(-ahead / b.z) * (1. - smoothstep(b.z * 1.2, b.z * 3., ahead)) * exp(-off * off / (wide * wide));
   }
@@ -308,15 +311,15 @@ const EMISSIVE = /* glsl */ `
     float px = max(fwidth(vWorld.x), fwidth(vWorld.z)), r = max(3.2, px * .7);
     vec2 ls = (vWorld.xz - uStreetsR.xy) / uStreetsR.zw; float mapped = step(0., min(min(ls.x, ls.y), min(1. - ls.x, 1. - ls.y))), street = texture2D(uStreets, ls).r * mapped;
     // off the mapped streets a few porch and yard lamps, none on the parade ground
-    float some = mix(.45, .72, mapped) + step(60., vWorld.x) * step(vWorld.x, 1330.) * step(-800., vWorld.z) * step(vWorld.z, -330.);
-    if (vWorld.z > -1500. && vWorld.z < 1350. && (vWorld.x > 2990. && vWorld.x < 7300. || vWorld.x > -4000. && vWorld.x < -330.)) some = max(some, .92); // side streets there have lamps of their own
+    float some = mix(.45, .72, mapped)${SFO ? '' : ' + step(60., vWorld.x) * step(vWorld.x, 1330.) * step(-800., vWorld.z) * step(vWorld.z, -330.)'};
+    if (${SFO ? SFO_LAMPS.town : 'vWorld.z > -1500. && vWorld.z < 1350. && (vWorld.x > 2990. && vWorld.x < 7300. || vWorld.x > -4000. && vWorld.x < -330.)'}) some = max(some, .92); // side streets there have lamps of their own
     float lamp = step(some, hash12(cell)) * exp(-pow(length(vWorld.xz - at) / r, 2.)) * smoothstep(.12, .2, lum) * (3.2 / r) * (3.2 / r + .25);
-    float outside = 1. - smoothstep(-40., 0., min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z)));
+    float outside = 1. - smoothstep(-40., 0., ${SFO ? SFO_LAMPS.inside : 'min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z))'});
     // from close by a lamp lights a wide patch of ground; from far off it is a point
     float by = 1. - smoothstep(.12, .6, px), patchy = step(some, hash12(cell)) * smoothstep(.12, .2, lum) / (1. + pow(length(vWorld.xz - at) / 6.5, 2.)) * (1. - smoothstep(8., 17., length(vWorld.xz - at)));
     lamp *= 1. - by; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .44) * patchy * by * uDark * outside * 1.1;
     totalEmissiveRadiance += (diffuseColor.rgb + .02) * vec3(1., .72, .42) * street * street * 1.5 * uDark;
-    totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * mix(.075, .02, smoothstep(1500., 2100., vWorld.z))) * uDark * outside;
+    totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * mix(.075, .02, smoothstep(${SFO ? '9000., 9900.' : '1500., 2100.'}, vWorld.z))) * uDark * outside;
   }
 `;
 

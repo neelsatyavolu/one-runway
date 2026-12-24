@@ -3,14 +3,13 @@
 import type { Box } from '../ui/layout.ts';
 import { type PerspectiveCamera, Plane as Flat, Ray, Raycaster, Vector2, Vector3 } from 'three';
 import { clamp, wrap } from '../sim/geom.ts';
-import { RUNWAY, type RunwayEnd, direction } from '../sim/network.ts';
+import { RUNWAY, type RunwayEnd, direction, lineOf, offLine } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
 import { type Block, type Orbit, type Point, between, eyeOf, floorAt, grounded, held, lookOf, slide, turn, zoomAt } from './rig.ts';
+import { MIDDLE, SFO, TOWER } from './site.ts';
 import { isSwipe } from './swipe.ts';
 
-/** The cab of the real tower: north of the runway, 40 m up. */
-const TOWER = { x: 1497, y: 47, z: -358 };
 const SOUTH = Math.PI / 2;
 const GROUND = new Flat(new Vector3(0, 1, 0), 0);
 /** Seconds between views: longer for a longer way. */
@@ -18,7 +17,21 @@ const moveTime = (metres: number): number => clamp(0.9 + Math.log2(1 + metres / 
 /** Starts and stops with no jolt at either end. */
 const glideIn = (k: number): number => k * k * k * (k * (k * 6 - 15) + 10);
 
+/** San Francisco: looking east over the terminals to the runways' crossing and the bay the arrivals come in over. */
+function startSfo(mode: CameraMode, end: RunwayEnd): Orbit {
+  const tall = innerWidth < innerHeight;
+  switch (mode) {
+    case 'field': return tall ? { x: 1560, y: 0, z: 520, far: 2900, yaw: -0.42, tilt: 0.5, fov: 42 } : { x: 1720, y: 0, z: 470, far: 2350, yaw: -0.42, tilt: 0.33, fov: 42 };
+    case 't1': return { x: 1500, y: 4, z: 1230, far: tall ? 420 : 330, yaw: 2.5, tilt: 0.3, fov: 42 };
+    case 't2': return { x: 1080, y: 4, z: 640, far: tall ? 460 : 380, yaw: 1.25, tilt: 0.3, fov: 42 };
+    case 'intl': return { x: 1000, y: 6, z: 1120, far: tall ? 620 : 470, yaw: -0.5, tilt: 0.34, fov: 42 };
+    case 'runway': { const l = lineOf(end), d = direction(end), [x, z] = offLine(l, l.thresholds[end]! - d * 40, 6); return { x, y: 2, z, far: 430, yaw: wrap(Math.atan2(l.u[1] * d, l.u[0] * d) - 0.31), tilt: 0.075, fov: 36 }; }
+    case 'overhead': return { x: 1750, y: 0, z: 480, far: 3700, yaw: -SOUTH, tilt: 1.1, fov: 40 };
+    default: { const tilt = tall ? 0.22 : 0.09, far = TOWER.y / Math.sin(tilt), yaw = -0.62, flat = Math.cos(tilt) * far; return { x: TOWER.x + Math.cos(yaw) * flat, y: 0, z: TOWER.z + Math.sin(yaw) * flat, far, yaw, tilt, fov: 40 }; }
+  }
+}
 function start(mode: CameraMode, end: RunwayEnd): Orbit {
+  if (SFO) return startSfo(mode, end);
   switch (mode) {
     // the whole job in one picture: both terminals in front, the runway behind them, and the last miles of the way in
     case 'field': { // from beyond the arrival side's far end: both terminals, the whole runway and the planes coming in over it
@@ -40,9 +53,9 @@ const lensOf = (fov: number): number => (innerWidth < innerHeight ? Math.min(95,
 
 export class Cameras {
   mode: CameraMode = 'tower';
-  readonly focus = new Vector3(1400, 0, 0);
+  readonly focus = new Vector3(MIDDLE[0], 0, MIDDLE[1]);
   /** Where the camera is going, and where it is. */
-  private goal: Orbit = start('tower', '27'); private now: Orbit = this.goal;
+  private goal: Orbit = start('tower', RUNWAY.high); private now: Orbit = this.goal;
   private from: Orbit | null = null; private moved = 1; private fresh = false;
   private time = 0.9; private rise = 0; private swing: number | null = null;
   /** How fast the view was going when it left, so that a moving camera does not stop dead first. */
@@ -57,7 +70,7 @@ export class Cameras {
   private readonly fingers = new Map<number, [number, number]>();
   private readonly camera: PerspectiveCamera; private readonly dom: HTMLElement;
   private readonly ray = new Raycaster(); private readonly hit = new Vector3();
-  private end: RunwayEnd = '27';
+  private end: RunwayEnd = RUNWAY.high;
   readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Drifts slowly by itself, behind the title. */
   idle = false; private drift = 0;
@@ -85,7 +98,7 @@ export class Cameras {
   setBlocks(blocks: readonly Block[]): void { this.blocks = blocks; }
   get distance(): number { return this.now.far; }
   /** True when standing in the tower's cab, which then hides its own walls and quiets the engines. */
-  get inCab(): boolean { const p = this.camera.position; return Math.hypot(p.x - TOWER.x, p.z - TOWER.z) < 13 && p.y > 34 && p.y < 60; }
+  get inCab(): boolean { const p = this.camera.position; return Math.hypot(p.x - TOWER.x, p.z - TOWER.z) < 13 && p.y > TOWER.y - 13 && p.y < TOWER.y + 13; }
 
   /** The ground under a point of the screen; far off or in the sky, a point straight ahead instead. */
   private ground(x: number, y: number): Point | null {

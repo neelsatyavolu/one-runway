@@ -1,13 +1,15 @@
 // Sun, sky, light, haze and fog for a time of day at San Diego.
 import { Color, DirectionalLight, HemisphereLight, type PerspectiveCamera, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { BEARING } from '../sim/network.ts';
+import { LATITUDE } from './site.ts';
 import type { Scenario } from '../sim/scenario.ts';
 import type { Conditions } from './sky/conditions.ts';
 import { type Lighting, lightingFor } from './sky/lighting.ts';
 import { type Sky, type SkyLook, createSky } from './sky/sky.ts';
 import { shared } from './shared.ts';
 
-const LAT = (32.7338 * Math.PI) / 180;
-const RUNWAY_BEARING = 106.02;
+const LAT = (LATITUDE * Math.PI) / 180;
+const RUNWAY_BEARING = BEARING;
 /** A day in mid October: declination, and solar noon by the clock (daylight time). */
 const DECLINATION = (-8.5 * Math.PI) / 180;
 const NOON = 12 + 35 / 60;

@@ -2,7 +2,7 @@
 // and a cab on a wheeled lift that meets the plane's front door.
 import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
-import { STANDS } from '../sim/network.ts';
+import { STANDS, airline } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { patch } from './shared.ts';
@@ -22,7 +22,7 @@ const doorOf = (p: Plane): Door => {
 function plan(): Bridge[] {
   const out: Bridge[] = [];
   for (const s of Object.values(STANDS)) {
-    if (s.area !== 'T1' && s.area !== 'T2') continue;
+    if (!airline(s)) continue;
     const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], left: P2 = [d[1], -d[0]], want: P2 = [s.stop[0] + d[0] * 6 + left[0] * 21, s.stop[1] + d[1] * 6 + left[1] * 21];
     let wall: P2 | null = null, near = 60;
     for (const t of TERMINALS) for (let i = 0; i < t.p.length; i++) {
@@ -78,7 +78,7 @@ function stair(): BufferGeometry {
 }
 /** Every gate's number on one picture, and a plate for each showing its own. */
 function signs(list: readonly Bridge[]): Mesh {
-  const n = 8, size = 128, canvas = document.createElement('canvas'); canvas.width = canvas.height = n * size;
+  const n = list.length > 64 ? 10 : 8, size = 128, canvas = document.createElement('canvas'); canvas.width = canvas.height = n * size;
   const c = canvas.getContext('2d')!; c.fillStyle = '#10201f'; c.fillRect(0, 0, n * size, n * size); c.fillStyle = '#ffd24a'; c.textAlign = 'center'; c.textBaseline = 'middle';
   const b = new Builder();
   list.forEach((k, i) => {

@@ -1,11 +1,10 @@
 // Two small maps that stay on screen: the sky round the airport with everyone's way in, and the airport with everyone's way over the ground.
-import airfield from '../../data/ksan/airfield.json';
 import { type P2, clamp } from '../sim/geom.ts';
 import { RUNWAY } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { eyeOf } from '../render/rig.ts';
-import { TERMINALS } from '../render/terminals.ts';
+import { RINGS, SFO, TERMINALS } from '../render/site.ts';
 import type { View } from '../view.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
@@ -17,7 +16,7 @@ const STILL: ReadonlySet<string> = new Set(['gate', 'parked']);
 /** A piece of ground drawn to scale, north up. */
 export interface Frame { w: number; h: number; scale: number; x0: number; z0: number }
 const frame = (w: number, x0: number, x1: number, z0: number, z1: number): Frame => { const scale = w / (x1 - x0); return { w, h: Math.round((z1 - z0) * scale), scale, x0, z0 }; };
-export const airportFrame = (w: number): Frame => frame(w, -330, 2960, -600, 620);
+export const airportFrame = (w: number): Frame => (SFO ? frame(w, -330, 3700, -1010, 1880) : frame(w, -330, 2960, -600, 620));
 /** From where planes join to where they leave, with the room on the side they come from. */
 export const skyFrame = (w: number, end: World['end']): Frame => (end === '27' ? frame(w, -8000, 25500, -7100, 7100) : frame(w, RUNWAY.length - 25500, RUNWAY.length + 8000, -7100, 7100));
 export const toMap = (f: Frame, x: number, z: number): P2 => [(x - f.x0) * f.scale, (z - f.z0) * f.scale];
@@ -100,7 +99,7 @@ export class MiniMap {
   }
   private ground(c: CanvasRenderingContext2D, f: Frame): void {
     const shape = new Path2D();
-    for (const poly of airfield.pavement as number[][][]) { poly.forEach(([x, z], i) => { const [u, v] = toMap(f, x!, z!); if (i) shape.lineTo(u, v); else shape.moveTo(u, v); }); shape.closePath(); }
+    for (const poly of RINGS) { poly.forEach(([x, z], i) => { const [u, v] = toMap(f, x!, z!); if (i) shape.lineTo(u, v); else shape.moveTo(u, v); }); shape.closePath(); }
     c.fillStyle = C.field; c.fill(shape, 'evenodd');
     c.fillStyle = C.house; for (const t of TERMINALS) { c.beginPath(); t.p.forEach(([x, z], i) => { const [u, v] = toMap(f, x, z); if (i) c.lineTo(u, v); else c.moveTo(u, v); }); c.fill(); }
     const [x0, y] = toMap(f, 0, 0), [x1] = toMap(f, RUNWAY.length, 0); c.fillStyle = C.runway; c.fillRect(x0, y - 3.5, x1 - x0, 7);

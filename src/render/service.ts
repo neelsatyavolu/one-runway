@@ -1,7 +1,7 @@
 // The life of the ramp: crews and vehicles that gather round a plane at its gate and leave before it does,
 // the tug that pushes it, equipment waiting by the wall, and baggage trains on the service road.
 import { Group } from 'three';
-import { STANDS } from '../sim/network.ts';
+import { STANDS, airline } from '../sim/network.ts';
 import { clamp, lerp } from '../sim/geom.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -121,7 +121,7 @@ export class Service {
   }
   /** Kit left near the wall beside each stand. */
   private waiting(stand: string, busy: boolean): void {
-    const s = STANDS[stand]!; if (s.area !== 'T1' && s.area !== 'T2') return;
+    const s = STANDS[stand]!; if (!airline(s)) return;
     const n = seedOf(stand), c = Math.cos(s.heading), z = Math.sin(s.heading), S = this.sets, first = s.area === 'T1', colour = FLEETS[n % 4]!;
     const put = (kind: Kind, f: number, r: number, turn = 0, tone?: readonly number[]) => S[kind].put(s.stop[0] + c * f - z * r, s.stop[1] + z * f + c * r, s.heading + turn, tone);
     const f = first ? 17.6 : 2, r = first ? 9 : 13.5, side = Math.PI / 2;

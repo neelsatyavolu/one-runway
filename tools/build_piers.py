@@ -1,7 +1,8 @@
 """What the maps put out in the bay: buildings there are marked as standing on piers, trees go. Run after build_homes.py. Needs pillow."""
 import json, math, os
 from PIL import Image
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', 'world'); mask = Image.open(f'{OUT}/mask.webp').convert('RGB')
+from areas import AREAS, WORLD
+OUT = WORLD; mask = Image.open(f'{OUT}/mask.webp').convert('RGB')
 def sea(x, z):
     """Metres from the shore, out in the water."""
     u, v = (x + 6760) / 16384 * mask.width, (z + 6144) / 12288 * mask.height

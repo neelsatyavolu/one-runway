@@ -33,12 +33,15 @@ interface Raw {
   edges: { a: string; b: string; via: string; span: number; bends: P2[] }[];
   connectors: Record<string, Omit<Connector, 'id' | 'side' | 'line'> & { line?: string }>;
   stands: Record<string, Omit<Stand, 'id'>>;
+  /** Gates out of use: too tight to push back from. */
+  closed?: { id: string; stop: P2; heading: number }[];
 }
 const data = network as Raw;
 
 export const LINES: readonly Line[] = data.runways;
 export const FLOWS = data.flows;
 export const TASTES = data.tastes;
+export const CLOSED = data.closed ?? [];
 /** Degrees from north of the x axis. */
 export const BEARING = data.bearing;
 /** The first runway, along the x axis. */
@@ -66,6 +69,9 @@ export const CONNECTORS: Readonly<Record<string, Connector>> = Object.fromEntrie
   Object.entries(data.connectors).map(([id, c]) => { const line = c.line ?? RUNWAY.id; return [id, { ...c, id, line, side: onLine(lineNamed(line), ...c.hold)[1] > 0 ? 1 : -1 }]; }));
 export const STANDS: Readonly<Record<string, Stand>> = Object.fromEntries(
   Object.entries(data.stands).map(([id, s]) => [id, { ...s, id }]));
+
+/** A gate with a bridge and a crew, not a place on the business or freight ramps. */
+export const airline = (s: Stand): boolean => s.area !== 'ga' && s.area !== 'cargo';
 
 const measure = (points: readonly P2[]) => points.slice(1).reduce((s, p, i) => s + dist(points[i]!, p), 0);
 const make = (list: Omit<Edge, 'index' | 'length'>[]): Edge[] =>

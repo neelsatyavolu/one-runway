@@ -1,11 +1,12 @@
 // Painted numbers, hold lines and lit signs.
 import { BufferAttribute, BufferGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
-import { CONNECTORS, EDGES, NODES, RUNWAY, STANDS, edgesAt, leaving, pointsFrom } from '../sim/network.ts';
+import { CONNECTORS, EDGES, LINES, type Line, NODES, STANDS, airline, edgesAt, leaving, lineNamed, offLine, onLine, pointsFrom } from '../sim/network.ts';
 import type { P2 } from '../sim/geom.ts';
 import { patch } from './shared.ts';
+import { SFO } from './site.ts';
 import { Builder } from './solids.ts';
 
-const CELL_W = 256, CELL_H = 64, COLUMNS = 8, ROWS = 24;
+const CELL_W = 256, CELL_H = 64, COLUMNS = 8, ROWS = SFO ? 48 : 24;
 class Sheet {
   readonly canvas = document.createElement('canvas'); private readonly c: CanvasRenderingContext2D; private n = 0; private readonly known = new Map<string, number[]>();
   constructor() { this.canvas.width = CELL_W * COLUMNS; this.canvas.height = CELL_H * ROWS; this.c = this.canvas.getContext('2d')!; }
@@ -56,29 +57,32 @@ function names(paint: Quads, sheet: Sheet): void {
   }
 }
 /** Direction from the runway toward the hold line. */
-const away = (hold: P2): P2 => [0, Math.sign(hold[1])];
+const away = (hold: P2, l: Line): P2 => { const s = Math.sign(onLine(l, ...hold)[1]); return [-l.u[1] * s + 0, l.u[0] * s]; };
+/** As painted: 27, 9, 28L over two lines at real ones, here in one. */
+const painted = (end: string): string => end.replace(/^0/, '');
 
 export function marks(anisotropy: number): Mesh[] {
   const sheet = new Sheet(), paint = new Quads(), signs = new Quads(), posts = new Builder(), WHITE = '#e9e9e4', big = '700 66px "Arial Narrow", "Barlow Semi Condensed", sans-serif';
   const number = (t: string) => sheet.cell(`rwy${t}`, (c) => { c.fillStyle = WHITE; c.font = big; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(CELL_W / 2, CELL_H / 2 + 4); c.scale(3.1, 1); c.fillText(t, 0, 0); c.restore(); });
-  paint.flat([RUNWAY.thresholds['27'] - 72, 0], [-1, 0], 24, 19, number('27')); paint.flat([RUNWAY.thresholds['09'] + 72, 0], [1, 0], 24, 19, number('9'));
+  for (const l of LINES) for (const [end, way] of [[l.high, -1], [l.low, 1]] as const) paint.flat(offLine(l, l.thresholds[end]! + way * 72, 0), [l.u[0] * way, l.u[1] * way], painted(end).length > 2 ? 34 : 24, 19, number(painted(end)));
   const bars = sheet.cell('hold', (c) => { c.fillStyle = '#15161a'; c.fillRect(0, 0, CELL_W, CELL_H); c.fillStyle = '#e0a020'; c.fillRect(0, 34, CELL_W, 8); c.fillRect(0, 50, CELL_W, 8); for (let x = 0; x < CELL_W; x += 25.6) { c.fillRect(x, 4, 13, 8); c.fillRect(x, 19, 13, 8); } });
   for (const c of Object.values(CONNECTORS)) {
-    const n = away(c.hold), up: P2 = [-n[0], -n[1]];
+    const l = lineNamed(c.line), n = away(c.hold, l), up: P2 = [-n[0], -n[1]], right: P2 = [-n[1], n[0]], [s] = onLine(l, ...c.hold), both = [painted(l.low), painted(l.high)];
+    const name = (s > l.length / 2 ? both.reverse() : both).join('-'), off = (r: number, f: number): P2 => [c.hold[0] + Math.abs(l.u[0]) * r + n[0] * f, c.hold[1] + Math.abs(l.u[1]) * r + n[1] * f];
     paint.flat(c.hold, up, 27, 2.3, bars);
-    paint.flat([c.hold[0], c.hold[1] + n[1] * 5], up, 5.4, 2.2, label(sheet, c.hold[0] > RUNWAY.length / 2 ? '27-9' : '9-27', WHITE, '#a3181c'));
+    paint.flat(off(0, 5), up, 5.4, 2.2, label(sheet, name, WHITE, '#a3181c'));
     for (const side of [-1, 1]) {
-      const at: P2 = [c.hold[0] + side * 21, c.hold[1] + n[1] * 1.5];
-      signs.stand(at, n, 0.35, 3.4, 1.05, label(sheet, c.hold[0] > RUNWAY.length / 2 ? '27-9' : '9-27', '#fff', '#b3161b'));
-      signs.stand([at[0] + side * 2.7, at[1]], n, 0.35, 1.7, 1.05, label(sheet, c.id, '#f4c31c', '#101113'));
-      signs.stand([at[0] + side * 1, at[1] - n[1] * 0.35], up, 0.35, 3, 1.05, label(sheet, `${c.id} ↑`, '#101113', '#f0bd1a'));
-      posts.box(at[0] + side * 1, 0.25, at[1] - n[1] * 0.17, 5.6, 1.25, 0.24, [0.05, 0.05, 0.055]);
+      const at = off(side * 21, 1.5), h = Math.atan2(right[1], right[0]), id = c.id.replace(/\..*/, '');
+      signs.stand(at, n, 0.35, 3.4, 1.05, label(sheet, name, '#fff', '#b3161b'));
+      signs.stand(off(side * 23.7, 1.5), n, 0.35, 1.7, 1.05, label(sheet, id, '#f4c31c', '#101113'));
+      signs.stand(off(side * 22, 1.15), up, 0.35, 3, 1.05, label(sheet, `${id} ↑`, '#101113', '#f0bd1a'));
+      const post = off(side * 22, 1.33); posts.box(post[0], 0.25, post[1], 5.6, 1.25, 0.24, [0.05, 0.05, 0.055], h);
     }
   }
   names(paint, sheet);
   for (const s of Object.values(STANDS)) {
     const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)];
-    const back = s.area === 'T1' || s.area === 'T2' ? -40 : 7.5, side = back < 0 ? 5 : 0; // read by the crew turning in
+    const back = airline(s) ? -40 : 7.5, side = back < 0 ? 5 : 0; // read by the crew turning in
     paint.flat([s.stop[0] + d[0] * back - d[1] * side, s.stop[1] + d[1] * back + d[0] * side], d, 7.2, 2.6, label(sheet, s.id, '#f0bd1a', '#17181b'));
   }
   const map = new CanvasTexture(sheet.canvas); map.flipY = false; map.colorSpace = SRGBColorSpace; map.anisotropy = anisotropy;

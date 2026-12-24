@@ -1,14 +1,13 @@
 // Terminals, hangars, the tower and the car parks, raised from their mapped outlines.
 import { Mesh, ShapeUtils, Vector2 } from 'three';
-import data from '../../data/ksan/terminals.json';
 import { type P2, lerp } from '../sim/geom.ts';
 import { type Outline, type Step, bars, facade, lid, skin, sweep } from './facade.ts';
 import { type Block, block } from './rig.ts';
+import { SFO, SHAPES, type Shape, TERMINALS } from './site.ts';
+import { sfoSolids, sfoTerminals } from './terminalsSfo.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
-interface Shape { name: string; kind: string; p: [number, number][]; h?: string | null }
-export const SHAPES = data as unknown as Shape[];
-export const TERMINALS = SHAPES.filter((s) => s.kind === 'terminal');
+export { SHAPES, TERMINALS };
 const WHITE: RGB = [0.7, 0.7, 0.68], CONCRETE: RGB = [0.5, 0.485, 0.45], STONE: RGB = [0.5, 0.45, 0.37], ROOF: RGB = [0.6, 0.6, 0.58], GREY: RGB = [0.3, 0.31, 0.32], WOOD: RGB = [0.46, 0.33, 0.2], METAL: RGB = [0.34, 0.36, 0.37], DARK: RGB = [0.03, 0.035, 0.04];
 
 /** Terminal 1 is three blocks: the concourse, the clerestory along its spine and the ticketing hall in front. */
@@ -18,15 +17,15 @@ export const CAR_PARK: P2[] = [[880, 508], [1300, 508], [1300, 596], [880, 596]]
 const T1 = { roof: 15.2, spine: [[985, 296], [1500, 296], [1500, 317], [1306, 317], [1300, 336], [985, 336]] as P2[], spineTop: 20.4, hall: [[941, 322], [1194.6, 322], [1194.6, 368.9], [941, 368.9]] as P2[], hallTop: 21.5 };
 const heightOf = (s: Shape): number => (s.name === 'Terminal 1' ? T1.roof : s.name.startsWith('Terminal 2 W') ? 13.6 : s.name.startsWith('Terminal') ? 12.4 : Number(s.h) || 13);
 
-const inside = (x: number, z: number, p: Outline): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i]!, b = p[j]!; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
+export const inside = (x: number, z: number, p: Outline): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i]!, b = p[j]!; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 
 /** Outlines and roof heights, for the camera to stay out of. */
-export const solids = (): Block[] => [
+export const solids = (): Block[] => SFO ? sfoSolids() : [
   ...SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + 1.5)), block(T1.spine, T1.spineTop + 1.5), block(T1.hall, T1.hallTop + 2), block(CAR_PARK, 14.5),
 ];
 
 /** A roof that shades the wall: soffit out, a leaning edge, a parapet and the deck inside it. */
-function eaves(b: Builder, o: Outline, top: number, out: number, colour: RGB, under: RGB, floor: number, from = 0): void {
+export function eaves(b: Builder, o: Outline, top: number, out: number, colour: RGB, under: RGB, floor: number, from = 0): void {
   const edge = 0.35 + out * 0.16;
   sweep(b, o, [from, top], [
     { out, y: top + out * 0.06, skin: 'soffit', colour: under }, { out: out + 0.3, y: top + out * 0.06 + edge, skin: 'plain', colour },
@@ -37,7 +36,7 @@ function eaves(b: Builder, o: Outline, top: number, out: number, colour: RGB, un
 const random = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 /** Air handlers with fans, ducts between them, skylights and vents. */
-function machinery(b: Builder, o: Outline, y: number, seed: number, tries: number, keepOut: readonly Outline[] = []): void {
+export function machinery(b: Builder, o: Outline, y: number, seed: number, tries: number, keepOut: readonly Outline[] = []): void {
   const xs = o.map((p) => p[0]), zs = o.map((p) => p[1]), next = random(seed), taken: [number, number, number][] = [];
   b.tag = skin('plain');
   for (let k = 0; k < tries; k++) {
@@ -113,6 +112,7 @@ function towerMesh(look: Mesh['material']): Mesh {
 }
 
 export function terminalMesh(): { mesh: Mesh; tower: Mesh } {
+  if (SFO) return sfoTerminals();
   const b = new Builder(), look = facade();
   SHAPES.forEach((s, i) => { if (s.kind === 'bridge') return; if (s.name === 'Terminal 1') terminalOne(b, s); else if (s.kind === 'terminal') terminalTwo(b, s, i); else hangar(b, s); });
   carPark(b);

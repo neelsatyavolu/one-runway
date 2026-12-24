@@ -107,6 +107,7 @@ def hit(a, sa, b, sb, room=3.5): return any(math.dist(p[:2], q[:2]) < p[2] + q[2
 DROP = set(sys.argv[2].split(',')) if len(sys.argv) > 2 else set()
 LIMIT = json.load(open(os.path.join(ROOT, 'limits.json'))) if os.path.exists(os.path.join(ROOT, 'limits.json')) else {}   # the widest plane that can push back; 0 closes the gate
 DROP |= {'A12'} | {r for r, w in LIMIT.items() if not w}   # overlaps its neighbours at the pier's end
+shut = {r: stands[r] for r, w in LIMIT.items() if not w and r in stands}
 kept = []
 for ref in sorted(stands, key=lambda r: (r[0] not in WIDE, r[0], int(r[1:]))):
     if ref in DROP: continue
@@ -143,6 +144,7 @@ out = {'source': 'FAA NASR 26 Nov 2026 (public domain); (c) OpenStreetMap contri
  'flows': (lambda west: {'west': west, 'fog': {**west, 'arrive': ['28R'], 'sides': {'28R': -1}}})(dict(arrive=['28R', '28L'], depart=['01R', '01L', '28L'], sides={'28R': -1, '28L': 1}, leave={'01L': [-.9, -.6, -.35], '01R': [0, .35, .8], '28L': [-.5, -.2]},
    spots=[dict(at='A1', end='01R'), dict(at='M1', end='01L'), dict(at='M', end='01L'), dict(at='H', end='01L'), dict(at='F', end='28L', crossing=True, big=True)])),
  'tastes': [{}, {'A': .55}, {'B': .6, 'A': 1.8}, {'M2': .5}, {'Y': 3}, {'H': .1, 'B': .7}],
+ 'closed': [dict(id=r, stop=r1(s['stop']), heading=round(s['heading'], 4)) for r, s in shut.items() if not any(hit(s, 36.5, stands[k], stands[k]['span'], 1) for k in kept)],
  'nodes': {k: r1(v) for k, v in N.items()}, 'edges': [dict(a=a, b=b, via=v, span=s, bends=[r1(q) for q in w]) for a, b, v, s, w in edges],
  'connectors': {k: dict(line=v['line'], hold=v['hold'], links=v['links'], entries=v.get('entries', {}), exits={r: dict(path=[r1(q) for q in p], speed=s) for r, (p, s) in v.get('exits', {}).items()}, cross=v.get('cross')) for k, v in K.items()},
  'stands': {r: dict(stop=r1(s['stop']), heading=round(s['heading'], 4), span=s['span'], area=s['area'], node=name_of[r]) for r, s in sorted(stands.items())}}

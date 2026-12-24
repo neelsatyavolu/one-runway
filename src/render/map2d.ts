@@ -1,8 +1,8 @@
 // A plain map of the airport. It is the fallback when WebGL is missing, and was the first playable version.
 import type { Box } from '../ui/layout.ts';
-import airfield from '../../data/ksan/airfield.json';
 import { type P2, clamp } from '../sim/geom.ts';
-import { EDGES, RUNWAY, STANDS } from '../sim/network.ts';
+import { EDGES, LINES, offLine, STANDS } from '../sim/network.ts';
+import { MIDDLE, RINGS, SFO, TOWER } from './site.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { CameraMode, Spot, Shown, View } from '../view.ts';
 
@@ -10,18 +10,18 @@ const C = { ground: '#4c5c4a', water: '#35586a', apron: '#67716f', line: '#d8b04
 
 export class MapView implements View {
   readonly mode: CameraMode = 'overhead';
-  readonly ear = { x: 1497, y: 47, z: -358, rx: 1, rz: 0, inside: true }; // on the map one still sits in the tower
+  readonly ear = { ...TOWER, rx: 1, rz: 0, inside: true }; // on the map one still sits in the tower
   private readonly canvas = document.createElement('canvas');
   private readonly c = this.canvas.getContext('2d')!;
   private readonly shape = new Path2D();
   private readonly lines = new Path2D();
-  private scale = 0.4; private cx = 1430; private cz = 60;
+  private scale = 0.4; private cx = MIDDLE[0] + (SFO ? 0 : 30); private cz = MIDDLE[1] + (SFO ? 0 : 60);
   private routes: { on: readonly P2[] | null; others: readonly (readonly P2[])[] } = { on: null, others: [] };
   private spots = new Map<string, Spot>();
 
   constructor(stage: HTMLElement) {
     stage.replaceChildren(this.canvas);
-    for (const poly of airfield.pavement as number[][][]) { poly.forEach(([x, z], i) => (i ? this.shape.lineTo(x!, z!) : this.shape.moveTo(x!, z!))); this.shape.closePath(); }
+    for (const poly of RINGS) { poly.forEach(([x, z], i) => (i ? this.shape.lineTo(x!, z!) : this.shape.moveTo(x!, z!))); this.shape.closePath(); }
     for (const e of EDGES) e.points.forEach(([x, z], i) => (i ? this.lines.lineTo(x, z) : this.lines.moveTo(x, z)));
     this.resize();
     let from: [number, number] | null = null;
@@ -60,8 +60,9 @@ export class MapView implements View {
     c.fillStyle = C.ground; c.fillRect(0, 0, innerWidth, innerHeight);
     c.translate(innerWidth / 2, innerHeight / 2 - 40); c.scale(scale, scale); c.translate(-this.cx, -this.cz);
     c.fillStyle = C.apron; c.fill(this.shape, 'evenodd');
-    c.fillStyle = C.runway; c.fillRect(0, -RUNWAY.width / 2, RUNWAY.length, RUNWAY.width);
-    c.strokeStyle = C.paint; c.lineWidth = 1.5; c.setLineDash([36, 24]); c.beginPath(); c.moveTo(60, 0); c.lineTo(RUNWAY.length - 60, 0); c.stroke(); c.setLineDash([]);
+    c.lineCap = 'butt';
+    for (const l of LINES) { c.strokeStyle = C.runway; c.lineWidth = l.width; c.beginPath(); c.moveTo(...offLine(l, 0, 0)); c.lineTo(...offLine(l, l.length, 0)); c.stroke(); }
+    for (const l of LINES) { c.strokeStyle = C.paint; c.lineWidth = 1.5; c.setLineDash([36, 24]); c.beginPath(); c.moveTo(...offLine(l, 60, 0)); c.lineTo(...offLine(l, l.length - 60, 0)); c.stroke(); } c.setLineDash([]);
     c.strokeStyle = '#d8b04a88'; c.lineWidth = Math.max(0.8, 0.7 / scale); c.stroke(this.lines);
     c.fillStyle = C.paint; c.font = '500 13px "Martian Mono Variable"'; c.textAlign = 'center';
     if (scale > 0.5) for (const s of Object.values(STANDS)) c.fillText(s.id, s.stop[0] + Math.cos(s.heading) * 16, s.stop[1] + Math.sin(s.heading) * 16);

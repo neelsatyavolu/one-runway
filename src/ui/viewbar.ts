@@ -1,10 +1,11 @@
 // Buttons for the places to look from, and three views of the player's own.
 import type { Orbit } from '../render/rig.ts';
 import type { CameraMode, View } from '../view.ts';
+import { SFO } from '../render/site.ts';
 import * as store from '../store.ts';
 import { h } from './dom.ts';
 
-const PLACES: readonly [CameraMode, string, string][] = [['field', 'Airport', 'O'], ['tower', 'Tower', 'T'], ['t1', 'Terminal 1', 'Y'], ['t2', 'Terminal 2', 'U'], ['runway', 'Runway', 'G'], ['overhead', 'Map', 'M'], ['follow', 'Follow', 'C']];
+const PLACES: readonly [CameraMode, string, string][] = [['field', 'Airport', 'O'], ['tower', 'Tower', 'T'], ['t1', 'Terminal 1', 'Y'], ['t2', SFO ? 'Terminal 3' : 'Terminal 2', 'U'], ...(SFO ? [['intl', 'International', 'I'] as [CameraMode, string, string]] : []), ['runway', 'Runway', 'G'], ['overhead', 'Map', 'M'], ['follow', 'Follow', 'C']];
 export const placeFor = (key: string): CameraMode | null => PLACES.find(([, , k]) => k === key.toUpperCase())?.[0] ?? null;
 
 export class ViewBar {
