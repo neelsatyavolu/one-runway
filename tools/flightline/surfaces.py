@@ -6,6 +6,7 @@ import json, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
+from banks import BANKS
 from ground import DATA, GAME, pieces
 X0, Z0, W, H = -340, -1040, 4060, 2960; K, STEP = 2, 2  # drawn at K to the metre, kept at STEP metres a pixel
 OUT = GAME + '/public/world-sfo'
@@ -32,6 +33,9 @@ for i in touch[(touch > 0)]:
 grows = np.array(Image.open(DATA + '/planting.png')).repeat(K, 0).repeat(K, 1); grows[:(380 - Z0) * K] = False
 beyond = Image.new('1', (W * K, H * K), 0); ImageDraw.Draw(beyond).polygon([((x - X0) * K, (z - Z0) * K) for x, z in [(-340, 800), (460, 1620), (1180, 1790), (2100, 1920), (-340, 1920)]], fill=1); grows[np.array(beyond)] = False  # across the freeway the picture does better
 plant = grows & (np.array(lot) | (kind == NONE)); kind[plant] = PLANT; tone[plant] = 128
+dry = Image.new('1', (W * K, H * K), 0)
+for b in BANKS: ImageDraw.Draw(dry).polygon([((x - X0) * K, (z - Z0) * K) for x, z in b], fill=1)
+dry = np.array(dry) & (kind != LEAF); kind[dry] = SOIL; tone[dry] = 128
 # asphalt laid since the survey, or that it did not tell apart: dark in the photograph over a broad patch, once its haze (.15) is taken off
 seen = np.array(Image.open(DATA + '/repaved.png').resize((W * K, H * K), Image.BILINEAR)) / 255; tar = kind == HARD; plain = np.median(seen[tar & (seen < .9)]); new = np.clip((seen - .15) / (plain - .15), 0, 1); print('asphalt', round(float(plain), 3), 'dark share', round(float((new[tar] < .8).mean()), 3))
 spots, _ = nd.label(tar & (new < .84)); big = np.bincount(spots.ravel()) > 2600 * K * K; big[0] = False; new[~big[spots]] = 1; new = nd.gaussian_filter(new, 1.2 * K)  # a plane that stood there, or its shadow, is no paving

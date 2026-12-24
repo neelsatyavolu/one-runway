@@ -59,8 +59,8 @@ export const SFO_COLOR = /* glsl */ `
     float ramp = SIDE(f.g) * (1. - runway), leaf = SIDE(f.b) * (1. - runway); // concrete where planes stand; painted green between the taxiways
     if (pave < 1.) { // the infield: straw and bare earth, greener where water stands, as dark and pale as it was measured
       float shore = smoothstep(4., -10., sea), blot = texture2D(uNoise, p / 200. + .41).b * .6 + texture2D(uNoise, p.yx / 80. + .17).b * .4, dry = texture2D(uNoise, p / 170. + .63).b * .55 + texture2D(uNoise, p.yx / 70. + .11).b * .45, tuft = texture2D(uNoise, p / 2.7).r;
-      float close = 1. - smoothstep(1.5, 9., wide), green = clamp((blot - .5) * 6., 0., 1.) * close, bare = clamp((dry - .56) * 6., 0., 1.) * (1. - green) * close, rust = clamp((.44 - blot) * 6., 0., 1.) * (1. - bare) * close;
-      vec3 grass = mix(vec3(.225, .183, .108), vec3(.175, .175, .085), green * .6); grass = mix(grass, vec3(.19, .14, .082), rust * .45); grass *= 1. + (blot - .5) * .55 * close; grass = mix(grass, vec3(.4, .36, .29), bare * .75);
+      float close = 1. - smoothstep(1.5, 9., wide), green = clamp((blot - .5) * 6., 0., 1.) * close, straw = smoothstep(.4, .66, texture2D(uNoise, p / 47. + .29).r * .45 + texture2D(uNoise, p.yx / 13.).r * .3 + tuft * .25) * (1. - smoothstep(1., 8., wide)), bare = clamp((dry - .56) * 6., 0., 1.) * (1. - green) * close, rust = clamp((.44 - blot) * 6., 0., 1.) * (1. - bare) * close;
+      vec3 grass = mix(vec3(.225, .183, .108), vec3(.175, .175, .085), green * .6); grass = mix(grass, vec3(.19, .14, .082), rust * .45); grass *= 1. + (blot - .5) * .55 * close; grass = mix(grass * (1. - .22 * (1. - smoothstep(1., 6., wide))), vec3(.38, .335, .23), straw * .5); grass = mix(grass, vec3(.4, .36, .29), bare * .75);
       grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3) * vec3(.97, .88, .73);
       grass *= 1. - .07 * stripe(p.y + n2 * 3., 11., 0., 5.5) * shown(4.); // mown in strips
       // the bay's edge is heaped with broken rock

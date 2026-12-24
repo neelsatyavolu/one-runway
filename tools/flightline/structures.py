@@ -80,6 +80,8 @@ for f in files:
                 tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
                 at3 = tri[t, 0] * (1 - r)[:, None] + tri[t, 1] * (r * (1 - w))[:, None] + tri[t, 2] * (r * w)[:, None]; i = np.floor(at3[:, [0, 2]] - AREA[:2]).astype(int); on = (i >= 0).all(1) & (i[:, 0] < TALL.shape[1]) & (i[:, 1] < TALL.shape[0]); np.maximum.at(TALL, (i[on, 1], i[on, 0]), at3[on, 1])
             made = np.full(len(pos), kind)
+            if m == 'metal_white' and 'COLOR_0' in a and len(pos) == len(read(a['COLOR_0'])):  # masts in bands of red and white
+                coat = read(a['COLOR_0']).astype(int); made[coat[:, 0] > coat[:, 2] + 90] = SOLID.index('paint_red'); made[coat[:, 2] > 250] = SOLID.index('paint_white')
             if group == 2:  # a roof with bays on it is a car park's deck: 1
                 lo = np.full((k, 3), 1e9); hi = -lo; np.minimum.at(lo, part, pos); np.maximum.at(hi, part, pos)
                 held = [((BAYS > lo[j] - 1.5) & (BAYS < hi[j] + 1.5)).all(1).sum() > 5 for j in range(k)]; made = np.array(held)[part].astype(int)
@@ -118,6 +120,9 @@ f = WORLD + '/things.json'; things = json.load(open(f)); gone = 0
 for t in things['buildings']:
     t.pop('d', None); h = over(list(zip(t['p'][::2], t['p'][1::2]))); 
     if (h > 1.5).mean() > .4: t['d'] = 1; t['h'] = round(float(np.percentile(h[h > 1.5], 90)), 1); gone += 1
+# a large block the survey has nothing for has been pulled down since it was mapped
+size = lambda t: shapely.Polygon(list(zip(t['p'][::2], t['p'][1::2]))); field = shapely.box(-330, -1000, 3660, 1500); down = [t for t in things['buildings'] if 'd' not in t and size(t).area > 400 and field.contains(size(t).centroid)]
+things['buildings'] = [t for t in things['buildings'] if t not in down]; print('pulled down', len(down))
 json.dump(things, open(f, 'w'), separators=(',', ':')); print('mapped blocks with a model of their own', gone, 'of', len(things['buildings']))
 near = lambda q: (q[:, 0] > AREA[0]) & (q[:, 0] < AREA[2]) & (q[:, 2] > AREA[1]) & (q[:, 2] < AREA[3])
 q = BAYS; turn = np.radians(np.array([s['heading'] for s in stalls]) - 90) + np.arctan2(TURN[1, 0], TURN[0, 0]); k = near(q)

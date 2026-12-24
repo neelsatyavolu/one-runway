@@ -21,8 +21,8 @@ lots, cars, seen = [], [], set()
 # the hire-car yard on the harbour side, traced from the photograph
 TRACED = [[(1742, 612), (1572, 662), (1400, 700), (1249, 720), (1128, 722), (1117, 648), (1194, 622), (1326, 598), (1429, 572), (1583, 538), (1750, 520)]]
 # San Francisco's staff and hire-car parks, which the map lacks: traced from the public aerial photograph
-SFO_TRACED = [[(-180, 635), (-130, 608), (-95, 612), (-50, 660), (-60, 690), (-105, 722), (-125, 712)], [(-88, 795), (-20, 715), (8, 722), (38, 768), (-68, 878), (-98, 838)], [(90, 560), (165, 560), (150, 590), (120, 605)],
-    [(230, 548), (258, 505), (283, 505), (280, 575), (268, 590)], [(205, 670), (270, 607), (300, 640), (255, 690), (225, 700)], [(-30, 875), (5, 845), (40, 860), (-10, 900)],
+SFO_TRACED = [[(-340, 372), (-182, 371), (-130, 423), (-145, 452), (-292, 457), (-340, 412)], [(-180, 635), (-130, 608), (-95, 612), (-50, 660), (-60, 690), (-105, 722), (-125, 712)], [(-88, 795), (-20, 715), (8, 722), (38, 768), (-68, 878), (-98, 838)], [(90, 560), (165, 560), (150, 590), (120, 605)],
+    [(230, 548), (258, 505), (283, 505), (280, 575), (268, 590)], [(205, 670), (270, 607), (300, 640), (255, 690), (225, 700)], [(724, -344), (708, -350), (714, -364), (734, -400), (758, -424), (768, -440), (782, -430), (735, -372)], [(-30, 875), (5, 845), (40, 860), (-10, 900)],
     [(500, 1385), (520, 1372), (555, 1374), (582, 1396), (582, 1410), (530, 1443), (500, 1455), (440, 1462), (408, 1450), (405, 1440), (450, 1425), (470, 1405)], [(555, 1365), (592, 1345), (590, 1390), (575, 1385)], [(607, 1345), (640, 1320), (672, 1322), (670, 1340), (612, 1385), (605, 1375)],
     [(682, 1558), (715, 1565), (745, 1630), (700, 1630)], [(392, 1372), (440, 1340), (480, 1352), (500, 1362), (440, 1392), (405, 1397)]] if SFO else []
 TALL = np.array(__import__('PIL.Image').Image.open(DATA + '/tall.png')) if SFO else None  # from tools/flightline/structures.py: where a building stands, 1 m a pixel from (-1500, -1500)
@@ -34,14 +34,14 @@ for e in load('lots'):
 for outline, taken in mapped + [(t, unary_union(pave)) for t in TRACED if not SFO] + [(t, Polygon()) for t in SFO_TRACED]:
     p = Polygon(outline).buffer(0)
     if p.is_empty or not ((-2200 < p.centroid.x < 3800 and -2200 < p.centroid.y < 3000) if SFO else -3000 < p.centroid.x < 5200 and -1900 < p.centroid.y < 1700): continue
-    p = p.difference(taken)
+    p = p.difference(taken) if taken.is_empty or not SFO else p.difference(taken).difference(unary_union([Polygon(t) for t in SFO_TRACED]))
     hit = [walls[k] for k in near.query(p)] + [roads[k] for k in road.query(p)]
     if hit: p = p.difference(unary_union(hit))
     for q in (p.geoms if hasattr(p, 'geoms') else [p]):
         q = q.buffer(-.3).simplify(.6)
         if q.is_empty or q.geom_type != 'Polygon' or q.area < 500: continue
         r = np.array(q.minimum_rotated_rectangle.exterior.coords)[:3]; a, b = r[1] - r[0], r[2] - r[1]; d = a if np.hypot(*a) > np.hypot(*b) else b
-        turn = math.atan2(d[1], d[0]); flat = affinity.rotate(q, -turn, origin=(0, 0), use_radians=True); x0, z0, x1, z1 = flat.bounds
+        turn = math.pi / 4 if SFO_TRACED and outline is SFO_TRACED[0] else math.atan2(d[1], d[0]); flat = affinity.rotate(q, -turn, origin=(0, 0), use_radians=True); x0, z0, x1, z1 = flat.bounds
         lots.append({'p': [round(v, 1) for c in q.exterior.coords[:-1] for v in c], 'h': [[round(v, 1) for c in i.coords[:-1] for v in c] for i in q.interiors], 't': round(turn, 4), 'x': round(x0, 1), 'z': round(z0, 1)})
         full = rng.uniform(.35, .85); inner = flat.buffer(-1.2); z = z0 + 3
         while z < z1:  # rows 17 m apart, two deep: cars at 3 and 14 from the last aisle
