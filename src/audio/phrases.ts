@@ -13,7 +13,7 @@ const BRITISH = 'bm_george';
 export const BANKS: readonly { voice: string; side: Side }[] = [{ voice: TOWER, side: 'tower' }, ...[...PILOTS, BRITISH].map((voice) => ({ voice, side: 'pilot' as const }))];
 /** Always the same voice for the same flight. */
 export const pilotOf = (id: string): string => (/^(BAW|VIR)/.test(id) ? BRITISH : PILOTS[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % PILOTS.length]!);
-export const CALLSIGNS: readonly string[] = [...new Set([...FLIGHTS.map((f) => f.id), ...(SFO ? [] : Object.values(UNLISTED_IDS).flat())])];
+export const CALLSIGNS: readonly string[] = [...new Set([...FLIGHTS.map((f) => f.id), ...Object.values(UNLISTED_IDS).flat()])];
 const HEAVY = new Set(FLIGHTS.filter((f) => (SFO ? /^(a33\d|a35.|b77.|b78.|b763)$/ : /^(a332|a359|b772|b788|b789|b763)$/).test(f.type)).map((f) => f.id));
 
 const AIRLINE: Record<string, string> = { SWA: 'Southwest', ASA: 'Alaska', SKW: 'SkyWest', UAL: 'United', AAL: 'American', DAL: 'Delta', JBU: 'JetBlue', FFT: 'Frontier Flight', HAL: 'Hawaiian', BAW: 'Speedbird', DLH: 'Lufthansa', JAL: 'Japan Air', WJA: 'WestJet', ACA: 'Air Canada', FDX: 'FedEx', MXY: 'Moxy', EJA: 'ExecJet', SCX: 'Sun Country',

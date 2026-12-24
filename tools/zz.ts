@@ -1,0 +1,4 @@
+import { Autopilot } from '../src/sim/autopilot.ts'; import { SCENARIOS } from '../src/sim/scenario.ts'; import { World } from '../src/sim/world.ts';
+const gaps = new Map<string, number>(); for (const seed of process.argv[2]!.split(',').map(Number)) { const w = new World({ ...SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, seed), a = new Autopilot(w), t = new Map<string, number>();
+while (w.time < 1500) { w.step(); a.step(); if (w.over) w.keepOn(); for (const p of w.planes) { const d = p.drive; if (p.phase !== 'taxiOut' && p.phase !== 'taxiIn' || !d) continue; const g = d.stopAt - d.s, k = `${seed} ${p.id} ${p.phase} ${p.type.id}`; if (p.v < 0.05 && g > 0.05 && g < 6 && !d.brakeFor) { t.set(k, (t.get(k) ?? 0) + 0.05); if (t.get(k)! > 8) gaps.set(k, g); } else t.set(k, 0); } } }
+console.log(process.env.AIRPORT, [...gaps].map(([k, g]) => `${k} ${g.toFixed(2)}`).join('\n'));

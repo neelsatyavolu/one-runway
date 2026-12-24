@@ -5,7 +5,7 @@ import { timetable } from './airport.ts';
 import { AIRLINES, type Area, type Line } from './airlines.ts';
 import { NM, typeOf } from './aircraft.ts';
 import { flown, BASE } from './approach.ts';
-import { type RunwayEnd, STANDS } from './network.ts';
+import { lineOf, onLine, type RunwayEnd, STANDS } from './network.ts';
 import type { Plane } from './plane.ts';
 import { clamp, lerp } from './geom.ts';
 import type { World } from './world.ts';
@@ -98,7 +98,7 @@ export class Traffic {
     if (world.time >= this.nextArrival && !this.paused) {
       const { arrive, sides } = world.flow, pairs = arrive.length > 1, end = this.second ?? (pairs ? random.pick(arrive) : arrive[0]!);
       const last = world.planes.filter((p) => p.air && p.rwy === end).map(flown).sort((a, b) => a - b)[0];
-      const p = last !== undefined && last < (this.real === null ? 2.6 : SPACED) * NM ? null : this.make(true, this.second ? 420 : undefined);
+      const p = last !== undefined && last < (this.real === null ? 2.6 : SPACED) * NM ? null : this.make(true, this.second ? 420 : undefined, end);
       if (p) {
         if (random.chance(0.35)) this.side = this.side === 1 ? -1 : 1;
         // the first ones start further in, so a shift does not open with an empty sky
@@ -146,9 +146,9 @@ export class Traffic {
     return world.random.pick(free.filter((s) => s.span < least + 3)).id;
   }
 
-  make(arrival: boolean, early?: number): Plane | null {
+  make(arrival: boolean, early?: number, end?: RunwayEnd): Plane | null {
     const { world } = this, { random, scenario } = world;
-    if (random.chance(UNLISTED)) { const p = this.unlisted(arrival); if (p) return p; }
+    if (random.chance(UNLISTED)) { const p = this.unlisted(arrival, end); if (p) return p; }
     // a shift about heavies brings the day's big ones in together
     const big = scenario.heavies >= 0.2 && random.chance(scenario.heavies * 0.6), queue = arrival ? this.inbound : this.outbound;
     for (let tries = 0; tries < 14; tries++) {
@@ -160,10 +160,12 @@ export class Traffic {
     }
     return null;
   }
-  private unlisted(arrival: boolean): Plane | null {
+  private unlisted(arrival: boolean, end?: RunwayEnd): Plane | null {
     if (!airline('EJA')) return null;
     const { world } = this, line = airline(world.random.chance(0.7) ? 'EJA' : 'FDX'), type = world.random.weighted(line.types), stand = this.standFor(line.code, line.area, typeOf(type).span);
     if (!stand) return null;
+    // they land on the runway next to their ramp
+    const away = (e: RunwayEnd) => Math.abs(onLine(lineOf(e), ...STANDS[stand]!.stop)[1]); if (end && world.flow.arrive.some((e) => away(e) < away(end))) return null;
     const p = world.newPlane(this.callsign(line.code), line.code, type, arrival, stand, world.time + (arrival ? LEAD : 0));
     if (!arrival) this.times.set(p.id, world.clock + world.random.between(0, 5400)); // some time in the next hour and a half, in among the others
     return p;

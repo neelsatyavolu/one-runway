@@ -37,6 +37,7 @@ vec3 grain(vec2 p) {
   vec3 wide = texture2D(uDetail, mat2(.6, -.8, .8, .6) * p / 19.).rgb;
   return mix(a, b, pick) * 1.4 + wide * .6;
 }
+float clumps(vec2 p) { return texture2D(uNoise, p / 5.1).b * .6 + texture2D(uNoise, p.yx / 1.7).r * .4; }
 float vnoise(vec2 p) { return texture2D(uNoise, p).g; }
 /** Rubber laid down by touchdowns at both ends, and streaks along the wheels' tracks. */
 float toSegment(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0., 1.)); }
@@ -45,7 +46,15 @@ float rubber(vec2 p, vec2 t, vec2 used) {
   float w = used.y * smoothstep(80., 300., at27) * (1. - smoothstep(500., 1150., at27)) + used.x * smoothstep(80., 300., at09) * (1. - smoothstep(450., 900., at09));
   float gear = .85 * exp(-pow((abs(p.y) - 4.2) / 3., 2.)) + .4 * exp(-pow(p.y / 11., 2.));
   float streak = texture2D(uNoise, p * vec2(1. / 170., 1. / 5.)).b * .75 + texture2D(uNoise, p * vec2(1. / 41., 1. / 1.7)).r * .45;
-  return clamp(w * gear * (.25 + streak), 0., 1.) + .16 * exp(-pow((abs(p.y) - 3.6) / 3.4, 2.)) * streak;
+  // single skids: short dark pairs, each begun where one plane's wheels came down
+  float marks = 0.; float fw = max(fwidth(p.y), .001);
+  if (w > .01 && fw < 1.2) for (int i = 0; i < 3; i++) {
+    float lane = floor(p.y / .62 + float(i) * .37), h = hash12(vec2(lane, float(i) * 7. + 1.)), cell = floor(p.x / 95. + h * 9.), k = hash12(vec2(cell, lane + float(i) * 31.));
+    float along = fract(p.x / 95. + h * 9.) * 95., from = k * 50., len = 18. + 40. * fract(k * 17.);
+    marks += step(.45, fract(k * 7.3)) * smoothstep(from, from + 3., along) * (1. - smoothstep(from + len * .4, from + len, along)) * (.5 + .5 * fract(k * 41.));
+  }
+  marks *= w * (exp(-pow((abs(p.y) - 4.2) / 3.4, 2.)) + .25 * exp(-pow(p.y / 9., 2.))) * (1. - smoothstep(.5, 1.2, fw));
+  return clamp(w * gear * (.38 + streak * 1.15) + marks * .5, 0., 1.) + .16 * exp(-pow((abs(p.y) - 3.6) / 3.4, 2.)) * streak;
 }
 /** Runway paint: white, worn where wheels touch. */
 float runwayPaint(vec2 p, vec2 t, float L) {
@@ -109,12 +118,20 @@ const COLOR = SFO ? SFO_COLOR : /* glsl */ `
   { // the town seen from a plane: read the blurred picture as street, yard, slab or garden, and draw that instead
     float north = mix(mix(300., 400., smoothstep(1180., 1240., p.x)), 190., smoothstep(2080., 2120., p.x));
     float town = smoothstep(0., 24., max(max(-110. - p.x, p.x - 2990.), max(-north - p.y, p.y - mix(mix(880., 505., smoothstep(700., 760., p.x)), 330., smoothstep(2100., 2130., p.x))))) * (1. - smoothstep(.7, 3., max(fwidth(p.x), fwidth(p.y))));
+    // the picture bleaches the recruit depot and the yards behind the tower: a drill ground of old asphalt, lawns between the barracks, worn tarmac round the freight ramp
+    float base = smoothstep(-110., -60., p.x) * (1. - smoothstep(1330., 1360., p.x)) * smoothstep(-1250., -1150., p.y) * (1. - smoothstep(-226., -196., p.y + n2 * 14.)), works = smoothstep(1330., 1360., p.x) * (1. - smoothstep(2080., 2140., p.x)) * smoothstep(-900., -820., p.y) * (1. - smoothstep(-352., -330., p.y));
+    float drill = base * smoothstep(545., 560., p.x) * smoothstep(-650., -640., p.y), bleached = 0.; vec3 floor_ = vec3(0.);
+    if (base + works > 0.) {
+      bleached = smoothstep(.17, .3, dot(c, vec3(.3, .5, .2)) + n3 * .05) * max(base, works); float turf = smoothstep(.41, .55, texture2D(uNoise, p / 83.).g * .65 + texture2D(uNoise, p.yx / 19.).b * .35) * (1. - drill) * base;
+      floor_ = vec3(.178, .168, .148) * gGrain.r * (1. + n2 * .22 + n3 * .3) * (1. - .22 * max(stripe(p.x, 12., 0., .12), stripe(p.y, 9., 0., .12)) * shown(.6)); floor_ = mix(floor_, mix(vec3(.17, .15, .075), vec3(.075, .098, .038), clumps(p)) * gGrain.b * (1. + n2 * .4), turf);
+      c = mix(c, floor_, bleached * .86);
+    }
     if (town > 0.) {
       float ragged = n2 * .7 + n1 * .6 + (texture2D(uNoise, p.yx / .83).r - .5) * .7 * shown(.2), light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
       float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = smoothstep(.27, .3, light + ragged * .06);
       vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, vec3(.27, .215, .145) * gGrain.b, earth); t = mix(t, vec3(.36, .345, .32) * gGrain.g * (1. - .3 * max(stripe(p.x + p.y * .2, 3.1, 0., .05), stripe(p.y - p.x * .2, 3.1, 0., .05)) * shown(.3)), slab);
       t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3;
-      c = mix(c, mix(t, vec3(light), .22), town * .88); }
+      t = mix(t, floor_, bleached); c = mix(c, mix(t, mix(vec3(light), t, bleached), .22), town * .88); }
   }
   if (p.x > -206. && p.x < 155. && p.y > 630. && p.y < 780.) { // Terminal 2's car park, too coarse in the picture
       float lot = smoothstep(-206., -203., p.x) * (1. - smoothstep(152., 155., p.x)) * smoothstep(661., 663., p.y + p.x * .11) * (1. - smoothstep(735., 738., p.y + p.x * .17));
@@ -337,6 +354,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
   g.computeVertexNormals();
   const material = patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
     key: 'land', pars: PARS, color: COLOR, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
+    shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
     uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
   });
   const mesh = new Mesh(g, material); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing

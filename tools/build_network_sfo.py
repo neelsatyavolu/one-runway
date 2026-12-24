@@ -16,6 +16,9 @@ N = {
  'M3n': (1351, 1262), 'M3s': (1351, 1625), 'M5n': (1291, 1262), 'M5s': (1291, 1648), 'M1655': (1655, 1629), 'M1217': (1217, 1686), 'M1350': (1360, 1714), 'M1680': (1680, 1714), 'M2w': (981, 1376), 'M2s': (1030, 1645),
  'x8': (888, 767), 'x9': (895, 841), 'x5A': (1512, 753), 'x5B': (1450, 796), 'x4': (1496, 1037), 'x6A': (1321, 655), 'x6B': (1364, 645), 'x7A': (1023, 610), 'x7B': (1077, 655), 'x3': (1351, 1218), 'x5': (1291, 1218), 'xG': (765, 1132), 'x2': (981, 1330),
  'A1w': (1998, 1760), 'mT': (1318, 116), 'mD': (1148, 118), 'mK': (909, 118), 'mQ': (668, 113), 'mE': (1669, 118), 'mF': (2007, 383), 'L381': (2272, 381), 'P381': (2600, 381), 'F2': (3437, 424), 'F28': (3597, 366),
+ # north of 28R: C, the lane by the great hangar to the freight ramp, and the one into the business ramp
+ 'C780': (780, -152), 'C909': (909, -152), 'C1148': (1148, -152), 'C1736': (1736, -152), 'C1561': (1561, -152), 'nX1': (1562, -470), 'nX2': (1562, -545), 'X620': (1563, -625),
+ 'nS1': (785, -250), 'nS2': (787, -285), 'nS3': (788, -320), 'S363': (788, -363),
 }
 # M1 behind 1L is not joined to A, and B ends there: planes for 1L queue down B, those for 1R go round by A and M2
 E = [
@@ -32,17 +35,22 @@ E = [
  ('M3n','M3s','M3',66,[]), ('M5n','M5s','M5',66,[]), ('M3s','M5s','M1',66,[]), ('M5s','M1217','M1',66,[]), ('M3s','Y1630','M1',66,[]), ('Y1630','M1655','M1',66,[]), ('M1655','A1597','M1',66,[]),
  ('M2w','M2s','M2',66,[(981,1580)]), ('M2s','M1217','M2',66,[]), ('M1217','M1350','M2',66,[]), ('M1350','M1680','M2',66,[]), ('M1680','B1773','M2',66,[(1730,1732)]), ('M1655','M1680','M2',66,[]),
  ('B1773','A1w','A1',80,[(1800,1800),(1950,1834),(1985,1820)]),
+ ('C780','C909','C',80,[]), ('C909','C1148','C',80,[]), ('C1148','C1561','C',80,[]), ('C1561','C1736','C',80,[]), ('C1561','nX1','C',66,[(1562,-222)]), ('nX1','nX2','C',66,[]), ('nX2','X620','C',66,[]),
+ ('C780','nS1','C',24,[(780,-212)]), ('nS1','nS2','C',24,[]), ('nS2','nS3','C',24,[]), ('nS3','S363','C',24,[]),
  ('L381','P381','F',80,[]), ('P381','F2','F',80,[(2680,400),(2750,424)]), ('F2','F28','F',80,[(3540,420),(3585,396)]),
 ]
 def turn(x, s, z, back, reach=74):   # a right-angled way off: s is +1 to the south
     return [(x + back, z), (x + back * .45, z + 7 * s), (x + back * .12, z + 26 * s), (x, z + 50 * s)]
 R, Lr = '10L/28R', '10R/28L'; ONE_L, ONE_R = '01L/19R', '01R/19L'
 K = {  # exits off 28R go south and wait for 28L; .n and .s are the two sides of 28L
- 'E': dict(line=R, hold=(1683, 82), links=['mE'], exits={'28R': ([(1768, 0), (1722, 10), (1694, 42)], 12)}),
+ 'E': dict(line=R, hold=(1683, 82), links=['mE'], cross='E.w', exits={'28R': ([(1768, 0), (1722, 10), (1694, 42)], 12)}),
  'T': dict(line=R, hold=(1376, 82), links=['mT'], exits={'28R': ([(1683, 0), (1560, 9), (1450, 44)], 24)}),
- 'D': dict(line=R, hold=(1148, 82), links=['mD'], exits={'28R': (turn(1148, 1, 0, 76), 9)}),
- 'K': dict(line=R, hold=(909, 82), links=['mK'], exits={'28R': (turn(909, 1, 0, 76), 9)}),
+ 'D': dict(line=R, hold=(1148, 82), links=['mD'], cross='D.w', exits={'28R': (turn(1148, 1, 0, 76), 9)}),
+ 'K': dict(line=R, hold=(909, 82), links=['mK'], cross='K.w', exits={'28R': (turn(909, 1, 0, 76), 9)}),
  'Q': dict(line=R, hold=(716, 84), links=['mQ'], exits={'28R': ([(950, 0), (850, 12), (775, 50)], 22)}),
+ 'E.w': dict(line=R, hold=(1719, -84), links=['C1736'], cross='E', exits={'28R': (turn(1719, -1, 0, 76), 9)}),
+ 'D.w': dict(line=R, hold=(1148, -84), links=['C1148'], cross='D', exits={'28R': (turn(1148, -1, 0, 76), 9)}),
+ 'K.w': dict(line=R, hold=(909, -84), links=['C909'], cross='K', exits={'28R': (turn(909, -1, 0, 76), 9)}),
  'E.n': dict(line=Lr, hold=(1656, 152), links=['mE'], cross='E.s'), 'T.n': dict(line=Lr, hold=(1262, 152), links=['mT'], cross='T.s'), 'D.n': dict(line=Lr, hold=(1148, 153), links=['mD'], cross='D.s'), 'K.n': dict(line=Lr, hold=(909, 153), links=['mK'], cross='K.s'), 'Q.n': dict(line=Lr, hold=(622, 143), links=['mQ'], cross='Q.s'),
  'E.s': dict(line=Lr, hold=(1562, 303), links=['B1530'], cross='E.n', exits={'28L': ([(1690, L28), (1636, L28 + 9), (1590, L28 + 34)], 19)}),
  'T.s': dict(line=Lr, hold=(1249, 303), links=['B1249'], cross='T.n', exits={'28L': (turn(1249, 1, L28, 76), 9)}),
@@ -134,6 +142,9 @@ for ei, e in enumerate(E):
         if ends: name_of[ref] = ends[0]; continue
         name = 'n' + ref; N[name] = q; edges.append((cur, name, e[2], e[3], list(bends))); bends = []; name_of[ref] = name; cur = name
     bends += pts[last+1:-1]; edges.append((cur, e[1], e[2], e[3], bends))
+# freight noses in from the lane by the hangar, business jets from the lane off C
+for ref, stop, h, span, area in (('X1', (1655, -470), 0, 52, 'cargo'), ('X2', (1655, -545), 0, 52, 'cargo'), ('S1', (838, -250), 0, 24, 'ga'), ('S2', (838, -285), 0, 24, 'ga'), ('S3', (838, -320), 0, 24, 'ga')):
+    stands[ref] = dict(stop=stop, heading=h, span=span, area=area); name_of[ref] = 'n' + ref
 r1 = lambda p: [round(v, 1) for v in p]; FT = .3048
 out = {'source': 'FAA NASR 26 Nov 2026 (public domain); (c) OpenStreetMap contributors, ODbL', 'bearing': round(F.bearing, 2),
  'runways': [

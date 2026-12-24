@@ -1,0 +1,23 @@
+// San Francisco's north side: freighters and private jets have both 28s between them and the runways they leave from.
+import { beforeAll, describe as group, expect, it } from 'vitest';
+
+process.env.AIRPORT = 'ksfo';
+const load = async () => ({ ...(await import('../src/sim/world.ts')), ...(await import('../src/sim/autopilot.ts')), ...(await import('../src/sim/scenario.ts')), exits: await import('../src/sim/exits.ts') });
+let m: Awaited<ReturnType<typeof load>>;
+beforeAll(async () => { m = await load(); }, 30000);
+
+group('the north side', () => {
+  it('sends its flights over the 28s, parks what lands, and every pilot stopped at a line says so', () => {
+    const w = new m.World({ ...m.SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, 4), a = new m.Autopilot(w), over = new Set<string>(), parked = new Set<string>(), left = new Set<string>(), mute = new Map<string, number>(), silent = new Set<string>();
+    while (w.time < 2100) {
+      w.step(); a.step(); if (w.over) w.keepOn();
+      for (const p of w.planes) {
+        if (/^(FDX|EJA)/.test(p.id)) { if (p.phase === 'crossing') over.add(p.id); if (p.arrival && p.phase === 'parked') parked.add(p.id); if (!p.arrival && p.phase === 'climb') left.add(p.id); }
+        // standing at a runway with nobody in the way, and the game does not count it as waiting
+        const stuck = p.phase === 'taxiOut' && p.v < 0.05 && !p.drive!.brakeFor && !p.blockedBy && p.drive!.stopAt - p.drive!.s < 1.6, was = mute.get(p.id) ?? 0;
+        mute.set(p.id, stuck && p.waiting === 0 ? was + m.STEP : 0); if (was > 5) silent.add(p.id);
+      }
+    }
+    expect([...silent]).toEqual([]); expect(over.size).toBeGreaterThan(1); expect(left.size).toBeGreaterThan(0); expect(parked.size).toBeGreaterThan(0);
+  }, 60000);
+});

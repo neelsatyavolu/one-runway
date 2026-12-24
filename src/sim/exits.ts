@@ -1,5 +1,5 @@
 // Which ways off the runway a landing plane can still make.
-import { CONNECTORS, direction, lineOf, onLine } from './network.ts';
+import { CONNECTORS, direction, LINES, lineOf, onLine, STANDS } from './network.ts';
 import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
 
@@ -24,12 +24,12 @@ export const farSide = (p: Plane): string | undefined => { const near = crossing
 /** Nearest first. */
 export function openExits(world: World, p: Plane, brake: number): Exit[] {
   const d = direction(p.rwy), l = lineOf(p.rwy);
-  const onGround = p.phase === 'rollout';
+  const onGround = p.phase === 'rollout', side = onLine(l, ...STANDS[p.stand]!.stop)[1] > 0 ? 1 : -1;
   const from = onGround ? onLine(l, p.x, p.z)[0] : l.thresholds[p.rwy]! + d * 480;
   const v = onGround ? p.v : p.type.approach - world.headwind;
   return Object.values(CONNECTORS).flatMap((c) => {
     const e = c.exits[p.rwy];
-    if (!e) return [];
+    if (!e || LINES.length > 1 && c.side !== side) return []; // with other runways about, only off to the gate's own side
     const at = onLine(l, ...e.path[0]!)[0], run = (at - from) * d - (onGround ? 15 : 40);
     if (run < 5) return [];
     const need = (v * v - e.speed ** 2) / (2 * run);

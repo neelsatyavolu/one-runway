@@ -67,5 +67,7 @@ const KSFO: readonly Line[] = [
   { code: 'CPA', call: 'Cathay', area: 'A/G', share: 1, heavy: true, types: [['b77w', 2]] },
   { code: 'CCA', call: 'Air China', area: 'G', share: 1, heavy: true, types: [['b77w', 1]] },
   { code: 'ANZ', call: 'New Zealand', area: 'G', share: 1, heavy: true, types: [['b789', 1]] },
+  { code: 'FDX', call: 'FedEx', area: 'cargo', share: 1, heavy: true, types: [['b763', 1]] },
+  { code: 'EJA', call: 'ExecJet', area: 'ga', share: 2, types: [['c68a', 2], ['e55p', 1]] },
 ];
 export const AIRLINES = CODE === 'ksfo' ? KSFO : KSAN;

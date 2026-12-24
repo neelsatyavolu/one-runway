@@ -62,7 +62,7 @@ float shown(float size) { return 1. - smoothstep(.2, .6, max(fwidth(vWorld.x), f
 
 export interface Patch {
   key: string; uniforms?: Record<string, IUniform>;
-  vertexPars?: string; vertex?: string; pars?: string; color?: string; surface?: string; normal?: string; emissive?: string;
+  vertexPars?: string; vertex?: string; pars?: string; color?: string; surface?: string; normal?: string; emissive?: string; shine?: string;
 }
 const put = (source: string, after: string, code: string) => source.replace(`#include <${after}>`, `#include <${after}>\n${code}`);
 
@@ -82,6 +82,7 @@ export function patch<T extends MeshStandardMaterial>(material: T, p: Patch): T 
     if (p.surface) f = put(f, 'metalnessmap_fragment', `{${p.surface}}`);
     if (p.normal) f = put(f, 'normal_fragment_maps', `{${p.normal}}`);
     if (p.emissive) f = put(f, 'emissivemap_fragment', `{${p.emissive}}`);
+    if (p.shine) f = put(f, 'lights_physical_fragment', `{${p.shine}}`);
     shader.fragmentShader = f;
   };
   material.customProgramCacheKey = () => p.key;

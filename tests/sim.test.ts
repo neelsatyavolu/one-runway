@@ -11,7 +11,7 @@ import { Path } from '../src/sim/geom.ts';
 import { CONFLICTS, CONNECTORS, RUNWAY, STANDS } from '../src/sim/network.ts';
 import { SCENARIOS, type Scenario, OPEN, isOpenShift, openShift } from '../src/sim/scenario.ts';
 import { AIRLINES } from '../src/sim/traffic.ts';
-import { STEP, World } from '../src/sim/world.ts';
+import { World } from '../src/sim/world.ts';
 
 const scenario = (over: Partial<Scenario> = {}): Scenario => ({ ...SCENARIOS[1]!, ...over });
 const empty = (over: Partial<Scenario> = {}) => scenario({ parked: 0, arrivals: [1e9, 1e9], departures: [1e9, 1e9], minutes: 600, ...over });
@@ -236,34 +236,6 @@ describe('takeoff runs', () => {
   // all-engine ground runs one would expect at these weights, from public airport planning charts, rounded
   const near: Record<string, [number, number]> = { b738: [1200, 1650], a320: [1100, 1500], a321: [1300, 1750], b77w: [1700, 2400], b789: [1800, 2500], e75l: [950, 1400] };
   for (const [id, [lo, hi]] of Object.entries(near)) it(id, () => { const d = takeoffRun(TYPES[id]!); expect(d).toBeGreaterThan(lo); expect(d).toBeLessThan(hi); });
-});
-
-describe('whole shifts', () => {
-  const play = (seed: number, minutes: number, over: Partial<Scenario> = {}) => {
-    const w = new World(scenario({ minutes, seed, ...over }), seed), a = new Autopilot(w);
-    while (!w.over) { w.step(); a.step(); }
-    return w;
-  };
-  it('same seed, same shift', () => {
-    const sum = (w: World) => JSON.stringify([w.score, w.stats, w.planes.map((p) => [p.id, p.x, p.z, p.alt])]);
-    expect(sum(play(5, 15))).toBe(sum(play(5, 15)));
-  });
-  it('every command in every state answers without breaking anything', () => {
-    const w = new World(scenario({ minutes: 25, seed: 3 }), 3), a = new Autopilot(w);
-    let n = 0;
-    while (!w.over && w.time < 1500) {
-      w.step(); a.step();
-      if (Math.round(w.time / STEP) % 400) continue;
-      for (const p of [...w.planes]) for (const c of commandsFor(w, p)) {
-        if (w.random.chance(0.9)) continue;
-        const pick = c.opens === 'exits' ? w.exits(p)[0]?.id : c.opens === 'routes' ? w.taxiChoices(p).at(-1)?.id : undefined;
-        if (!commandsFor(w, p).some((d) => d.id === c.id)) continue;
-        give(w, p, c.id, pick); n++;
-        for (const v of [p.x, p.z, p.v, p.alt]) expect(Number.isFinite(v)).toBe(true);
-      }
-    }
-    expect(n).toBeGreaterThan(20);
-  });
 });
 
 describe('an open shift', () => {

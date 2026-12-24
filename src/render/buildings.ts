@@ -41,8 +41,15 @@ const COLOR = /* glsl */ `
     if (kind > 1.5 && kind < 2.5) pane *= step(.13, mod(v, 3.8 * 9.) / 34.) * .5 + .5;
     if (kind > 2.5 && kind < 3.5) { // slab edge and rail in front of a shaded room
       float slab = stripe(v, 3.2, 0., .3), rail = stripe(v, 3.2, .3, 1.25) * step(.1, f.x) * step(f.x, .9); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.15, slab); pane *= 1. - .55 * rail; diffuseColor.rgb *= 1. - .3 * (1. - slab) * step(.1, f.x) * step(f.x, .9) * fade; }
-    if (kind > 3.5) { diffuseColor.rgb *= 1. - .2 * stripe(u, .6, 0., .12); float door = step(.3, f.x) * step(f.x, .74) * step(v, 4.6) * step(.35, hash12(vec2(id.x, 2.))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43) * (1. - .2 * stripe(v, .5, 0., .06)), door * fade); float band = step(6.2, v) * step(v, 7.2) * step(.55, hash12(vec2(id.x, 7.))); pane = band * .8; }
-    vec3 glass = vec3(.03, .043, .052) * (.6 + .9 * r); gPane = pane; gRoom = kind > .5 && kind < 1.5 ? vec2(floor(u / 3.6), id.y) : id;
+    if (kind > 4.5) { // a hangar for whole fleets: doors in leaves as high as a tail, a band of glass over them, ribbed sheeting above
+      float leaf = floor(u / 13.), bay = floor(u / 78.), at = fract(u / 78.) * 78., doors = step(v, 25.) * step(3., at) * step(at, 75.), glazed = step(18.5, v) * step(v, 22.5);
+      vec3 door = vec3(.36, .4, .43) * (.9 + .16 * hash12(vec2(leaf, 5.))) * (1. - .16 * stripe(u, 1.1, 0., .16) * shown(.6)) * (1. - .55 * stripe(u, 13., 0., .3)) * (1. - .3 * stripe(v, 6.2, 0., .16));
+      vec3 lights = vec3(.09, .12, .14) * (.7 + .6 * hash12(floor(vec2(u / 2.2, v / 2.)))); door = mix(door, lights, glazed * (1. - stripe(u, 2.2, 0., .16)) * (1. - stripe(v, 2., .5, .12)));
+      vec3 sheet = diffuseColor.rgb * (1. - .13 * stripe(u, .9, 0., .2) * shown(.5)) * (1. - .2 * stripe(v, 7.4, 0., .14)); sheet = mix(sheet, vec3(.035, .075, .19), step(28.2, v) * step(v, 31.6) * .9);
+      diffuseColor.rgb = mix(sheet, door, doors); diffuseColor.rgb *= 1. - .3 * smoothstep(24., 25., v) * (1. - smoothstep(25., 25.8, v)); pane = 0.; kind = 9.;
+    } else if (kind > 3.5) { diffuseColor.rgb *= 1. - .2 * stripe(u, .6, 0., .12); float door = step(.3, f.x) * step(f.x, .74) * step(v, 4.6) * step(.35, hash12(vec2(id.x, 2.))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .43) * (1. - .2 * stripe(v, .5, 0., .06)), door * fade); float band = step(6.2, v) * step(v, 7.2) * step(.55, hash12(vec2(id.x, 7.))); pane = band * .8; }
+    // from far off windows show the sky more than the room
+    vec3 glass = mix(vec3(.33, .37, .4), vec3(.03, .043, .052) * (.6 + .9 * r), .15 + .85 * fade); gPane = pane; gRoom = kind > .5 && kind < 1.5 ? vec2(floor(u / 3.6), id.y) : id;
     float close = (1. - smoothstep(.035, .13, max(w.x, w.y))) * step(kind, 3.5);
     if (close > 0.) { // from near by: frames, a sash, blinds let down to where each room likes them, and the shade of the opening
       float unit = kind > .5 && kind < 1.5 ? 1.8 : size.x * open.x, across = kind > .5 && kind < 1.5 ? fract(u / 1.8) : clamp((f.x - .5) / open.x + .5, 0., 1.), tall = size.y * open.y, up = clamp((f.y - .54) / open.y + .5, 0., 1.);
@@ -103,8 +110,8 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
     const hotel = !SFO && t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
-    const wall: RGB = hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
-    const area = plot(pts), kind = hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
+    const wall: RGB = SFO && plot(pts) > 20000 ? [0.5, 0.53, 0.55] : hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
+    const area = plot(pts), kind = SFO && area > 20000 ? 5 : hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
     if (t.pier) { b.tag = 9.01; b.prism(outset(pts, APRON), -7, DECK, [0.24, 0.22, 0.19], [0.36, 0.34, 0.3], i % 97); }
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
     if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }
@@ -119,7 +126,7 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   const g = b.build();
   const material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.8 }), {
     key: 'city', uniforms: { uNear: { value: near }, uMid: { value: mid } }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.; vec2 gRoom = vec2(0.);', color: COLOR,
-    surface: 'roughnessFactor = mix(roughnessFactor, .12, gPane); metalnessFactor = gPane * .35;',
+    surface: 'float sharpAt = 1. - smoothstep(900., 2600., length(vWorld - cameraPosition)); roughnessFactor = mix(roughnessFactor, mix(.55, .12, sharpAt), gPane); metalnessFactor = gPane * .35 * sharpAt;',
     emissive: `if (uDark > .01 && vSurf.x > -.5) { float r = hash12(gRoom + 11.);
       // floors are let and cleaned as a whole: most dark, a few lit from end to end, the rest here and there
       float level = hash12(vec2(gRoom.y, floor(gRoom.x / 40.) + 3.)), house = hash12(vec2(floor(gRoom.x / 90.), 17.)), share = (level < .4 ? .04 : level > .9 ? .85 : .3) * (.35 + 1.1 * house) * uWindows;

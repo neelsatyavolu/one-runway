@@ -1,4 +1,5 @@
 // Sun, sky, light, haze and fog for a time of day at San Diego.
+import { SFO } from './site.ts';
 import { Color, DirectionalLight, HemisphereLight, type PerspectiveCamera, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { BEARING } from '../sim/network.ts';
 import { LATITUDE } from './site.ts';
@@ -84,6 +85,6 @@ export class Weather {
     f.uFogColour.value.copy(new Color().setRGB(...l.air.fogColour));
     const thick = this.scenario.fog;
     f.uFog.value.set(thick > 0.5 ? 0.0021 * thick : 0, 75);
-    f.uHaze.value = 1.9e-5 + this.scenario.cloud * 1.8e-5;
+    f.uHaze.value = (SFO ? 4.2e-5 : 2.6e-5) + this.scenario.cloud * 1.8e-5; // the Bay is hazier than San Diego's shore
   }
 }
