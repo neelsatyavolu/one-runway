@@ -152,14 +152,14 @@ export class Airport implements View {
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
     a.ground.prepare(a.renderer, a.scene, a.camera); door.port1.close(); progress(1, 'Ready');
     const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
-    const late = (e: unknown): void => console.warn('the finest parts stay away', e), frame = (): Promise<unknown> => new Promise(requestAnimationFrame), { paint: lines, built: blocky } = a;
+    const late = (e: unknown): void => console.warn('the finest parts stay away', e), frame = (): Promise<unknown> => new Promise(requestAnimationFrame), { paint: lines, built: buildings } = a;
     // the thin parts of the buildings and the small marks on the ground, a little in each frame
-    const finest = async (): Promise<void> => {
-      if (lines) { lines.use(await fetchPaint(`${base}${WORLD}/paint.bin`)); shed(lines.mesh); a.rest.wake(); await frame(); }
-      if (blocky && blocks) for (const [i, t] of (await blocks.whole(`${base}${WORLD}/buildings.fine.bin`)).entries()) { shed(blocky.refine(i, t)); if (i % 4 === 3) await frame(); }
+    const thin = async (): Promise<void> => {
+      if (buildings && blocks) for (const [i, t] of (await blocks.whole(`${base}${WORLD}/buildings.fine.bin`)).entries()) { shed(buildings.refine(i, t)); if (i % 6 === 5) { a.rest.wake(); await frame(); } }
       a.rest.wake();
     };
-    void sharpen('field', kinds, false).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => finest().catch(late)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
+    const marked = async (): Promise<void> => { if (!lines) return; lines.use(await fetchPaint(`${base}${WORLD}/paint.bin`)); shed(lines.mesh); a.rest.wake(); };
+    void thin().catch(late).then(() => { void marked().catch(late); return sharpen('field', kinds, false); }).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
     return a;
   }
 

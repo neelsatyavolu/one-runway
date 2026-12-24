@@ -39,7 +39,8 @@ def there(p): p = np.asarray(p, float).reshape(-1, 3); q = ours(p[:, [0, 2]]); r
 stalls = json.load(open(BUILT + '/vectors.json'))['parking_stalls']; BAYS = there([s['pos'] for s in stalls])
 
 # ---- the roofs' pictures, half size, on one sheet
-SKIP = ('ring', 'pylons'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in os.environ.get('BRIDGES', '').split()]
+BRIDGES = '1-3 1-4 2-2 2-3 2-4 3-2 3-3 3-4'  # the raised roads round the terminals
+SKIP = ('ring', 'pylons'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in BRIDGES.split()]
 docs = {f: load(f) for f in files}; sheet, spots, x, y, tall = Image.new('RGB', (4096, 4096)), {}, 0, 0, 0
 for f in sorted(files, key=lambda f: -docs[f][2][0].size[1] if docs[f][2] else 0):
     if not docs[f][2]: continue
@@ -58,6 +59,11 @@ def width(at, part, n):
     return np.sort(hi - lo, 1)[:, 1], c
 def along(p, gap=1.): p = np.array(p).reshape(-1, 3); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]); f = np.arange(0, s[-1], gap); return np.stack([np.interp(f, s, p[:, k]) for k in (0, 1)], 1)
 RUN = cKDTree(np.concatenate([along(r['p']) for r in json.load(open(WORLD + '/rails.json'))['mover']]))
+TRACKS = json.load(open(WORLD + '/rails.json')); RAILS = cKDTree(np.concatenate([along(r['p']) for r in TRACKS['tracks']])); DECKS = json.load(open(BUILT + '/vectors.json'))['deck_roads']
+LANES = cKDTree(np.concatenate([along(there(d['path'])[:, [0, 2, 1]]) for d in DECKS])); HALF = np.concatenate([np.full(len(along(there(d['path'])[:, [0, 2, 1]])), d['width'] / 2) for d in DECKS])
+def road(pos, part, n):
+    """Which parts of a bridge belong to a road: near its line and not to the railways, whose decks src/render/viaducts.ts draws."""
+    far, i = LANES.query(pos[:, [0, 2]]); by = np.bincount(part, far < HALF[i] + 2.6, n) / np.bincount(part, minlength=n); rail = np.bincount(part, RAILS.query(pos[:, [0, 2]])[0] < 3.4, n) / np.bincount(part, minlength=n); return (by > .5) & (rail < .8)
 STREET = json.load(open(FLIGHTLINE + '/airports/sfo.structures.json'))['streets']; two = lambda *p: ours(np.array(p, float))  # sign gantries and fans; the game plants street lamps of its own
 OVERHEAD = shapely.union_all([shapely.LineString(two(g['from'], g['to'])).buffer(2.2) for g in STREET['gantries']] + [shapely.Point(two(p)[0]).buffer(5) for p in STREET['fans']['at']])
 GONE = [(-45, 590, 90, 700)]  # a scrap left standing of a shed pulled down since
@@ -68,6 +74,7 @@ for f in files:
         for p in doc['meshes'][node['mesh']]['primitives']:
             m = doc['materials'][p['material']]['name']
             if name == 'streets' and m == 'lamp_glow': continue
+            if '/bridges/' in f and m in ('rail', 'ground_street'): continue
             if m not in WHERE: print('left out', m, name); continue
             group, kind = WHERE[m]; a = p['attributes']; at, ix = read(a['POSITION']).astype(float), read(p['indices']).reshape(-1, 3).astype(int); uv = read(a['TEXCOORD_0']).astype(float) if 'TEXCOORD_0' in a else np.zeros((len(at), 2))
             if 'NORMAL' in a: no = read(a['NORMAL']).astype(float)
@@ -82,8 +89,10 @@ for f in files:
                 else: wall = connected_components(coo_matrix((np.ones(len(ix) * 2), (ix[:, [0, 1]].ravel(), ix[:, [1, 2]].ravel())), (len(at), len(at))), False)[1]; first = np.full(len(at), 1e9); np.minimum.at(first, wall, uv[:, 0]); uv[:, 0] -= (np.floor(first / 32 / 72) * 72 * 32)[wall]  # walls repeat every 72 m
                 assert abs(uv).max() < 32767, (name, m, abs(uv).max() / 32)
             size = np.digitize(-wide, [-s for s in SIZES]) if group != 2 else np.zeros(k, int)
+            if '/bridges/' in f:
+                own = road(pos, part, k); own |= (m in ('metal_white', 'facade_glass', 'roof_metal')) & (np.bincount(part, RAILS.query(pos[:, [0, 2]])[0], k) / np.bincount(part, minlength=k) > 5); mid[~own] = 1e6; print(name, m, int(own[part[ix[:, 0]]].sum()), 'of', len(ix), 'triangles')
             if name == 'streets': size = np.minimum(size, 2); mid[shapely.distance(OVERHEAD, shapely.points(mid[:, [0, 2]])) > 0] = 1e6
-            if name not in ('equipment', 'streets'):
+            if name not in ('equipment', 'streets') and '/bridges/' not in f:
                 tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
                 at3 = tri[t, 0] * (1 - r)[:, None] + tri[t, 1] * (r * (1 - w))[:, None] + tri[t, 2] * (r * w)[:, None]; i = np.floor(at3[:, [0, 2]] - AREA[:2]).astype(int); on = (i >= 0).all(1) & (i[:, 0] < TALL.shape[1]) & (i[:, 1] < TALL.shape[0]); np.maximum.at(TALL, (i[on, 1], i[on, 0]), at3[on, 1])
             made = np.full(len(pos), SOLID.index('tower_shell') if name == 'tower' and m == 'metal_white' else kind)

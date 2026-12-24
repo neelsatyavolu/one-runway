@@ -4,8 +4,8 @@ import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMateri
 import { patch } from './shared.ts';
 import { Builder, type RGB } from './solids.ts';
 
-/** `p` is x, z, height above ground, over and over; `n` lanes each way, or in all when one-way. */
-export interface Road { p: number[]; n: number; one: boolean; v: number }
+/** `p` is x, z, height above ground, over and over; `n` lanes each way, or in all when one-way. `s`: runs of corners, first and last, whose deck comes with the buildings. */
+export interface Road { p: number[]; n: number; one: boolean; v: number; s?: number[] }
 export type P3 = readonly [number, number, number];
 const CONCRETE: RGB = [0.46, 0.45, 0.42];
 
@@ -27,6 +27,12 @@ export function midline(r: Road, gap = 6): P3[] {
   for (const v of line) for (let pass = 0; pass < 10; pass++) { let before = v[0]!; for (let i = 1; i + 1 < m; i++) { const here = v[i]!; v[i] = (before + 2 * here + v[i + 1]!) / 4; before = here; } }
   return out.map((_, i) => [line[0]![i]!, line[1]![i]!, line[2]![i]!] as const);
 }
+/** What is left of a road to draw where its surveyed decks are left out. */
+export function undecked(r: Road): Road[] {
+  if (!r.s) return [r]; const out: Road[] = [], last = r.p.length / 3 - 1; let from = 0;
+  for (let i = 0; i <= r.s.length; i += 2) { const to = r.s[i] ?? last; if (to > from) out.push({ p: r.p.slice(from * 3, to * 3 + 3), n: r.n, one: r.one, v: r.v }); from = r.s[i + 1] ?? last; }
+  return out;
+}
 /** True where no road runs within `gap` metres. */
 export function offRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, gap: number): (x: number, z: number) => boolean {
   const pts = roads.flatMap((r) => midline(r, 3).filter(([x, z]) => inside(x, z)).map(([x, z]) => [x, z, (r.one ? r.n * 1.75 : r.n * 3.5) + gap] as const));
@@ -36,7 +42,7 @@ export function offRoads(roads: readonly Road[], inside: (x: number, z: number) 
 }
 export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, height: (x: number, z: number) => number): Group {
   const p: number[] = [], uv: number[] = [], size: number[] = [], up: number[] = [], nor: number[] = [], ix: number[] = [], b = new Builder(); b.tag = 0.6;
-  for (const r of roads) {
+  for (const r of roads.flatMap(undecked)) {
     const half = r.one ? r.n * 1.75 + 0.9 : r.n * 3.5 + 0.9, line = midline(r); let s = 0, sincePost = 9;
     const across = line.map((_, i) => { const a = line[Math.max(0, i - 1)]!, c = line[Math.min(line.length - 1, i + 1)]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / L, (c[0] - a[0]) / L] as const; });
     for (let i = 0; i + 1 < line.length; i++) {
