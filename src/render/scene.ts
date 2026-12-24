@@ -1,6 +1,8 @@
 // The 3D airport. Draws a Game; never changes it.
 import { freeze } from './quiet.ts';
 import { FieldPaint, fetchPaint } from './paintSfo.ts';
+import { Trains } from './trains.ts';
+import { type Rails, viaducts } from './viaducts.ts';
 import { shareAll } from './share.ts';
 import { Structures, fetchStructures } from './structures.ts';
 import { type CarParks, carParks } from './carParks.ts';
@@ -51,7 +53,7 @@ import { type Scatter, sides, sight } from './scatter.ts';
 import { shed } from './shed.ts';
 import { stores } from './stores.ts';
 import { grove } from './grove.ts';
-import { beds, hedges, trees } from './trees.ts';
+import { beds, hedges, northern, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
 
@@ -81,7 +83,7 @@ export class Airport implements View {
   private height: (x: number, z: number) => number = () => 0;
   private readonly bridges = new JetBridges();
   private tower: Object3D | null = null; private built: Structures | null = null;
-  private cars: Cars | null = null; private sailing: Sailing | null = null;
+  private cars: Cars | null = null; private sailing: Sailing | null = null; private trains: Trains | null = null;
   private lights: AirfieldLights | null = null;
   private readonly routes = new RouteLines(); private scatters: Scatter[] = []; private parcels: Parcel[] = [];
   private spots = new Map<string, Spot>();
@@ -106,15 +108,16 @@ export class Airport implements View {
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     const movers = new Set(a.scene.children); // the sun, the sky and the smoke
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 20.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 21.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean) => step(picture(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour, max));
-    const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots] = await Promise.all([
+    const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots, rails] = await Promise.all([
       SFO ? step(fetchPaint(`${base}${WORLD}/paint.bin`)) : null, SFO ? pic('wear', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs', true) : null,
       step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near', true), pic(matchMedia('(pointer: coarse)').matches ? 'mid.small' : 'mid', true), pic('far', true), pic('mask', false), pic('mask-far', false), pic('field', false), pic('detail', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
       step(get(`${base}${WORLD}/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
       step(get(`${base}${WORLD}/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
       step(SFO ? Promise.resolve([] as number[]) : get(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
       step(get(`${base}${WORLD}/lots.json`).then((r) => found<CarParks>(r)).catch((): CarParks => ({ lots: [], cars: [] }))),
+      SFO ? step(get(`${base}${WORLD}/rails.json`).then((r) => found<Rails>(r)).catch(() => null)) : null,
     ]);
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
@@ -130,10 +133,10 @@ export class Airport implements View {
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
     await rest(); a.cars = new Cars(roads, height, share(0.4, 1), SFO ? [] : [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
-    await rest(); a.scene.add(newRoads(roads, around, height)); if (!SFO) a.scene.add(portalMesh(portals(roads, CAR_PARK)), newRoads(YARD_ROADS, () => true, height));
+    await rest(); a.scene.add(newRoads(roads, around, height)); if (rails) { a.trains = new Trains(rails, height); movers.add(a.trains.group); a.scene.add(viaducts(rails, height), a.trains.group); } if (!SFO) a.scene.add(portalMesh(portals(roads, CAR_PARK)), newRoads(YARD_ROADS, () => true, height));
     await rest(); if (!SFO) a.scene.add(yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings));
     await rest(); const planted = SFO ? [] : [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
-    await rest(); a.scatters = [...homes(estate, height, share(0.5, 1)), ...boats, ...lotsIn.cars, ...(SFO ? stores(things.stores ?? [], height, share(0.4, 1)) : []), ...(SFO ? [...grove(things.grove ?? [], height, share(0.6, 1)), boulders(things.banks ?? [], height, share(0.5, 1))] : [hedges(bushes, height, share(0.5, 1))]), ...trees([...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
+    const wild = SFO ? northern([...things.trees, ...yardTrees(estate, height)]) : null; await rest(); a.scatters = [...homes(estate, height, share(0.5, 1)), ...boats, ...lotsIn.cars, ...(SFO ? stores(things.stores ?? [], height, share(0.4, 1)) : []), ...(SFO ? [...grove([...(things.grove ?? []), ...wild!.pines], height, share(0.6, 1)), boulders(things.banks ?? [], height, share(0.5, 1))] : [hedges(bushes, height, share(0.5, 1))]), ...trees(wild ? wild.round : [...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1), wild ? 0.96 : undefined), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); const posts = lampPosts(lamps); a.scatters.push(posts); a.scene.add(posts.group);
     a.sailing = new Sailing(); a.scene.add(a.sailing.group); for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) freeze(o);
     shareAll(a.scene); a.scene.updateMatrixWorld(); a.parcels = [mesh, ...a.scene.children.filter((o) => !movers.has(o) && o !== mesh && o !== a.sailing!.group && o !== a.routes.group).flatMap((o) => { const l: Mesh[] = []; o.traverse((m) => { if ('isMesh' in m) l.push(m as Mesh); }); return l; })].flatMap((m) => Parcel.of(m, m === mesh ? 1 : 3) ?? []);
@@ -187,7 +190,7 @@ export class Airport implements View {
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     c.updateMatrixWorld(); const planes = sides(c), cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     const moved = game.paused ? 0 : dt * game.speed;
-    this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
+    this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.trains?.update(moved); 
     const detail = pixels * STEPS[this.rung]!.detail, sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
     const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
     this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio(), planes, cast ?? { x: 0, z: 0 });

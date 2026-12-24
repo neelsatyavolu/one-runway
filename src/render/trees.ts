@@ -46,13 +46,20 @@ function palm(fine: boolean, least = false, full = false, tiny = false): BufferG
   }
   return b.build();
 }
+const PALMY = 0.55;
 /** Palms this near the terminals are date palms, with thick trunks and full heads. */
 const NEAR = (x: number, z: number) => x > -250 && x < 2300 && z > 330 && z < 1000;
 export const treeMaterial = (): MeshStandardMaterial => patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.5, side: 2 }), { key: 'trees', color: `if (vColor.a < 1.5 || vColor.a > 2.5) { diffuseColor.rgb *= .72 + .6 * texture2D(uNoise, vWorld.xz / 9. + vWorld.y / 5.).r; vec3 side = pow(abs(normalize(vWorldN)), vec3(3.)); side /= side.x + side.y + side.z; float near = shown(.35), leaf = texture2D(uNoise, vWorld.zy / 1.7).r * side.x + texture2D(uNoise, vWorld.xz / 1.7).r * side.y + texture2D(uNoise, vWorld.xy / 1.7).r * side.z, twig = texture2D(uNoise, vWorld.zy / .43).r * side.x + texture2D(uNoise, vWorld.xz / .43).r * side.y + texture2D(uNoise, vWorld.xy / .43).r * side.z; diffuseColor.rgb *= mix(1., .35 + 1.3 * smoothstep(.25, .8, leaf * .55 + twig * .45), .35 + .6 * near); float rim = 1. - abs(dot(normalize(vWorldN), normalize(cameraPosition - vWorld))); if (vColor.g > vColor.r * 1.3 && vColor.r < .14 && shown(.8) > .3 && texture2D(uNoise, vec2(vWorld.x + vWorld.y * .7, vWorld.z - vWorld.y * .9) / 5.1).r > 1. - .62 * rim) discard; } ${LEAVES}`, normal: 'if (!gl_FrontFacing && (vColor.a < 1.5 || vColor.a > 2.5)) normal = -normal;' });
-export function trees(list: readonly number[], palms: readonly number[], share: number): Scatter[] {
+/** San Diego is one tree in three a palm; round San Francisco Bay most of those are pines and cypresses, handed on as x, z, height, 1. */
+export function northern(list: readonly number[]): { round: number[]; pines: number[] } {
+  const round: number[] = [], pines: number[] = [];
+  for (let i = 0; i < list.length; i += 3) { const r = Math.sin(i * 12.9); if (r <= PALMY || r > 0.985) round.push(list[i]!, list[i + 1]!, list[i + 2]!); else pines.push(list[i]!, list[i + 2]!, 8 + 9 * Math.abs(Math.sin(i * 7.3)), 1); }
+  return { round, pines };
+}
+export function trees(list: readonly number[], palms: readonly number[], share: number, palmy = PALMY): Scatter[] {
   const material = treeMaterial();
   const o = new Object3D(), tint = new Color(), sets: [number, number, number][][] = [[], [], []];
-  for (let i = 0; i < list.length; i += 3) { if ((i / 3) % 100 / 100 > share) continue; sets[Math.sin(i * 12.9) <= 0.55 ? 0 : NEAR(list[i]!, list[i + 2]!) ? 2 : 1]!.push([list[i]!, list[i + 1]!, list[i + 2]!]); }
+  for (let i = 0; i < list.length; i += 3) { if ((i / 3) % 100 / 100 > share) continue; sets[Math.sin(i * 12.9) <= palmy ? 0 : NEAR(list[i]!, list[i + 2]!) ? 2 : 1]!.push([list[i]!, list[i + 1]!, list[i + 2]!]); }
   for (let i = 0; i < palms.length; i += 3) sets[2]!.push([palms[i]!, palms[i + 1]!, palms[i + 2]!]);
   const plainPalm = palm(false), leastPalm = palm(false, true), shapes: Level[][] = [
     [{ shape: leafyCrown(), from: 105 }, { shape: crown(true), from: 34 }, { shape: crown(false), from: 17 }, { shape: crown(false, true), from: 7 }, { shape: crown(false, true, true), from: 3.6 }, { shape: speck(), from: 0 }],

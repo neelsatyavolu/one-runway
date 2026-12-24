@@ -1,4 +1,4 @@
-"""The airport's buildings from the Flightline model, for the browser: public/world-sfo/roofs.webp and, by way of pack.mjs, buildings.bin.
+"""The airport's buildings from the Flightline model, for the browser: public/world-sfo/roofs.webp and, by way of pack.mjs, buildings.bin (after rails.py).
 Every loose part is sized, so that a far building is drawn without its handrails. Positions are 1/64 m from the middle of a tile of about 512 m.
 Usage: FLIGHTLINE= BUILT=<its data/build/SFO> structures.py <folder for the raw arrays>   (needs numpy, scipy, shapely, Pillow)"""
 import glob, io, json, os, struct, sys
@@ -7,6 +7,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from ground import DATA, FLIGHTLINE, GAME, KINDS, SHIFT, TURN, WIDE, ours
 BUILT = os.environ['BUILT']; OUT = sys.argv[1]; WORLD = GAME + '/public/world-sfo'
 TILE, STEP, AREA = 512, 64, (-1500, -1500, 3900, 2700)
@@ -55,6 +56,8 @@ def width(at, part, n):
     m = np.stack([np.bincount(part, d[:, i] * d[:, j], n) for i in range(3) for j in range(3)], 1).reshape(n, 3, 3); axes = np.linalg.eigh(m)[1]
     along = np.einsum('nk,nkj->nj', d, axes[part]); lo = np.full((n, 3), 1e9); hi = -lo; np.minimum.at(lo, part, along); np.maximum.at(hi, part, along)
     return np.sort(hi - lo, 1)[:, 1], c
+def along(p, gap=1.): p = np.array(p).reshape(-1, 3); s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p[:, :2], axis=0).T))]); f = np.arange(0, s[-1], gap); return np.stack([np.interp(f, s, p[:, k]) for k in (0, 1)], 1)
+RUN = cKDTree(np.concatenate([along(r['p']) for r in json.load(open(WORLD + '/rails.json'))['mover']]))
 GONE = [(-45, 590, 90, 700)]  # a scrap left standing of a shed pulled down since
 count = 0; DICE = np.random.default_rng(7)
 for f in files:
@@ -86,6 +89,7 @@ for f in files:
                 lo = np.full((k, 3), 1e9); hi = -lo; np.minimum.at(lo, part, pos); np.maximum.at(hi, part, pos)
                 held = [((BAYS > lo[j] - 1.5) & (BAYS < hi[j] + 1.5)).all(1).sum() > 5 for j in range(k)]; made = np.array(held)[part].astype(int)
             for x0, z0, x1, z1 in GONE: mid[(mid[:, 0] > x0) & (mid[:, 0] < x1) & (mid[:, 2] > z0) & (mid[:, 2] < z1)] = 1e6
+            if name == 'airtrain-parked': mid[RUN.query(mid[:, [0, 2]])[0] < 2.2] = 1e6  # the trains that stand on the line itself run now: src/render/trains.ts
             tile = np.floor(mid[:, [0, 2]] / TILE).astype(int); own = part[ix[:, 0]]
             keep = (mid[:, 0] > AREA[0]) & (mid[:, 0] < AREA[2]) & (mid[:, 2] > AREA[1]) & (mid[:, 2] < AREA[3])
             for t in np.unique(tile[keep], axis=0):
