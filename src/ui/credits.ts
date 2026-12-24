@@ -23,7 +23,7 @@ CODE
 three.js, MIT License.
 
 FLIGHTS
-Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from each airport's public flight board of December 23, 2026. San Francisco's overseas flights are from its boards of December 23 and 24; the few due between 7:40 and 11:30 in the morning are missing. San Diego's cargo and private flights are made up.
+Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Each arrival lands when that flight usually did that month. Public domain. Airlines missing from those records, and the gates each airline uses, come from each airport's public flight board of December 23, 2026. San Francisco's overseas flights are from its boards of December 23 and 24; the few due between 7:40 and 11:30 in the morning are missing. San Diego's cargo and private flights are made up.
 
 SOUND
 Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard.

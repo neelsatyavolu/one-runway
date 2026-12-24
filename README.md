@@ -85,7 +85,7 @@ To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/call
 
 ## Flights and voices
 
-`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). For a few new words, record only those and join them on with `tools/voices_add.py`. A test fails when a line has no recording.
+`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. Then run `tools/landings.py`: it adds when each arrival usually touches down, from a month of the same records. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). For a few new words, record only those and join them on with `tools/voices_add.py`. A test fails when a line has no recording.
 
 `tools/build_arrivals.py` turns the FAA's published procedures (CIFP) into the ways in, `data/<airport>/arrivals.json`. `tools/stand_wheels.py` puts every wheel of the plane models on the ground: run it after `tools/import_fleet.py`, then check with `node tools/wheels.mjs`.
 

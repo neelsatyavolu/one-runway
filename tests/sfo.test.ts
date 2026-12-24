@@ -103,7 +103,7 @@ group('the day', () => {
 group('the A380s', () => {
   const big = () => m.FLIGHTS.filter((f) => f.type === 'a388');
   it('are the day\'s real ones, with wake and a name of their own', () => {
-    expect(big().map((f) => `${f.id} ${f.city} ${Math.floor(f.at / 3600)}:${String((f.at / 60) % 60).padStart(2, '0')}`)).toEqual(['UAE225 Dubai 13:35', 'BAW285 London 14:55', 'UAE226 Dubai 15:40', 'BAW284 London 17:25']);
+    expect(big().map((f) => `${f.id} ${f.city} ${Math.floor(f.gate / 3600)}:${String((f.gate / 60) % 60).padStart(2, '0')}`)).toEqual(['UAE225 Dubai 13:35', 'BAW285 London 14:55', 'UAE226 Dubai 15:40', 'BAW284 London 17:25']);
     expect(m.words.callsign('UAE226')).toBe('Emirates two twenty-six super'); expect(wakeMiles('super', 'large')).toBe(7); expect(wakeSeconds('super', 'heavy')).toBe(180);
   });
   // one hour or less around each, so that they can be watched one by one

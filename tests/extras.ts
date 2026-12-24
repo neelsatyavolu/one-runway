@@ -8,8 +8,10 @@ import { World } from '../src/sim/world.ts';
 
 const DAY = 86400, near = (a: number, b: number) => Math.abs(((((a - b + DAY / 2) % DAY) + DAY) % DAY) - DAY / 2);
 const open = { ...SCENARIOS.find((s) => s.id === 'open-shift')!, lives: Infinity, asScheduled: true };
-const longest = (all: readonly Flight[], arrival: boolean) => { const t = all.filter((f) => f.arrival === arrival && f.at > 6.5 * 3600 && f.at < 23 * 3600).map((f) => f.at).sort((a, b) => a - b); return Math.max(...t.slice(1).map((x, i) => x - t[i]!)) / 60; };
 export function extras(busy: number): void {
+  // waits while plenty goes the other way are left alone
+  const quiet = (at: number) => FLIGHTS.filter((q) => near(q.at, at) <= 480).length < busy;
+  const longest = (all: readonly Flight[], arrival: boolean) => { const t = all.filter((f) => f.arrival === arrival && f.at > 6.5 * 3600 && f.at < 23 * 3600).map((f) => f.at).sort((a, b) => a - b); return Math.max(...t.slice(1).map((x, i) => (quiet((x + t[i]!) / 2) ? x - t[i]! : 0))) / 60; };
   it('have numbers of their own, and planes that are painted', () => {
     const real = new Set(FLIGHTS.map((f) => f.id)), painted = JSON.parse(readFileSync('public/liveries/index.json', 'utf8')) as Record<string, Record<string, unknown>>;
     expect(new Set(EXTRAS.map((f) => f.id)).size).toBe(EXTRAS.length); for (const f of EXTRAS) { expect(real.has(f.id), f.id).toBe(false); expect(painted[f.type]?.[f.paint], `${f.paint} ${f.type}`).toBeDefined(); }
@@ -28,5 +30,10 @@ export function extras(busy: number): void {
     const s = snapshot(new World({ ...open, start: 5.5 * 3600 }, 1)), nodes = s.nodes.map((n) => (n.k === 'object' && n.of === 'Queue' ? { ...n, v: { ...n.v, list: n.v.list } } : n));
     for (const n of nodes) if (n.k === 'object' && n.of === 'Queue') { const list = nodes[(n.v.list as { r: number }).r] as { k: 'list'; v: { r: number }[] }; list.v = list.v.filter((r) => !(nodes[r.r] as { id?: string }).id?.startsWith('extra:')); }
     const w = restore({ ...s, nodes })!, ids = new Set(EXTRAS.map((f) => f.id)); let seen = 0; for (let i = 0; i < 40 * 60 * 20 && !seen; i++) { w.step(); if (w.over) w.keepOn(); seen += w.planes.filter((p) => ids.has(p.id)).length; } expect(seen).toBeGreaterThan(0);
+  }, 60000);
+  it('may have changed since a shift was saved', () => {
+    const w = new World({ ...open, start: 6 * 3600 }, 2); for (let i = 0; i < 40 * 60 * 20 && !w.planes.some((p) => EXTRAS.some((f) => f.id === p.id)); i++) { w.step(); if (w.over) w.keepOn(); }
+    const s = snapshot(w), nodes = s.nodes.map((n) => (n.k === 'fixed' && n.id.startsWith('extra:') ? { ...n, id: `${n.id}-gone` } : n)), back = restore({ ...s, nodes })!; expect(back).not.toBeNull();
+    for (let i = 0; i < 20 * 60 * 20; i++) { back.step(); if (back.over) back.keepOn(); } expect(restore(snapshot(back))).not.toBeNull();
   }, 60000);
 }

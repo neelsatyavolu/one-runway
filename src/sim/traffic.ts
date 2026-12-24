@@ -15,9 +15,9 @@ import type { World } from './world.ts';
 export { AIRLINES };
 export const airline = (code: string): Line => AIRLINES.find((a) => a.code === code)!;
 
-export interface Flight { id: string; paint: string; type: string; at: number; arrival: boolean; city: string; then: string; /** Made up. */ extra?: true }
-type Row = [string, string, string, number, number, string, string];
-const flight = ([id, paint, type, at, arr, city, then]: Row): Flight => ({ id, paint, type, at: at * 60, arrival: arr === 1, city, then });
+export interface Flight { id: string; paint: string; type: string; /** Seconds of the day: when it touches down, or leaves its gate. */ at: number; /** And when the timetable has it at the gate. */ gate: number; arrival: boolean; city: string; then: string; /** Made up. */ extra?: true }
+type Row = [string, string, string, number, number, string, string, number?];
+const flight = ([id, paint, type, at, arr, city, then, early = 0]: Row): Flight => ({ id, paint, type, at: ((at - early + 1440) % 1440) * 60, gate: at * 60, arrival: arr === 1, city, then });
 export const FLIGHTS: readonly Flight[] = (timetable.flights as Row[]).map(flight);
 /** Flights that are not real, for the hours when few are. They only fly by the timetable. */
 export const EXTRAS: readonly Flight[] = (extras.flights as Row[]).map((r) => ({ ...flight(r), extra: true }));
@@ -51,8 +51,8 @@ const LEAD = 450;
 export class Queue {
   private list: readonly Flight[]; private readonly arrivals: boolean; private readonly gone = new Map<Flight, number>();
   constructor(arrivals: boolean, from: number) { this.arrivals = arrivals; const all = ALL.filter((f) => f.arrival === arrivals); this.list = [...all.filter((f) => f.at >= from), ...all.filter((f) => f.at < from)]; }
-  /** A shift saved before there were made-up flights gets them too. */
-  complete(): void { this.list = [...new Set([...this.list, ...EXTRAS.filter((f) => f.arrival === this.arrivals)])]; }
+  /** A saved shift gets the made-up flights there are now. */
+  complete(): void { this.list = [...FLIGHTS, ...EXTRAS].filter((f) => f.arrival === this.arrivals); }
   /** The next one that fits, and takes it off the list. */
   take(time: number, clock: number | null, fits: (f: Flight) => boolean = () => true): Flight | null {
     const f = this.ahead(time, clock).find(fits) ?? null; if (f) this.gone.set(f, time); return f;

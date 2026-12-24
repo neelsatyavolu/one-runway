@@ -25,6 +25,8 @@ near = lambda a, b: abs((a - b + 720) % 1440 - 720)
 rows = [r for r in csv.DictReader(open(sys.argv[1], encoding='latin1')) if r['FlightDate'] == DAY]
 for name, at in PORTS.items():
     r_, real = random.Random(at['seed']), json.load(open(ROOT / f'data/{name}/timetable.json'))['flights']
+    for f in real:
+        if f[4] == 1: f[3] = (f[3] - f[7]) % 1440  # when it lands, not when it should be at the gate
     # how far the clocks at both ends move during the flight, by city and direction
     number, moves = {}, {}
     for r in rows:

@@ -29,7 +29,7 @@ export interface Snapshot { version: number; airport: string; map: string; nodes
 
 /** Tells one drawing of the airport and its timetable from another: planes on ways that have moved cannot go on. */
 export const mapMark = (): string => {
-  let n = 7; const s = JSON.stringify([NODES, EDGES.map((e) => [e.a, e.b, e.points, e.span]), CONNECTORS, STANDS, FLIGHTS.length, FLIGHTS.map((f) => f.id + f.at)]);
+  let n = 7; const s = JSON.stringify([NODES, EDGES.map((e) => [e.a, e.b, e.points, e.span]), CONNECTORS, STANDS, FLIGHTS.length, FLIGHTS.map((f) => f.id + f.gate)]);
   for (let i = 0; i < s.length; i++) n = (Math.imul(n, 31) + s.charCodeAt(i)) | 0; return `${VERSION}:${n}`;
 };
 
@@ -62,7 +62,7 @@ export function restore(s: Snapshot): World | null {
   const build = (i: number): object => {
     const n = s.nodes[i]!;
     switch (n.k) {
-      case 'fixed': { const o = NAMED.get(n.id); if (!o) throw new Error(`${n.id} is gone`); return (made[i] = o); }
+      case 'fixed': { const o = NAMED.get(n.id) ?? (n.id.startsWith('extra:') ? {} : undefined); /* a made-up flight that is no longer among them */ if (!o) throw new Error(`${n.id} is gone`); return (made[i] = o); }
       case 'raw': return (made[i] = n.v.slice());
       case 'list': { const o: unknown[] = []; made[i] = o; for (const v of n.v) o.push(get(v)); return o; }
       case 'set': { const o = new Set(); made[i] = o; for (const v of n.v) o.add(get(v)); return o; }
