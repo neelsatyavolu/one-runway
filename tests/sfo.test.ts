@@ -1,0 +1,49 @@
+// San Francisco: another airport is another set of data, chosen before anything is loaded.
+import { beforeAll, describe as group, expect, it } from 'vitest';
+import voices from '../public/voices-sfo/index.json';
+
+process.env.AIRPORT = 'ksfo';
+const load = async () => ({
+  net: await import('../src/sim/network.ts'), ...(await import('../src/sim/world.ts')), ...(await import('../src/sim/autopilot.ts')), ...(await import('../src/sim/scenario.ts')), ...(await import('../src/sim/traffic.ts')),
+  ...(await import('../src/sim/forecast.ts')), words: await import('../src/audio/phrases.ts'), clear: await import('../src/render/clear.ts'), site: await import('../src/render/site.ts'), lights: await import('../src/render/lights.ts'), tell: await import('../src/ui/describe.ts'), game: await import('../src/game.ts'),
+});
+let m: Awaited<ReturnType<typeof load>>;
+beforeAll(async () => { m = await load(); }, 30000);
+
+group('the airport', () => {
+  it('has four runways in two crossing pairs', () => {
+    expect(m.net.LINES.map((l) => l.id).sort()).toEqual(['01L/19R', '01R/19L', '10L/28R', '10R/28L']);
+    for (const l of m.net.LINES) expect(m.net.crossings(l)).toHaveLength(2);
+    expect(m.net.lineNamed('10L/28R').length / 0.3048).toBeCloseTo(11856, -2);
+  });
+  it('lands on the 28s and leaves from the 01s, as on most days', () => { const f = m.net.FLOWS.west!; expect([...f.arrive].sort()).toEqual(['28L', '28R']); expect(f.depart).toEqual(expect.arrayContaining(['01L', '01R'])); });
+  it('has its gates on paving, clear of each other', () => { for (const s of Object.values(m.net.STANDS)) expect(m.clear.paved(...s.stop), s.id).toBe(true); });
+  it('has no light mast where a wing goes', () => { for (const [x, , z] of m.lights.MASTS) expect(m.clear.clearOfWings(x, z, 3), `${x},${z}`).toBe(true); });
+});
+
+group('the day', () => {
+  it('is busier than a thousand flights, most of them United and SkyWest', () => {
+    expect(m.FLIGHTS.length).toBeGreaterThan(1000);
+    expect(m.FLIGHTS.filter((f) => /^(UAL|SKW)/.test(f.id)).length / m.FLIGHTS.length).toBeGreaterThan(0.5);
+  });
+  it('plays every shift without two planes touching, and says nothing nobody recorded', () => {
+    const { bank, pieces } = m.words;
+    for (const s of m.SCENARIOS) {
+      const w = new m.World({ ...s, minutes: Infinity, lives: Infinity }), pilot = new m.Autopilot(w);
+      for (let i = 0; i < 12 * 60 * 20; i++) { w.step(); pilot.step(); if (i % 400 === 0) for (const p of w.planes) expect(Object.values(m.tell.describe(p)).join(' ')).not.toMatch(/NaN|undefined|\.[ns]\b/); }
+      expect(w.over, s.id).not.toBe('crash'); expect(w.stats.landed + w.stats.departed, s.id).toBeGreaterThan(5);
+      expect(new Set(w.uses.filter((u) => u.kind === 'depart').map((u) => u.line)).size, s.id).toBeGreaterThan(1);
+      for (const l of w.radio) { const p = pieces(l.text, l.from, l.plane); expect(p, l.text).not.toBeNull(); for (const q of p!) if (!q.flight) expect(bank(l.from).has(q.key), `${l.text}: ${q.key}`).toBe(true); }
+    }
+  }, 60000);
+  it('has every flight and word recorded', () => {
+    const { banks, flights } = voices as unknown as { banks: Record<string, Record<string, number[]>>; flights: Record<string, number[][]> };
+    for (const b of m.words.BANKS) for (const k of m.words.bank(b.side).keys()) expect(banks[b.voice]?.[k], `${b.voice} ${k}`).toBeDefined();
+    for (const id of m.words.CALLSIGNS) expect(flights[id], id).toHaveLength(3);
+  });
+  it('offers an arrival on either runway its exits', () => {
+    const g = new m.game.Game(m.SCENARIOS.find((s) => s.id === 'sfo-golden-hour')!), seen = new Set<string>(), pilot = new m.Autopilot(g.world);
+    for (let i = 0; i < 9 * 60 * 20 && seen.size < 2; i++) { g.world.step(); pilot.step(); const p = g.world.planes.find((q) => q.phase === 'final' && !seen.has(q.rwy)); if (!p) continue; g.select(p.id); g.run('exit'); expect(g.menu?.items.length ?? 1).toBeGreaterThan(0); seen.add(p.rwy); }
+    expect([...seen].sort()).toEqual(['28L', '28R']);
+  }, 30000);
+});

@@ -1,4 +1,5 @@
 // The card beside the chosen plane: what it is doing, what you can tell it, and its routes.
+import { LINES } from '../sim/network.ts';
 import type { Game } from '../game.ts';
 import { advised, type Fit } from '../sim/forecast.ts';
 import { KT } from '../sim/aircraft.ts';
@@ -11,6 +12,8 @@ import { type Box, type Side, holds, nearestOn, onEdge, placeCard, within } from
 
 const STANDING: ReadonlySet<string> = new Set(['gate', 'parked', 'ready', 'roll', 'rollout']); // the last two already show it
 
+/** Down or not yet out: no runway to name. */
+const AT_GATE: ReadonlySet<string> = new Set(['gate', 'parked', 'push', 'taxiIn', 'climb']);
 export class Card {
   readonly root = h('div.card', { role: 'dialog', 'aria-label': 'Selected plane', hidden: true });
   /** Beside its plane, rather than docked at an edge or lying at the bottom. */
@@ -44,7 +47,7 @@ export class Card {
   private write(p: Plane): void {
     const d = describe(p);
     text(this.name, `${p.arrival ? '▼' : '▲'} ${p.id}`); text(this.type, p.type.name); text(this.state, d.side ? `${d.state}, ${d.side.replace(/^(Not cleared|Cleared|No route)$/, (s) => s.toLowerCase())}` : d.state); text(this.figure, d.figure);
-    text(this.speed, [p.city && `${p.arrival ? 'From' : 'To'} ${p.city}`, !STANDING.has(p.phase) && `${Math.round(p.v / KT)} kt`].filter(Boolean).join(' · '));
+    text(this.speed, [p.city && `${p.arrival ? 'From' : 'To'} ${p.city}`, LINES.length > 1 && !AT_GATE.has(p.phase) && `Rwy ${p.rwy}`, !STANDING.has(p.phase) && `${Math.round(p.v / KT)} kt`].filter(Boolean).join(' · '));
     cls(this.root, 'dep', !p.arrival); cls(this.root, 'wants', d.wants);
     text(this.follow, this.view.following === p.id ? 'Stop following' : 'Follow');
   }

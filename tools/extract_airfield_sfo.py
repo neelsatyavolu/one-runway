@@ -21,7 +21,7 @@ stands = [LineString([net['nodes'][s['node']], s['stop']]).buffer(24) for s in n
 base = unary_union(aprons + ways + ours)
 # between a pier and its lane it is all concrete, though the map leaves strips open
 ramp = box(400, 440, 1720, 1720); inner = Polygon([(985, 745), (1270, 745), (1395, 870), (1395, 1140), (1175, 1140), (1000, 1230), (880, 1075), (840, 930), (965, 890)])
-field = unary_union([base, unary_union([base.intersection(ramp), *stands]).buffer(34).buffer(-34)]).difference(inner)
+field = unary_union([base, unary_union([base.intersection(ramp), *stands]).buffer(34).buffer(-34)]).difference(inner.difference(unary_union(stands)))
 field = unary_union([field.buffer(6).buffer(-12).buffer(6), *run]).difference(houses.buffer(.3)).simplify(.5)
 parts = [p for p in getattr(field, 'geoms', [field]) if p.area > 400]
 out, small = [], 0
@@ -29,7 +29,6 @@ for p in parts:
     # rings with holes are cut in slices, so every outline is a plain one
     if not p.interiors: out.append(p); continue
     q = Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 60]); x0, z0, x1, z1 = q.bounds; out.append(q)
-rings = [[round(v, 1) for v in c] for c in []]
 pave = []
 for p in out: pave.append([[round(x, 1), round(z, 1)] for x, z in p.exterior.coords[:-1]])
 holes = [[[round(x, 1), round(z, 1)] for x, z in h.coords[:-1]] for p in out for h in p.interiors]

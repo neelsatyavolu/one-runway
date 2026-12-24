@@ -3,7 +3,7 @@ import { CODE } from './sim/airport.ts';
 import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
 import { Autopilot } from './sim/autopilot.ts';
 import type { P2 } from './sim/geom.ts';
-import { CONNECTORS } from './sim/network.ts';
+import { CONNECTORS, called } from './sim/network.ts';
 import type { Plane } from './sim/plane.ts';
 import { type Choice, type Route, routePoints } from './sim/routes.ts';
 import type { Scenario } from './sim/scenario.ts';
@@ -114,10 +114,10 @@ export class Game {
   private items(kind: MenuKind, p: Plane): MenuItem[] {
     const w = this.world;
     if (kind === 'exits') return w.exits(p, p.hustle ? 2.8 : 2.4).slice(0, 7).map((e) => {
-      const c = CONNECTORS[e.id]!, r = w.routeIn(p, e.id), path = c.exits[w.end]!.path;
+      const c = CONNECTORS[e.id]!, r = w.routeIn(p, e.id), path = c.exits[p.rwy]!.path;
       const by = w.blocks.blocker(`n:H:${e.id}`, p.id) ?? null;
       return {
-        id: e.id, title: `Exit ${e.id}`, detail: `${e.need > 1.9 ? 'Hard braking' : e.need > 1.2 ? 'Firm braking' : 'Easy braking'}${r?.crosses ? ', crosses the runway' : ''}${by ? `, ${by} is there` : ''}`,
+        id: e.id, title: `Exit ${called(e.id)}`, detail: `${e.need > 1.9 ? 'Hard braking' : e.need > 1.2 ? 'Firm braking' : 'Easy braking'}${r?.crosses ? ', crosses the runway' : ''}${by ? `, ${by} is there` : ''}`,
         figure: `${Math.round((r?.length ?? 0) / 0.3048 / 100) / 10}k ft`, blocked: null, route: r, points: [...path, c.hold, ...(r ? routePoints(r).slice(1) : [])],
       };
     });
@@ -127,7 +127,7 @@ export class Game {
       const same = all.filter((o) => o !== c && o.label === c.label), own = c.route.via.find((v) => same.length && same.every((o) => !o.route.via.includes(v)));
       const early = p.arrival && p.phase !== 'taxiIn';
       return {
-        id: c.id, title: own ? `${c.label}, by ${own}` : c.label, detail: `${c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? `via ${c.route.via.join(', ')}` : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
+        id: c.id, title: called(own ? `${c.label}, by ${own}` : c.label), detail: `${c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? called(`via ${c.route.via.join(', ')}`) : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
         figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
       };
     });

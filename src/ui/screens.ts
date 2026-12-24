@@ -1,6 +1,8 @@
 // Title, pause and end-of-shift screens.
 import type { Game } from '../game.ts';
 import { HOUR, type OpenShift, SCENARIOS, SKY, type Scenario, TRAFFIC, openShift } from '../sim/scenario.ts';
+import { AIRPORT, AIRPORTS, CODE, type Code, KEPT } from '../sim/airport.ts';
+import { LINES } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
 import { type Settings, best } from '../store.ts';
@@ -11,8 +13,10 @@ const box = () => document.getElementById('screen')!;
 export const clearScreen = (): void => box().replaceChildren();
 const clock = (s: number) => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 
-const credits = `Not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Names and liveries belong to their owners. Not for real-world navigation.`;
+const credits = `Not affiliated with, or endorsed by, any airline, airport or the FAA. Names and liveries belong to their owners. Not for real-world navigation.`;
 
+/** Another airport is another page: its ground and flights are loaded afresh. */
+function move(to: Code): void { if (to === CODE) return; try { localStorage.setItem(KEPT, to); } catch { /* the address says it as well */ } location.assign(to === 'ksfo' ? '?airport=sfo' : '?airport=san'); }
 export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void, slow = false): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
@@ -20,10 +24,10 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
   const order = (s: Scenario) => (s.id === 'first-light' ? 0 : s.id === 'open-shift' ? 1 : 2); // the endless one straight after the lesson
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
-      h('p.lead', {}, `San Diego has one runway and a plane every ninety seconds. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the runway clear.`),
+      h('p.lead', {}, `${AIRPORT.line} ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the ${LINES.length > 1 ? 'runways' : 'runway'} clear.`),
       ...(slow ? [h('p.fine.slow', {}, 'Your browser is drawing without your graphics card, so you get the airport as a flat map. For 3D, turn on graphics (hardware) acceleration in the browser’s settings and restart it.')] : []),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
-    h('div.shifts', {}, h('h2', {}, 'Choose a shift'),
+    h('div.shifts', {}, h('div.places', { role: 'group', 'aria-label': 'Airport' }, ...AIRPORTS.map((a) => h('button', { type: 'button', 'aria-pressed': String(a.code === CODE), onclick: () => move(a.code) }, h('b', {}, a.city), h('span', {}, a.field)))), h('h2', {}, 'Choose a shift'),
       ...[...SCENARIOS].sort((a, b) => order(a) - order(b)).flatMap((s) => (s.id === 'open-shift' ? [row(s), own] : [row(s)])),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
 }
@@ -41,7 +45,7 @@ function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLE
 }
 
 export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void): void {
-  const keys: [string, string][] = matchMedia('(pointer: coarse) and (hover: none)').matches ? [['Drag', 'Move over the airport'], ['Two fingers', 'Slide to turn and tilt, pinch to zoom'], ['Tap', 'Choose a plane'], ['Double tap', 'Fly there']] : [['Drag', 'Move over the airport'], ['Two fingers', 'Slide to turn and tilt, pinch to zoom'], ['Right-drag', 'Turn and tilt, with a mouse'], ['Wheel', 'Zoom to the pointer'], ['Double-click', 'Fly there'], ['W A S D', 'Move. Q E turn, R F zoom, Shift is faster'], ['O T Y U G M C', 'Airport, tower, terminals 1 and 2, runway, map, follow'], ['Shift 1 to 3', 'Your own views'], ['N', 'Next plane waiting on you'], ['Tab', 'Next plane'], ['F6', 'Step into the buttons, Escape to leave'], ['1 to 9', 'Commands, as shown on the card'], ['B', 'Minimaps'], ['H', 'Hide tags'], [', and .', 'Slower, faster'], ['Space', 'Pause'], ['Esc', 'Close or deselect']];
+  const keys: [string, string][] = matchMedia('(pointer: coarse) and (hover: none)').matches ? [['Drag', 'Move over the airport'], ['Two fingers', 'Slide to turn and tilt, pinch to zoom'], ['Tap', 'Choose a plane'], ['Double tap', 'Fly there']] : [['Drag', 'Move over the airport'], ['Two fingers', 'Slide to turn and tilt, pinch to zoom'], ['Right-drag', 'Turn and tilt, with a mouse'], ['Wheel', 'Zoom to the pointer'], ['Double-click', 'Fly there'], ['W A S D', 'Move. Q E turn, R F zoom, Shift is faster'], ['O T Y U G M C', CODE === 'ksfo' ? 'Airport, tower, terminals 1 and 3, runway, map, follow. I is International' : 'Airport, tower, terminals 1 and 2, runway, map, follow'], ['Shift 1 to 3', 'Your own views'], ['N', 'Next plane waiting on you'], ['Tab', 'Next plane'], ['F6', 'Step into the buttons, Escape to leave'], ['1 to 9', 'Commands, as shown on the card'], ['B', 'Minimaps'], ['H', 'Hide tags'], [', and .', 'Slower, faster'], ['Space', 'Pause'], ['Esc', 'Close or deselect']];
   const b = h('button.cmd.main', { type: 'button', onclick: resume }, 'Resume');
   box().replaceChildren(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p', {}, 'Nothing moves until you are back.'),
     h('ul.moments', {}, ...keys.map(([k, t]) => h('li', {}, h('span.code', {}, k), t))),
@@ -70,16 +74,16 @@ export function results(game: Game, record: boolean, on: () => void, again: () =
 const strip = () => Math.min(856, window.innerWidth - (window.innerWidth < 720 ? 64 : 96));
 /** The whole shift's ribbon, one long strip of asphalt. */
 function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasElement {
-  const canvas = h('canvas'), span = Math.max(60, w.time - w.opened), px = Math.max(strip() / span, 0.09), from = w.opened, width = Math.min(12000, span * px), height = 92, d = 2;
+  const canvas = h('canvas'), span = Math.max(60, w.time - w.opened), px = Math.max(strip() / span, 0.09), from = w.opened, width = Math.min(12000, span * px), lanes = LINES.length > 1 ? LINES.map((l) => l.id) : [], deep = lanes.length ? lanes.length * 19 : 56, height = deep + 36, d = 2;
   canvas.width = width * d; canvas.height = height * d; canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
   const c = canvas.getContext('2d')!; c.scale(d, d);
-  c.fillStyle = INK.asphalt; c.fillRect(0, 18, width, 56);
-  c.fillStyle = '#eef2ea2e'; for (let x = 0; x < width; x += 26) c.fillRect(x, 45, 14, 2);
+  c.fillStyle = INK.asphalt; c.fillRect(0, 18, width, deep);
+  c.fillStyle = '#eef2ea2e'; for (let x = 0; x < width; x += 26) for (const y of lanes.length ? lanes.map((_, i) => 27 + i * 19) : [45]) c.fillRect(x, y, 14, 2);
   c.font = code(12, 500); c.fillStyle = INK.soft;
   const step = [120, 300, 600, 1200].find((n) => n * px > 56) ?? 1800;
   for (let t = Math.ceil(w.scenario.start / step) * step - w.scenario.start; t * px < width - 40; t += step) c.fillText(clock(w.scenario.start + t), t * px, 12);
-  for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect((u.from - from) * px, u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), 21); }
-  for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); const x = (e.at - from) * px; c.moveTo(x, 76); c.lineTo(x - 5, 87); c.lineTo(x + 5, 87); c.fill(); }
+  for (const u of w.uses) { c.fillStyle = u.kind === 'land' ? INK.arrival : u.kind === 'depart' ? INK.departure : INK.soft; c.fillRect((u.from - from) * px, lanes.length ? 20 + lanes.indexOf(u.line) * 19 : u.kind === 'land' ? 23 : 48, Math.max(3, ((u.to ?? w.time) - u.from) * px), lanes.length ? 16 : 21); }
+  for (const e of w.events) if (e.points < 0 || e.kind === 'gap') { c.fillStyle = e.points < 0 ? INK.conflict : INK.clear; c.beginPath(); const x = (e.at - from) * px; c.moveTo(x, deep + 20); c.lineTo(x - 5, deep + 31); c.lineTo(x + 5, deep + 31); c.fill(); }
   if (replay) { canvas.style.cursor = 'pointer'; canvas.title = 'Click to watch that moment again'; canvas.onclick = (e) => replay(from + Math.max(0, e.offsetX / px - 12)); }
   return canvas;
 }

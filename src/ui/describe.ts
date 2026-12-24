@@ -1,13 +1,14 @@
 // What a plane is doing, in the fewest words.
 import { milesOut } from '../sim/approach.ts';
 import { KT } from '../sim/aircraft.ts';
+import { called } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 
 export interface Line { state: string; figure: string; side: string; wants: boolean; cleared: boolean }
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function describe(p: Plane): Line {
-  const line = (state: string, figure = '', side = '', wants = false, cleared = false): Line => ({ state, figure, side, wants, cleared });
+  const line = (state: string, figure = '', side = '', wants = false, cleared = false): Line => ({ state, figure: called(figure), side: called(side), wants, cleared });
   const waited = p.waiting > 8 ? minutes(p.waiting) : '';
   switch (p.phase) {
     case 'pattern': case 'final': {

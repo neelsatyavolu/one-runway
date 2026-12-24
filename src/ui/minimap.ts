@@ -1,6 +1,6 @@
 // Two small maps that stay on screen: the sky round the airport with everyone's way in, and the airport with everyone's way over the ground.
 import { type P2, clamp } from '../sim/geom.ts';
-import { RUNWAY } from '../sim/network.ts';
+import { LINES, RUNWAY, lineOf, offLine } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { eyeOf } from '../render/rig.ts';
@@ -18,7 +18,7 @@ export interface Frame { w: number; h: number; scale: number; x0: number; z0: nu
 const frame = (w: number, x0: number, x1: number, z0: number, z1: number): Frame => { const scale = w / (x1 - x0); return { w, h: Math.round((z1 - z0) * scale), scale, x0, z0 }; };
 export const airportFrame = (w: number): Frame => (SFO ? frame(w, -330, 3700, -1010, 1880) : frame(w, -330, 2960, -600, 620));
 /** From where planes join to where they leave, with the room on the side they come from. */
-export const skyFrame = (w: number, end: World['end']): Frame => (end === '27' ? frame(w, -8000, 25500, -7100, 7100) : frame(w, RUNWAY.length - 25500, RUNWAY.length + 8000, -7100, 7100));
+export const skyFrame = (w: number, end: World['end']): Frame => (lineOf(end).high === end ? frame(w, -8000, 25500, -7100, 7100) : frame(w, RUNWAY.length - 25500, RUNWAY.length + 8000, -7100, 7100));
 export const toMap = (f: Frame, x: number, z: number): P2 => [(x - f.x0) * f.scale, (z - f.z0) * f.scale];
 export const toGround = (f: Frame, x: number, y: number): P2 => [x / f.scale + f.x0, y / f.scale + f.z0];
 const inside = (f: Frame, x: number, y: number, edge = 2): boolean => x > edge && y > edge && x < f.w - edge && y < f.h - edge;
@@ -102,16 +102,17 @@ export class MiniMap {
     for (const poly of RINGS) { poly.forEach(([x, z], i) => { const [u, v] = toMap(f, x!, z!); if (i) shape.lineTo(u, v); else shape.moveTo(u, v); }); shape.closePath(); }
     c.fillStyle = C.field; c.fill(shape, 'evenodd');
     c.fillStyle = C.house; for (const t of TERMINALS) { c.beginPath(); t.p.forEach(([x, z], i) => { const [u, v] = toMap(f, x, z); if (i) c.lineTo(u, v); else c.moveTo(u, v); }); c.fill(); }
-    const [x0, y] = toMap(f, 0, 0), [x1] = toMap(f, RUNWAY.length, 0); c.fillStyle = C.runway; c.fillRect(x0, y - 3.5, x1 - x0, 7);
-    c.strokeStyle = C.paint; c.lineWidth = 1; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(x0 + 3, y); c.lineTo(x1 - 3, y); c.stroke();
+    const bar = (l: (typeof LINES)[number], inset: number) => { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, inset / f.scale, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length - inset / f.scale, 0))); c.stroke(); };
+    c.strokeStyle = C.runway; c.lineWidth = SFO ? 5.5 : 7; for (const l of LINES) bar(l, 0);
+    c.strokeStyle = C.paint; c.lineWidth = 1; c.setLineDash([5, 4]); for (const l of LINES) bar(l, 3);
   }
   private air(c: CanvasRenderingContext2D, f: Frame, end: World['end']): void {
-    const out = end === '27' ? 1 : -1, from = end === '27' ? RUNWAY.length : 0, [x0, y] = toMap(f, 0, 0), [x1] = toMap(f, RUNWAY.length, 0), [t] = toMap(f, from, 0);
+    const high = lineOf(end).high === end, out = high ? 1 : -1, from = high ? RUNWAY.length : 0, y = toMap(f, 0, 0)[1], [t] = toMap(f, from, 0);
     c.strokeStyle = C.field; c.lineWidth = 1; c.fillStyle = C.soft; c.font = '500 11px "Barlow Semi Condensed"'; c.textAlign = 'center';
     for (const n of [3, 6, 9]) { c.beginPath(); c.arc(t, y, n * NM * f.scale, 0, 7); c.stroke(); }
     c.setLineDash([2, 3]); c.beginPath(); c.moveTo(t, y); c.lineTo(out > 0 ? f.w : 0, y); c.stroke(); c.setLineDash([]);
     for (const n of [3, 6, 9]) { const u = toMap(f, from + out * n * NM, 0)[0]; c.fillStyle = C.desk; c.fillRect(u - 9, y + 5, 18, 13); c.fillStyle = C.soft; c.fillText(n === 9 ? '9 nm' : String(n), u, y + 15); }
-    c.strokeStyle = C.paint; c.lineWidth = 3; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
+    c.strokeStyle = C.paint; c.lineWidth = SFO ? 1.6 : 3; for (const l of LINES) { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, 0, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length, 0))); c.stroke(); }
   }
   /** Where the camera stands and which way it faces. */
   private looking(c: CanvasRenderingContext2D, f: Frame): void {

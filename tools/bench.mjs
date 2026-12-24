@@ -1,10 +1,10 @@
 // Where a frame goes. node tools/bench.mjs frame [quality] | hitch [quality] [slowdown] | load [slowdown]; PORT for another server.
 // frame: script time and graphics time by view. hitch: 40 s of play with camera moves, on a slowed processor. load: until the title and until play.
 import { chromium } from 'playwright';
-const [kind = 'frame', a = 'high', slow = '4'] = process.argv.slice(2), url = `http://localhost:${process.env.PORT ?? 5199}/`;
+const [kind = 'frame', a = 'high', slow = '4'] = process.argv.slice(2), sfo = /sfo/.test(process.env.AIRPORT ?? ''), url = `http://localhost:${process.env.PORT ?? 5199}/${sfo ? '?airport=sfo' : ''}`; // AIRPORT=ksfo for San Francisco
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }), p = await ctx.newPage(), cdp = await ctx.newCDPSession(p); p.on('pageerror', (e) => console.log('pageerror', e.message));
-const open = async (q) => { await p.goto(`${url}?shift=bay-breeze&test&quality=${q}`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 60000 }); await p.waitForTimeout(1500); await p.evaluate('one.skip(400)'); };
+const open = async (q) => { await p.goto(`${url}${sfo ? '&shift=sfo-golden-hour' : '?shift=bay-breeze'}&test&quality=${q}`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 60000 }); await p.waitForTimeout(1500); await p.evaluate('one.skip(400)'); };
 if (kind === 'frame') {
   await open(a);
   for (const v of ['field', 'tower', 't1', 't2', 'runway', 'overhead', 'follow']) {
@@ -24,6 +24,6 @@ if (kind === 'frame') {
   await p.addInitScript(() => { window.long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); });
   const t = Date.now(); await p.goto(url); await p.waitForSelector('.title', { timeout: 120000 }); console.log('title after', Date.now() - t, 'ms'); await p.waitForTimeout(2500);
   console.log('long tasks', JSON.stringify(await p.evaluate('window.long.filter(x=>x[1]>120)')), 'sum', await p.evaluate('window.long.reduce((n,x)=>n+x[1],0)'));
-  const u = Date.now(); await p.locator('.shift', { hasText: 'Bay Breeze' }).click(); await p.waitForFunction("!document.querySelector('.title')"); await p.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))'); console.log('shift opens in', Date.now() - u, 'ms');
+  const u = Date.now(); await p.locator('.shift', { hasText: sfo ? 'Golden Gate' : 'Bay Breeze' }).click(); await p.waitForFunction("!document.querySelector('.title')"); await p.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))'); console.log('shift opens in', Date.now() - u, 'ms');
 }
 await b.close();

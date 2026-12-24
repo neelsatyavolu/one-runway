@@ -1,13 +1,13 @@
 // Who made what this game is built from. The full texts are in licences/ in the source.
 export const CREDITS = `One Runway is an original game and free software under the GNU General Public License, version 3 or later.
 
-It is not affiliated with, or endorsed by, any airline, San Diego International Airport or the FAA. Airline names and liveries belong to their owners. Do not use it for navigation.
+It is not affiliated with, or endorsed by, any airline, airport or the FAA. Airline names and liveries belong to their owners. Do not use it for navigation.
 
 AIRPORT AND CITY
-Aerial photographs: USDA National Agriculture Imagery Program, by way of the USGS National Map. Public domain. They were taken before the new Terminal 1 opened, so that part of the ground is drawn.
+Aerial photographs: USDA National Agriculture Imagery Program, by way of the USGS National Map. Public domain. San Diego's were taken before the new Terminal 1 opened, so that part of the ground is drawn.
 Buildings, roads, terminals and piers: © OpenStreetMap contributors, Open Database License 1.0.
 Heights: Mapzen terrain tiles, from USGS and other public sources.
-Runway and taxiways: FAA airport diagram for KSAN. Public domain.
+Runway and taxiways: FAA airport diagrams for KSAN and KSFO. Public domain.
 Close-up grain of asphalt, concrete, grass and soil: Poly Haven photographs (asphalt_04, concrete_floor_worn_001, aerial_grass_rock, gravelly_sand), CC0.
 
 AIRCRAFT
@@ -21,7 +21,7 @@ CODE
 three.js, MIT License.
 
 FLIGHTS
-Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from the airport's public flight board of December 23, 2026. Cargo and private flights are made up.
+Flight numbers, times, cities and aircraft types: US Bureau of Transportation Statistics on-time records for September 24, 2026, matched to the FAA aircraft registry. Public domain. Airlines missing from those records, and the gates each airline uses, come from each airport's public flight board of December 23, 2026. At San Francisco the overseas flights are those from 11 in the morning on, and no Airbus A380 flies. San Diego's cargo and private flights are made up.
 
 SOUND
 Radio voices are synthetic, recorded with Kokoro, an open speech model by hexgrad, Apache License 2.0. No real controller or pilot is heard.

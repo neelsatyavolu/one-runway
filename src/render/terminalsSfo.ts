@@ -32,7 +32,7 @@ function concourse(b: Builder, s: Shape, i: number): void {
 
 /** Three lens-shaped trusses side by side, each bowed above and below, the middle one the widest: the roof seen from the road. */
 function hall(b: Builder, s: Shape): void {
-  sweep(b, s.p, [0, 0], [{ out: 0, y: 5.6, skin: 'lobby', colour: WHITE }, { out: 0.8, y: 5.6, skin: 'plain', colour: WHITE }, { out: 0.8, y: 6.4, skin: 'plain', colour: WHITE }, { out: 0, y: 6.4, skin: 'plain', colour: WHITE }, { out: 0, y: 17, skin: 'lobby', colour: WHITE }, { out: 0, y: topOf(s), skin: 'panel', colour: WHITE }], 5.6);
+  sweep(b, s.p, [0, 0], [{ out: 0, y: 5.6, skin: 'base', colour: CONCRETE }, { out: 0.8, y: 5.6, skin: 'plain', colour: WHITE }, { out: 0.8, y: 6.4, skin: 'plain', colour: WHITE }, { out: 0, y: 6.4, skin: 'plain', colour: WHITE }, { out: 0, y: 17, skin: 'lobby', colour: WHITE }, { out: 0, y: topOf(s), skin: 'panel', colour: WHITE }], 5.6);
   eaves(b, s.p, topOf(s), 1.2, WHITE, WHITE, 6); machinery(b, s.p, topOf(s) + 0.5, 77, 60, [roofBox(2)]);
   const { long, deep } = ROOF, box = roofBox(-9); sweep(b, box, [0, topOf(s)], [{ out: 0, y: ROOF.eaves + 6.5, skin: 'lobby', colour: WHITE }], topOf(s)); bars(b, box, 4.8, 0.3, topOf(s), ROOF.eaves + 6, 0.2, 0.7, METAL);
   const PARTS: readonly (readonly [number, number, number])[] = [[-long, -long * 0.43, 0], [-long * 0.43, long * 0.43, 1], [long * 0.43, long, 0]], n = 16; b.tag = skin('plain');

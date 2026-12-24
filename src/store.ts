@@ -1,11 +1,14 @@
 // Settings, views and best scores, kept in this browser only.
 import { type Orbit, isOrbit } from './render/rig.ts';
+import { CODE } from './sim/airport.ts';
 import { OPEN, type OpenShift, isOpenShift } from './sim/scenario.ts';
 
 export interface Settings { volume: number; voice: number; quality: 'auto' | 'high' | 'medium' | 'low'; autoTaxi: boolean; folded: boolean | null; mini: boolean | null; open: OpenShift }
 const KEY = 'one-runway:1';
-interface Saved { settings: Settings; best: Record<string, number>; views: (Orbit | null)[] }
-const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, folded: null, mini: null, open: OPEN }, best: {}, views: [null, null, null] };
+interface Saved { settings: Settings; best: Record<string, number>; views: (Orbit | null)[]; viewsSfo: (Orbit | null)[] }
+/** Each airport has its own places to look from, and its own best for the shift they share. */
+const VIEWS = CODE === 'ksfo' ? 'viewsSfo' : 'views', slot = (id: string): string => (CODE === 'ksfo' && !id.startsWith('sfo-') ? `ksfo:${id}` : id);
+const fresh: Saved = { settings: { volume: 0.6, voice: 0.5, quality: 'auto', autoTaxi: false, folded: null, mini: null, open: OPEN }, best: {}, views: [null, null, null], viewsSfo: [null, null, null] };
 
 const share = (v: unknown, or: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : or);
 /** What was saved may be old, or edited by hand: anything that makes no sense falls back to the usual. */
@@ -17,19 +20,20 @@ export const scores = (s: unknown): Record<string, number> => Object.fromEntries
 let saved: Saved = (() => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-    return { settings: sensible(s.settings), best: scores(s.best), views: [0, 1, 2].map((i) => (isOrbit(s.views?.[i]) ? s.views[i] : null)) };
+    const kept = (v: unknown): (Orbit | null)[] => [0, 1, 2].map((i) => { const o = Array.isArray(v) ? (v[i] as unknown) : null; return isOrbit(o) ? o : null; });
+    return { settings: sensible(s.settings), best: scores(s.best), views: kept(s.views), viewsSfo: kept(s.viewsSfo) };
   } catch { return fresh; }
 })();
 const write = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* private window: keep going without saving */ } };
 
 export const settings = (): Settings => saved.settings;
-export const best = (id: string): number => saved.best[id] ?? 0;
+export const best = (id: string): number => saved.best[slot(id)] ?? 0;
 export function change(s: Partial<Settings>): Settings { saved = { ...saved, settings: { ...saved.settings, ...s } }; write(); return saved.settings; }
-export const views = (): readonly (Orbit | null)[] => saved.views;
-export function keepView(i: number, o: Orbit | null): void { saved = { ...saved, views: saved.views.map((v, k) => (k === i ? o : v)) }; write(); }
+export const views = (): readonly (Orbit | null)[] => saved[VIEWS];
+export function keepView(i: number, o: Orbit | null): void { saved = { ...saved, [VIEWS]: saved[VIEWS].map((v, k) => (k === i ? o : v)) }; write(); }
 /** Returns true for a new best. */
 export function record(id: string, score: number): boolean {
   if (score <= best(id)) return false;
-  saved = { ...saved, best: { ...saved.best, [id]: Math.round(score) } }; write();
+  saved = { ...saved, best: { ...saved.best, [slot(id)]: Math.round(score) } }; write();
   return true;
 }

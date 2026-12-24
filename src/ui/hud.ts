@@ -9,12 +9,13 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
 import { MiniMap } from './minimap.ts';
+import { LINES } from '../sim/network.ts';
 import { Ribbon } from './ribbon.ts';
 import { Tags } from './tags.ts';
 import { ViewBar } from './viewbar.ts';
 
 export interface HudActions { pause(): void; sound(): boolean; muted: boolean }
-const NARROW = 860, RIBBON = 76;
+const NARROW = 860, RIBBON = LINES.length > 1 ? 124 : 76;
 
 export class Hud {
   private readonly root = document.getElementById('hud')!;
@@ -46,9 +47,9 @@ export class Hud {
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.score);
-    this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, h('div.ribbon', {}, this.ribbon.canvas));
+    this.root.style.setProperty('--rib', `${RIBBON}px`); this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, h('div.ribbon', {}, this.ribbon.canvas));
     const s = game.world.scenario;
-    this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end}0° ${s.wind} kt`));
+    this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end.slice(0, 2)}0° ${s.wind} kt`));
     this.root.hidden = this.labels.hidden = game.demo !== null;
   }
 
@@ -100,7 +101,7 @@ export class Hud {
     const hot = new Set(w.alerts.flatMap((a) => a.planes)), s = Math.floor(w.clock) % 86400;
     text(this.clock, `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`);
     const lives = w.scenario.lives, n = w.stats.conflicts; this.calls.hidden = !lives; if (lives) { text(this.calls, innerWidth <= 560 ? `${n}/${lives}` : `${n}/${lives} close calls`); this.calls.title = `The shift ends at ${lives} close calls`; cls(this.calls, 'last', n >= lives - 1); }
-    text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${w.end}`); text(this.speed, `${g.speed}×`);
+    text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${[...w.flow.arrive].sort().join(' ')}`); if (LINES.length > 1) this.runway.title = `Landing on ${w.flow.arrive.join(' and ')}, taking off from ${w.flow.depart.join(', ')}`; text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.measure(); }
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);

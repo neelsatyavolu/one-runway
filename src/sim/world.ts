@@ -7,7 +7,7 @@ import { headOn } from './headon.ts';
 import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
-import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, lineOf, offLine, onLine } from './network.ts';
+import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, lineOf, offLine, onLine, called } from './network.ts';
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, touching } from './contact.ts';
@@ -31,7 +31,7 @@ const BREAK_OFF = 1750;
 export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch';
 export interface GameEvent { at: number; kind: EventKind; planes: string[]; text: string; points: number }
 export interface RadioLine { at: number; from: 'tower' | 'pilot'; plane: string; text: string }
-export interface RunwayUse { plane: string; from: number; to: number | null; kind: 'land' | 'depart' | 'cross' }
+export interface RunwayUse { plane: string; line: string; from: number; to: number | null; kind: 'land' | 'depart' | 'cross' }
 export interface Alert { planes: string[]; text: string; severe: boolean }
 
 export class World {
@@ -125,8 +125,8 @@ export class World {
   private takeStand(p: Plane): void { this.blocks.take(`s:${p.stand}`, p.id); p.held.add(`s:${p.stand}`); }
 
   // ---- talking
-  say(p: Plane, text: string): void { this.radio.push({ at: this.time, from: 'pilot', plane: p.id, text }); }
-  tell(p: Plane, text: string): void { this.radio.push({ at: this.time, from: 'tower', plane: p.id, text }); }
+  say(p: Plane, text: string): void { this.radio.push({ at: this.time, from: 'pilot', plane: p.id, text: called(text) }); }
+  tell(p: Plane, text: string): void { this.radio.push({ at: this.time, from: 'tower', plane: p.id, text: called(text) }); }
   note(kind: EventKind, planes: string[], text: string, points: number): void {
     this.events.push({ at: this.time, kind, planes, text, points });
     this.score = Math.max(0, this.score + points);
@@ -466,7 +466,7 @@ export class World {
 
   private track(p: Plane, on: boolean): void {
     const open = this.uses.findLast((u) => u.plane === p.id && u.to === null);
-    if (on && !open) this.uses.push({ plane: p.id, from: this.time, to: null, kind: p.phase === 'crossing' ? 'cross' : p.arrival ? 'land' : 'depart' });
+    if (on && !open) this.uses.push({ plane: p.id, line: (this.crossingLine(p) ?? lineOf(p.rwy)).id, from: this.time, to: null, kind: p.phase === 'crossing' ? 'cross' : p.arrival ? 'land' : 'depart' });
     else if (!on && open) open.to = this.time;
   }
 
