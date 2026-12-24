@@ -70,8 +70,9 @@ Its files are made in this order, with `AIRPORT=ksfo`, `FLIGHTLINE`, `GROUND` an
 - **Around the terminals** (`tools/flightline`): `planting.py`, `surfaces.py`, then `tools/build_lots.py`, `yards.py`, `paint.py`.
 - **What waits until play has begun:** `pack.mjs` puts the buildings' thin parts in `buildings.fine.bin`, and `small_paint.py` (run by `paint.py`) keeps the painted lines as seen from afar in `paint.small.bin`. The airport opens without the first and on the second, and fetches the rest at once.
 - **Ground pictures:** `tools/build_scene.py pictures` with `QUALITY=100`, `tools/trim_pictures.py`, then `tools/small_pictures.py` for the half-size copies an airport opens on (also after `structures.py` and `surfaces.py`).
-- **Shore:** `tools/build_scene.py land`, then `tools/flightline/shore.py`.
+- **Shore:** `tools/build_scene.py land`, then in `tools/flightline`: `shore.py` and `lakes.py`.
 - **Ground tones** (`tools/flightline`): `laid.py`, `patches.py`, then `surfaces.py`. **Roads on decks:** `decks.py`, on the original `roads.json`.
+- **Lawns without trees:** `tools/flightline/lawns.py`, after `tools/build_homes.py`.
 - **Maps** (`town.bin`): `tools/town.mjs`, last of all, after anything that changes `things`, `homes`, `lots`, `roads`, `streets`, `hedges` or `rails.json`.
 
 To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/memory.mjs` and `tools/triangles.mjs`.

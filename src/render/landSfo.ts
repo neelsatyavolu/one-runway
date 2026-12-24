@@ -46,7 +46,7 @@ export const SFO_COLOR = /* glsl */ `
     if (town > 0.) { // the town from a plane: the blurred picture read as street, yard, slab or garden
       float ragged = n2 * .7 + n1 * .6, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
       float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = max(smoothstep(.27, .3, light + ragged * .06), bleached * max(loops, yards));
-      vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, vec3(.25, .21, .145) * gGrain.b, earth); 
+      vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, mix(vec3(.25, .21, .145), mix(vec3(.178, .164, .128), vec3(.108, .118, .07), smoothstep(.42, .62, texture2D(uNoise, p / 37.).b * .6 + clump * .4)), smoothstep(-180., -330., p.x)) * gGrain.b, earth); // the gardens west of the freeway: pale paving and dull grass, not sand 
       float tufts = texture2D(uNoise, p / 5.1).b * .6 + texture2D(uNoise, p.yx / 1.7).r * .4;
       vec3 cover = mix(vec3(.15, .135, .07), vec3(.062, .088, .034), smoothstep(.4, .62, texture2D(uNoise, p / 61.).g * .6 + texture2D(uNoise, p.yx / 17.).b * .4)) * (.6 + .75 * tufts) * gGrain.b;
       t = mix(t, mix(mix(vec3(.235, .226, .208), vec3(.15, .148, .142), yards) * gGrain.g, cover, loops), slab);
