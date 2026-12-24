@@ -8,8 +8,8 @@ import { inside } from './scatter.ts';
 import { patch } from './shared.ts';
 
 const CLOSE = 760; // how far off outlines and small marks still show
-const LEAST = 1.1; // pixels across that a line is widened to, up to WIDER metres more on each side
-const WIDER = 0.22;
+// pixels across that a white and a yellow line are widened to, and how many metres more on each side at most: taxi routes must be read from far off
+const LEAST = [1.1, 1.8] as const, WIDER = [0.22, 0.5] as const;
 const HEM = 0.16; // metres
 const uPixels = { value: 1000 };
 const BRIDGE = 9000; // corners out of view worth drawing to save starting a new run
@@ -23,7 +23,7 @@ function material(): Material {
   const m = patch(new MeshStandardMaterial({ transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, depthWrite: false }), {
     key: 'field-paint', pars: `varying vec3 vPaint;\n${RUBBER}`, vertexPars: 'attribute vec2 grow; uniform float uPixels; varying vec3 vPaint;', uniforms: { uPixels },
     vertex: `{ int k = int(position.y + .5); transformed.y = k == 5 ? .018 : .02 + .002 * position.y;
-      if (k == 2 || k == 3) transformed.xz += grow * .02 * clamp(distance(cameraPosition, transformed) / uPixels * ${(LEAST / 2).toFixed(2)} - .075, 0., ${WIDER});
+      if (k == 2 || k == 3) transformed.xz += grow * .02 * clamp(distance(cameraPosition, transformed) / uPixels * (k == 3 ? ${(LEAST[1] / 2).toFixed(2)} : ${(LEAST[0] / 2).toFixed(2)}) - .075, 0., k == 3 ? ${WIDER[1].toFixed(2)} : ${WIDER[0]});
       if (k == 0) transformed.xz -= grow * .02 * ${HEM} * smoothstep(.05, .13, distance(cameraPosition, transformed) / uPixels); // a black hem draws in under its line before it is too thin to show evenly
       vPaint = k == 0 ? vec3(.03, .03, .032) : k == 1 ? vec3(.5, .045, .03) : k == 2 ? vec3(.8, .8, .77) : k == 3 ? vec3(.78, .46, .01) : k == 4 ? vec3(.05, .12, .5) : vec3(0.); }`,
     // a line thinner than a pixel is spread over it: made brighter, so it is still seen

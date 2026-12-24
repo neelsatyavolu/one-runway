@@ -5,13 +5,13 @@ import { patch } from './shared.ts';
 
 const VERTEX = 'attribute vec4 made; varying float vKind;', KIND = 'vKind = made.w;';
 const PLAIN = /* glsl */ `varying float vKind; float gRough = .8, gMetal = 0., gGlow = 0.;
-const vec3 COAT[14] = vec3[14](vec3(.66, .67, .66), vec3(.045, .05, .055), vec3(.3, .31, .32), vec3(.4, .385, .35), vec3(.42, .45, .47), vec3(.27, .265, .255), vec3(.17, .163, .15), vec3(.74, .74, .71), vec3(.5, .045, .03), vec3(.74, .47, .03), vec3(.5, .5, .48), vec3(.062, .074, .098), vec3(.46, .455, .43), vec3(.012, .15, .085));
-const vec2 SHEEN[14] = vec2[14](vec2(.42, .08), vec2(.48, .5), vec2(.46, .45), vec2(.85, 0.), vec2(.45, .5), vec2(.4, .7), vec2(.86, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.35, .3), vec2(.3, .25), vec2(.86, 0.), vec2(.5, 0.));`;
+const vec3 COAT[15] = vec3[15](vec3(.66, .67, .66), vec3(.045, .05, .055), vec3(.3, .31, .32), vec3(.4, .385, .35), vec3(.42, .45, .47), vec3(.27, .265, .255), vec3(.17, .163, .15), vec3(.74, .74, .71), vec3(.5, .045, .03), vec3(.74, .47, .03), vec3(.5, .5, .48), vec3(.062, .074, .098), vec3(.46, .455, .43), vec3(.012, .15, .085), vec3(.56, .61, .66));
+const vec2 SHEEN[15] = vec2[15](vec2(.42, .08), vec2(.48, .5), vec2(.46, .45), vec2(.85, 0.), vec2(.45, .5), vec2(.4, .7), vec2(.86, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.35, .3), vec2(.3, .25), vec2(.86, 0.), vec2(.5, 0.), vec2(.3, .35));`;
 export function plainLook(): Material {
   return patch(new MeshStandardMaterial(), {
     key: 'sfo-plain', vertexPars: VERTEX, vertex: KIND, pars: PLAIN,
     color: `int k = int(vKind + .5); diffuseColor.rgb = COAT[k]; gRough = SHEEN[k].x; gMetal = SHEEN[k].y; gGlow = k == 10 ? 1. : 0.;
-      float grime = texture2D(uNoise, (vWorld.xz + vWorld.yy) / 7.).b - .5; diffuseColor.rgb *= 1. + grime * .22;
+      float grime = texture2D(uNoise, (vWorld.xz + vWorld.yy) / 7.).b - .5; diffuseColor.rgb *= 1. + grime * (k == 14 ? .07 : .22);
       if (k == 3 || k == 6) diffuseColor.rgb *= 1. + (texture2D(uNoise, (vWorld.xz + vWorld.yx) / 1.7).r - .5) * .16 * shown(.25) - .2 * stripe(vWorld.y, 3.05, 0., .05) * (1. - abs(vWorldN.y));
       if (k == 4) diffuseColor.rgb *= 1. - .3 * stripe(vWorld.x + vWorld.z, .62, 0., .07);`,
     surface: 'roughnessFactor = gRough; metalnessFactor = gMetal;', emissive: 'totalEmissiveRadiance += vec3(1., .8, .5) * 2.2 * uDark * gGlow * (1. - smoothstep(.2, .4, vWorldN.y));',
@@ -44,7 +44,7 @@ const WALLS = /* glsl */ `
     float door = stripe(u, 7.2, 1.2, 5.) * step(v, 3.1) * step(.45, hash12(vec2(floor(u / 7.2), 3.))); wall = mix(wall, wall * .62, low); wall = mix(wall, vec3(.035, .04, .045), door); rim = vec3(.55, .57, .58); tint = vec3(.14, .27, .31); room = vec2(14.4, 5.1); share = 1.3; lamp = vec3(1., .74, .45) * .5;
   } else if (k == 3) {
     float seam = max(stripe(u, 3.05, 0., .04), stripe(v, 1.45, 0., .035)), door = stripe(u, 11., 2., 6.2) * step(v, 3.3) * step(.5, hash12(vec2(floor(u / 11.), 9.)));
-    glass = stripe(u, 3.6, .85, 2.75) * stripe(v, 3.4, 1.15, 2.6) * step(3.4, v) * step(.18, hash12(vec2(floor(u / 14.4), floor(v / 3.4)))); pane = vec2(floor(u / 3.6), floor(v / 3.4)); wall = mix(vec3(.52, .51, .49) * (1. - seam * .28), vec3(.09, .095, .1), door); tint = vec3(.11, .15, .19); lamp = mix(vec3(1., .74, .44), vec3(.82, .9, 1.), step(.6, hash12(floor(vWorld.xz / 37.)))) * .6;
+    glass = stripe(u, 3.6, .85, 2.75) * stripe(v, 3.4, 1.15, 2.6) * step(3.4, v) * step(.18, hash12(vec2(floor(u / 14.4), floor(v / 3.4)))); pane = vec2(floor(u / 3.6), floor(v / 3.4)); wall = mix(vec3(.52, .51, .49) * (1. - seam * .28), vec3(.09, .095, .1), door); tint = vec3(.06, .085, .09); lamp = mix(vec3(1., .74, .44), vec3(.82, .9, 1.), step(.6, hash12(floor(vWorld.xz / 37.)))) * .6;
   } else if (k == 4) { // open car park decks
     float column = stripe(u, 8.1, 0., .6), open = stripe(v, 3.25, 1.25, 2.9) * (1. - column), deep = texture2D(uNoise, vec2(u / 5., floor(v / 3.25) * .37)).b;
     wall = vec3(.41, .39, .355) * (1. - stripe(v, 3.25, 0., .05) * .3) * (.92 + .16 * texture2D(uNoise, vec2(u / 9., v / 4.)).b);
@@ -68,11 +68,11 @@ const WALLS = /* glsl */ `
   if (k != 9 && k != 10) wall *= (.9 + .2 * texture2D(uNoise, vec2(u / 13., v / 31.)).b) * mix(.72, 1., smoothstep(0., 2.4, v)); // grime gathers at the foot
   float which = hash12(pane + floor(vWorld.xz / 60.)), sharp = shown(1.4), blind = step(.94, which) * sharp;
   vec3 seen = mix(tint * (1. + (which - .5) * .28 * sharp), vec3(.3, .29, .26), blind * .4) * (.82 + .3 * fract(v / 2.55) * sharp);
-  diffuseColor.rgb = mix(mix(wall, rim, frame), seen * .35, glass); gGlass = glass * (1. - blind * .7); gRough = mix(mix(gRough, .42, frame), .1, gGlass);
+  diffuseColor.rgb = mix(mix(wall, rim, frame), seen * .25, glass); gGlass = glass * (1. - blind * .7); gRough = mix(mix(gRough, .42, frame), .1, gGlass);
   if (gGlass > .01) { // the sky in the panes, each hung a hair out of true
     vec3 n = normalize(vWorldN), d = normalize(vWorld - cameraPosition), side = normalize(vec3(n.z, 0., -n.x) + vec3(1e-5)); vec2 tilt = (vec2(which, fract(which * 7.31)) - .5) * .03;
-    float f = .1 + .9 * pow(1. - clamp(-dot(d, n), 0., 1.), 5.); vec3 sky = skyAt(reflect(d, normalize(n + side * tilt.x + vec3(0., tilt.y, 0.)))); sky = mix(vec3(dot(sky, vec3(.3, .6, .1))) * vec3(.72, 1., .98), sky, .35 + .5 * f); // coated glass: greenish head on, a mirror at a slant
-    gSeen = (sky * f + seen * .3 * texture2D(uSkyMap, vec2(.5, .75)).rgb) * gGlass;
+    float f = .07 + .93 * pow(1. - clamp(-dot(d, n), 0., 1.), 5.); vec3 sky = skyAt(reflect(d, normalize(n + side * tilt.x + vec3(0., tilt.y, 0.)))); sky = mix(vec3(dot(sky, vec3(.3, .6, .1))) * vec3(.72, 1., .98), sky, .35 + .5 * f); // coated glass: greenish head on, a mirror at a slant
+    gSeen = (sky * f + seen * .22 * texture2D(uSkyMap, vec2(.5, .75)).rgb) * gGlass;
   }
   if (uDark > .001 && share > 0.) {
     vec2 at = floor(vec2(u, v) / room) + floor(vWorld.xz / 60.) * 17.; float chance = clamp(uWindows * share, 0., .97), crisp = 1. - smoothstep(.25, .8, max(fwidth(u) / room.x, fwidth(v) / room.y));

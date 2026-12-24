@@ -1,7 +1,7 @@
 // The jet bridges: a fixed walkway off the wall, a round hub, two tunnels that slide inside each other,
 // and a cab on a wheeled lift that meets the plane's front door.
 import { isHeavy } from '../sim/aircraft.ts';
-import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+import { type BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
 import { STANDS, type Stand, airline } from '../sim/network.ts';
 import { CELL, PLAIN_BELOW, coarse } from './coarse.ts';
@@ -15,11 +15,12 @@ import { TERMINALS } from './terminals.ts';
 
 interface Door { back: number; side: number; sill: number }
 /** `spare` ones belong to no gate of ours, and stay where they were surveyed. */
-interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; floor: number; out: number; door: Door; spare?: { sill: number; face: number } }
+interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; floor: number; out: number; door: Door; spare?: { sill: number; face: number }; teal?: boolean }
 /** San Francisco's hubs, from the survey: tools/flightline/structures.py. */
-interface Surveyed { gate: string; hub: [number, number, number]; cab: [number, number, number]; face: number }
+interface Surveyed { gate: string; hub: [number, number, number]; cab: [number, number, number]; face: number; teal?: 1 }
 const REAL: readonly Surveyed[] = SFO ? (await import('../../data/ksfo/bridges.json', { with: { type: 'json' } })).default as unknown as Surveyed[] : [];
-const FLOOR = 4.6, SHELL: RGB = [0.62, 0.62, 0.6], DARK: RGB = [0.05, 0.053, 0.058], STEEL: RGB = [0.3, 0.31, 0.32], YELLOW: RGB = [0.75, 0.48, 0.05];
+const FLOOR = 4.6, SHELL: RGB = [0.62, 0.62, 0.6], DARK: RGB = [0.05, 0.053, 0.058], STEEL: RGB = [0.3, 0.31, 0.32], YELLOW: RGB = [0.75, 0.48, 0.05], TEAL: RGB = [0.16, 0.26, 0.31];
+const PALE = new Color(1, 1, 1), BLUISH = new Color(0, 1, 1); // which coat a bridge's walls have: not a colour to multiply by
 /** Metres from the nose gear back to the front door, and the door sill's height, by size. */
 const doorOf = (p: Plane, aft: boolean): Door => {
   if (aft && p.type.wake !== 'super') return { back: 14.5, side: 2.95, sill: 4.6 };
@@ -47,10 +48,10 @@ function surveyed(): Bridge[] {
   for (const r of REAL) {
     const root: P2 = [r.hub[0], r.hub[2]], floor = clamp(r.hub[1], 3.2, 6.5), wall = nearestWall(root, 40) ?? root, s = STANDS[r.gate], ahead = (q: Surveyed) => q.cab[0] * Math.cos(s!.heading) + q.cab[2] * Math.sin(s!.heading);
     const place = s ? [...(used.get(r.gate) ?? [])].sort((a, b) => ahead(b) - ahead(a)).indexOf(r) : -1;
-    if (!s || place < 0 || place > 1) { out.push({ stand: '', aft: false, wall, root, rest: [r.cab[0], r.cab[2]], floor, out: 0, door: START, spare: { sill: clamp(r.cab[1], 2.4, 5), face: r.face } }); continue; }
+    if (!s || place < 0 || place > 1) { out.push({ stand: '', aft: false, wall, root, rest: [r.cab[0], r.cab[2]], floor, out: 0, door: START, teal: !!r.teal, spare: { sill: clamp(r.cab[1], 2.4, 5), face: r.face } }); continue; }
     // drawn in, a tunnel is still some ten metres long
     const to = doorAt(s, place === 1), L = Math.hypot(to[0] - root[0], to[1] - root[1]) || 1, k = clamp(L - 9, 9, 16) / L;
-    out.push({ stand: s.id, aft: place === 1, wall, root, rest: [lerp(root[0], to[0], k), lerp(root[1], to[1], k)], floor, out: 0, door: START });
+    out.push({ stand: s.id, aft: place === 1, wall, root, rest: [lerp(root[0], to[0], k), lerp(root[1], to[1], k)], floor, out: 0, door: START, teal: !!r.teal });
   }
   return out;
 }
@@ -67,9 +68,14 @@ function plan(): Bridge[] {
   return out;
 }
 
+const COAT = /* glsl */ `
+#ifdef USE_INSTANCING_COLOR
+  vColor.rgb = instanceColor.r < .5 && color.r > .6 && color.g > .612 && color.g < .7 ? vec3(${TEAL.join(', ')}) : color.rgb;
+#endif
+`;
 const TINT = /* glsl */ `
   // ribbed sheet walls with a window band, streaked under the roof edge
-  if (abs(vWorldN.y) < .5 && vColor.r > .5) { vec2 t = normalize(vec2(vWorldN.z, -vWorldN.x) + 1e-4); float u = dot(vWorld.xz, t);
+  if (abs(vWorldN.y) < .5 && (vColor.r > .5 || vColor.b > vColor.r * 1.5 && vColor.b > .2)) { vec2 t = normalize(vec2(vWorldN.z, -vWorldN.x) + 1e-4); float u = dot(vWorld.xz, t);
     diffuseColor.rgb *= 1. - .2 * stripe(u, .42, 0., .1); diffuseColor.rgb *= .84 + .2 * texture2D(uNoise, vec2(u / 5., vWorld.y / 30.)).b; }
   else if (vWorldN.y > .5) diffuseColor.rgb *= .8 + .25 * texture2D(uNoise, vWorld.xz / 9.).b;
 `;
@@ -126,14 +132,18 @@ function signs(list: readonly Bridge[]): Mesh {
 /** Metres from its root to the far end, stretched out. */
 const REACH = 38; // what `Sight` calls tall: its ball is 0.6 of that, plus 2 m. The swing to the side of the stop, and the cab
 type Part = 'hub' | 'near' | 'far' | 'cab' | 'posts' | 'bogie' | 'stair';
+function paintAs(of: Record<Part, InstancedMesh>, i: number, coat: Color): void {
+  if (of.hub.instanceColor!.getX(i) === coat.r) return;
+  for (const m of Object.values(of)) { m.setColorAt(i, coat); m.instanceColor!.needsUpdate = true; }
+}
 export class JetBridges {
   readonly group = new Group();
   private readonly list = plan(); private readonly parts: Record<Part, InstancedMesh>; private readonly sets: { below: number; of: Record<Part, InstancedMesh>; n: number }[];
   private readonly m = new Matrix4(); private readonly q = new Quaternion(); private readonly tilt = new Quaternion(); private readonly one = new Vector3(1, 1, 1); private readonly up = new Vector3(0, 1, 0); private readonly ahead = new Vector3(0, 0, 1);
 
   constructor() {
-    const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'bridge', color: TINT, emissive: 'totalEmissiveRadiance += vec3(1., .85, .6) * uDark * (vColor.r < .06 && vWorld.y > 3. && vColor.b > .055 ? .4 : .02);' });
-    const make = (g: BufferGeometry) => { const i = new InstancedMesh(g, m, this.list.length); i.castShadow = i.receiveShadow = true; i.frustumCulled = false; i.instanceMatrix.setUsage(DynamicDrawUsage); this.group.add(i); return i; };
+    const m = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'bridge', vertex: COAT, color: TINT, emissive: 'totalEmissiveRadiance += vec3(1., .85, .6) * uDark * (vColor.r < .06 && vWorld.y > 3. && vColor.b > .055 ? .4 : .02);' });
+    const make = (g: BufferGeometry) => { const i = new InstancedMesh(g, m, this.list.length); i.castShadow = i.receiveShadow = true; i.frustumCulled = false; i.instanceMatrix.setUsage(DynamicDrawUsage); for (let n = 0; n < this.list.length; n++) i.setColorAt(n, PALE); this.group.add(i); return i; };
     const hub = new Builder(); hub.tube(0, -1.6, 0, 2.3, 3.3, SHELL, 2.3, 18); hub.tube(0, 1.7, 0, 2.5, 0.2, STEEL, 2.4, 18); hub.tube(0, -1.95, 0, 2.4, 0.35, STEEL, 2.4, 18);
     this.parts = { hub: make(hub.build()), near: make(tunnel(2.95, 3.05, true)), far: make(tunnel(2.55, 2.6, true)), cab: make(cab()), posts: make(posts()), bogie: make(bogie()), stair: make(stair()) };
     // from far off, the same with every corner under a pixel gone; drawn long and tall first, as they will stand
@@ -144,7 +154,7 @@ export class JetBridges {
     for (const k of this.list) {
       const FLOOR = k.floor, facing = k.spare ? k.spare.face : STANDS[k.stand]!.heading;
       const dx = k.root[0] - k.wall[0], dz = k.root[1] - k.wall[1], L = Math.hypot(dx, dz), h = Math.atan2(dz, dx), x = k.wall[0] + dx / 2, z = k.wall[1] + dz / 2;
-      f.box(x, FLOOR - 0.05, z, L + 0.6, 3, 3, SHELL, h); f.box(x, FLOOR + 1.2, z, L, 0.75, 3.06, DARK, h); f.box(x, FLOOR - 0.35, z, L + 0.6, 0.3, 3.1, STEEL, h); f.box(x, FLOOR + 2.95, z, L + 0.6, 0.14, 3.2, STEEL, h);
+      f.box(x, FLOOR - 0.05, z, L + 0.6, 3, 3, k.teal ? TEAL : SHELL, h); f.box(x, FLOOR + 1.2, z, L, 0.75, 3.06, DARK, h); f.box(x, FLOOR - 0.35, z, L + 0.6, 0.3, 3.1, STEEL, h); f.box(x, FLOOR + 2.95, z, L + 0.6, 0.14, 3.2, STEEL, h);
       f.tube(k.root[0], 0, k.root[1], 0.6, FLOOR - 0.35, STEEL, 0.6, 12); f.tube(k.root[0], 0, k.root[1], 1.1, 0.5, [0.5, 0.49, 0.46], 1, 12);
       f.box(k.root[0], FLOOR + 3.4, k.root[1], 0.2, 0.9, 0.2, STEEL); f.box(k.root[0], FLOOR + 4.1, k.root[1], 0.2, 2.4, 2.4, DARK, facing);
       for (const s of [-1, 1]) { const px = k.root[0] - Math.sin(h) * s * 3.2, pz = k.root[1] + Math.cos(h) * s * 3.2; f.tube(px, 0, pz, 0.16, 1.1, YELLOW, 0.16, 8); }
@@ -160,7 +170,7 @@ export class JetBridges {
     const parked = new Map<string, Plane>();
     for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
     for (const s of this.sets) s.n = 0;
-    for (const k of this.list) { const size = sees.pixels(k.root[0], k.root[1]), s = this.sets.find((l) => size < l.below)!; if (this.pose(k, s.of, s.n, parked.get(k.stand), dt, sees)) s.n++; }
+    for (const k of this.list) { const size = sees.pixels(k.root[0], k.root[1]), s = this.sets.find((l) => size < l.below)!; if (this.pose(k, s.of, s.n, parked.get(k.stand), dt, sees)) paintAs(s.of, s.n++, k.teal ? BLUISH : PALE); }
     for (const { of, n } of this.sets) for (const m of Object.values(of)) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = n > 0; }
   }
   /** Moves it on, and draws it as number `i` when it is in view. */

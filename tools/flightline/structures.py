@@ -13,7 +13,7 @@ BUILT = os.environ['BUILT']; OUT = sys.argv[1]; WORLD = GAME + '/public/world-sf
 TILE, STEP, AREA = 512, 64, (-1500, -1500, 3900, 2700)
 SIZES = (2.4, .8, .25)  # a part's width in metres: which of four runs it goes in
 # material -> (which program, its number there); the numbers are read by src/render/structures.ts
-SOLID = ['metal_white', 'metal_dark', 'jetbridge_metal', 'concrete_structure', 'roof_metal', 'rail', 'deck_road', 'paint_white', 'paint_red', 'paint_yellow', 'lamp_glow', 'roof_solar', 'roof_membrane', 'sign_green']
+SOLID = ['metal_white', 'metal_dark', 'jetbridge_metal', 'concrete_structure', 'roof_metal', 'rail', 'deck_road', 'paint_white', 'paint_red', 'paint_yellow', 'lamp_glow', 'roof_solar', 'roof_membrane', 'sign_green', 'tower_shell']
 WALL = ['facade_glass', 'facade_hall', 'facade_terminal', 'facade_panel', 'facade_concrete', 'facade_hangar', 'facade_metal', 'facade_frosted', 'facade_brick', 'glass_tower', 'roof_glass']
 WHERE = {**{m: (0, i) for i, m in enumerate(SOLID)}, **{m: (1, i) for i, m in enumerate(WALL)}, 'roof_fresh': (2, 0)}
 
@@ -86,7 +86,7 @@ for f in files:
             if name not in ('equipment', 'streets'):
                 tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
                 at3 = tri[t, 0] * (1 - r)[:, None] + tri[t, 1] * (r * (1 - w))[:, None] + tri[t, 2] * (r * w)[:, None]; i = np.floor(at3[:, [0, 2]] - AREA[:2]).astype(int); on = (i >= 0).all(1) & (i[:, 0] < TALL.shape[1]) & (i[:, 1] < TALL.shape[0]); np.maximum.at(TALL, (i[on, 1], i[on, 0]), at3[on, 1])
-            made = np.full(len(pos), kind)
+            made = np.full(len(pos), SOLID.index('tower_shell') if name == 'tower' and m == 'metal_white' else kind)
             if m == 'metal_white' and 'COLOR_0' in a and len(pos) == len(read(a['COLOR_0'])):  # masts in bands of red and white
                 coat = read(a['COLOR_0']).astype(int); made[coat[:, 0] > coat[:, 2] + 90] = SOLID.index('paint_red'); made[coat.min(1) > 225] = SOLID.index('paint_white'); made[coat[:, 1] > coat[:, 0] * 3 + 9] = SOLID.index('sign_green')
             if group == 2:  # a roof with bays on it is a car park's deck: 1
@@ -141,7 +141,12 @@ masts = np.array(json.load(open(BUILT + '/instances.json'))['mast_light'], float
 json.dump([[round(x, 1), round(h, 1), round(z, 1)] for (x, _, z), h in zip(q[k].tolist(), masts[k, 3])], open(DATA + '/masts.json', 'w'), separators=(',', ':')); print(int(k.sum()), 'masts', np.percentile(masts[k, 3], [0, 25, 50, 75, 100]));
 
 jets = json.load(open(BUILT + '/vectors.json'))['jet_bridges']; hub, cab = there([j['pivot'] for j in jets]), there([j['cab'] for j in jets]); face = np.array([j['facing'] for j in jets]) @ TURN.T
-json.dump([{'gate': j['gate'], 'hub': np.round(hub[i], 1).tolist(), 'cab': np.round(cab[i], 1).tolist(), 'face': round(float(np.arctan2(face[i, 1], face[i, 0])), 2)} for i, j in enumerate(jets) if hub[i, 0] > AREA[0]], open(DATA + '/bridges.json', 'w'), separators=(',', ':'))
+shell = [[], []]  # which are painted blue-green: by the coat of the walls nearest the hub
+for f in sorted(glob.glob(BUILT + '/jetbridges/*.glb')):
+    doc, read, _ = load(f)
+    for p in (p for m in doc['meshes'] for p in m['primitives'] if doc['materials'][p['material']]['name'] == 'jetbridge_body'): shell[0].append(read(p['attributes']['POSITION'])[:, [0, 2]]); shell[1].append(read(p['attributes']['COLOR_0'])[:, :3].astype(int))
+walls, coats = (np.concatenate(v) for v in shell); teal = [bool(np.median(coats[np.hypot(*(walls - (np.array(j['pivot']) + j['cab'])[[0, 2]] / 2).T) < 5][:, 0]) < 130) for j in jets]
+json.dump([{'gate': j['gate'], 'hub': np.round(hub[i], 1).tolist(), 'cab': np.round(cab[i], 1).tolist(), 'face': round(float(np.arctan2(face[i, 1], face[i, 0])), 2), **({'teal': 1} if teal[i] else {})} for i, j in enumerate(jets) if hub[i, 0] > AREA[0]], open(DATA + '/bridges.json', 'w'), separators=(',', ':')); print(sum(teal), 'blue-green bridges', sorted({j['gate'] for j, t in zip(jets, teal) if t}))
 
 # the airfield's signs: x, z, the way they face, kind, text
 signs = json.load(open(BUILT + '/vectors.json'))['signs']; q = there([s['pos'] for s in signs]); a = np.radians([s['heading'] for s in signs]); face = np.stack([np.sin(a), -np.cos(a)], 1) @ TURN.T
