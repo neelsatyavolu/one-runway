@@ -129,7 +129,7 @@ export class MiniMap {
   }
   /** Names in the sky; on the ground for the chosen plane, the one under the pointer and any in trouble. Where they fit. */
   private names(pane: Pane, selected: string | null, hot: ReadonlySet<string>): void {
-    const { c, f } = pane, used: { x: number; y: number; w: number }[] = []; c.font = '600 11px "Barlow Semi Condensed"'; c.textAlign = 'left';
+    const { c, f } = pane, used = [{ x: 0, y: 6, w: 66 }, ...(pane === this.sky ? [{ x: f.w - 44, y: 10, w: 44 }] : [])]; /* the pane's title, and the button to fold it */ c.font = '600 11px "Barlow Semi Condensed"'; c.textAlign = 'left';
     const rank = (p: Plane) => (p.id === this.hover ? 0 : p.id === selected ? 1 : hot.has(p.id) ? 2 : pane === this.sky ? 3 : 9);
     for (const { p, x, y } of pane.spots.filter((s) => rank(s.p) < 9).sort((a, b) => rank(a.p) - rank(b.p) || a.x - b.x)) {
       const w = c.measureText(p.id).width + 6, u = clamp(x - w / 2, 1, f.w - w - 1);
