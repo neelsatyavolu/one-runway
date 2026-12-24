@@ -45,12 +45,13 @@ export const SFO_COLOR = /* glsl */ `
     float town = 1. - smoothstep(.7, 3., wide);
     if (town > 0.) { // the town from a plane: the blurred picture read as street, yard, slab or garden
       float ragged = n2 * .7 + n1 * .6, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
-      float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = max(smoothstep(.27, .3, light + ragged * .06), bleached * max(loops, yards));
+      float shops = smoothstep(-700., -680., p.x) * (1. - smoothstep(-342., -330., p.x)) * smoothstep(-480., -460., p.y) * (1. - smoothstep(60., 80., p.y)); // paved all over, round the maintenance base
+      float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014) * (1. - shops), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = max(smoothstep(.27, .3, light + ragged * .06), bleached * max(loops, yards));
       vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, mix(mix(mix(vec3(.172, .134, .097), vec3(.115, .114, .062), smoothstep(.44, .6, texture2D(uNoise, p / 83.).g * .6 + clump * .4)), vec3(.25, .21, .145), yards), mix(vec3(.178, .164, .128), vec3(.108, .118, .07), smoothstep(.42, .62, texture2D(uNoise, p / 37.).b * .6 + clump * .4)), max(smoothstep(-180., -330., p.x), smoothstep(2060., 2180., p.y + p.x * .55 * step(0., p.x)))) * gGrain.b, earth); // brown and olive meadows by the freeway; past them gardens, with pale paving and dull grass 
       float tufts = texture2D(uNoise, p / 5.1).b * .6 + texture2D(uNoise, p.yx / 1.7).r * .4;
       vec3 cover = mix(vec3(.15, .135, .07), vec3(.062, .088, .034), smoothstep(.4, .62, texture2D(uNoise, p / 61.).g * .6 + texture2D(uNoise, p.yx / 17.).b * .4)) * (.6 + .75 * tufts) * gGrain.b;
       t = mix(t, mix(mix(vec3(.235, .226, .208), vec3(.15, .148, .142), yards) * gGrain.g, cover, loops), slab);
-      t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3; c = mix(c, mix(t, mix(vec3(light), t, loops), .22), town * mix(.85, .97, loops)); }
+      t = mix(t, vec3(.142, .138, .129) * gGrain.r * (.9 + .2 * smoothstep(.12, .2, light)), shops); t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3; c = mix(c, mix(t, mix(vec3(light), t, loops), .22), town * mix(.85, .97, loops)); }
   }
   if (inField > 0.) {
     float taxi = worn.r * 6., gate = worn.g * 6., tone = worn.b * 1.992, rw = -1e4, L = 1.; vec2 q = vec2(0.), ends = vec2(0.), used = vec2(0.);${runways}
