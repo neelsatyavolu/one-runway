@@ -21,3 +21,14 @@ group('the north side', () => {
     expect([...silent]).toEqual([]); expect(over.size).toBeGreaterThan(1); expect(left.size).toBeGreaterThan(0); expect(parked.size).toBeGreaterThan(0);
   }, 60000);
 });
+
+group('the gates', () => {
+  it('are mostly taken when a shift opens, with room left for whoever lands', async () => {
+    const { STANDS } = await import('../src/sim/network.ts');
+    for (const s of m.SCENARIOS) {
+      const w = new m.World(s), held = w.planes.map((p) => p.stand); expect(new Set(held).size, s.id).toBe(held.length);
+      expect(held.length / Object.keys(STANDS).length, s.id).toBeGreaterThan(0.55); expect(held.length / Object.keys(STANDS).length, s.id).toBeLessThan(0.8);
+      expect(new Set(w.planes.map((p) => p.id)).size).toBe(held.length);
+    }
+  }, 30000);
+});

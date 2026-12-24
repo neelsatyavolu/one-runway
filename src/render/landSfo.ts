@@ -34,7 +34,7 @@ export const SFO_COLOR = /* glsl */ `
     c *= 1. + n1 * .42 * shown(.12) + n2 * .22; c *= mix(1., gGrain.b, .8);
     float lawn = smoothstep(.01, .05, c.g - max(c.r, c.b)) * shown(.25); if (lawn > 0.) c *= mix(1., .62 + .5 * texture2D(uNoise, p / .8).r + .3 * texture2D(uNoise, p.yx / 4.7).b, lawn);
     // inside the freeway's loops and round the roads to the terminals: ground cover and dry grass, which the picture shows bleached; west of them, the yards of the workshops
-    float loops = smoothstep(150., 260., p.x) * (1. - smoothstep(1240., 1300., p.x)) * smoothstep(900., 980., p.y) * (1. - smoothstep(1930., 2010., p.y));
+    float loops = smoothstep(150., 260., p.x) * (1. - smoothstep(1240., 1300., p.x)) * smoothstep(0., 80., p.y - mix(380., 900., smoothstep(700., 740., p.x))) * (1. - smoothstep(1930., 2010., p.y));
     float yards = (1. - smoothstep(150., 260., p.x)) * smoothstep(-520., -420., p.x) * smoothstep(380., 420., p.y) * (1. - smoothstep(1050., 1120., p.y));
     float bleached = smoothstep(.2, .36, dot(c, vec3(.3, .5, .2)) + n3 * .06); c = mix(c, vec3(.125, .125, .06) * (1. + n3 * .5 + n2 * .4), bleached * loops * .9); c = mix(c, c * .52, bleached * yards);
     float town = 1. - smoothstep(.7, 3., wide);

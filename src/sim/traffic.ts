@@ -44,6 +44,8 @@ class Queue {
   next(time: number, clock: number | null): Flight | null { return this.ahead(time, clock)[0] ?? null; }
 }
 
+/** Gates of an airline's kind left empty at the start. */
+const KEPT_FREE = 6;
 /** Planes boarding or unloading before the same gate sends one out again. */
 const TURNAROUND = 420;
 /** Seconds before the curfew when the last plane leaves its gate. */
@@ -78,7 +80,20 @@ export class Traffic {
       world.addAtGate(p);
       p.due = 1e9; // released one by one
     }
+    if (scenario.parked) random.aside(() => this.rest());
     this.nextArrival = random.between(5, 25);
+  }
+
+  /** Planes that stand at their gates for hours yet, or for the night. Gates stay free for those on their way in. */
+  private rest(): void {
+    const { world } = this, now = world.scenario.start, later = (at: number) => (((at - now) % DAY) + DAY) % DAY;
+    // a plane that has not landed yet cannot be at its gate
+    const coming = new Set(FLIGHTS.filter((f) => f.arrival && f.then && later(f.at) < DAY / 2).map((f) => f.then!));
+    const fits = (q: Flight) => { const wait = later(q.at); return wait > 2400 && wait < 10 * 3600 && !coming.has(q.id) && !world.plane(q.id) && this.free(airline(q.paint).area, typeOf(q.type).span).length > KEPT_FREE; };
+    for (let f = this.outbound.take(world.time, null, fits); f; f = this.outbound.take(world.time, null, fits)) {
+      const p = world.newPlane(f.id, f.paint, f.type, false, this.standFor(f.paint, airline(f.paint).area, typeOf(f.type).span)!, world.time);
+      p.city = f.city; this.times.set(f.id, f.at); world.addAtGate(p); p.due = 1e9;
+    }
   }
 
   private get progress(): number { return Math.min(1, this.world.time / (Math.min(this.world.scenario.minutes, 40) * 60)); }
