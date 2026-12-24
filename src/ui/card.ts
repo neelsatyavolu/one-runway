@@ -6,6 +6,7 @@ import { KT } from '../sim/aircraft.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { P2 } from '../sim/geom.ts';
 import type { Spot, View } from '../view.ts';
+import { settle } from './choose.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import { type Box, type Side, holds, nearestOn, onEdge, placeCard, within } from './layout.ts';
@@ -29,10 +30,11 @@ export class Card {
 
   constructor(game: Game, view: View) {
     this.game = game; this.view = view;
-    this.show.onclick = () => { if (game.selected) view.show(game.selected); };
-    this.follow.onclick = () => { if (game.selected) if (view.following === game.selected) view.release?.(); else view.setCamera('follow', game.selected); };
+    this.show.onclick = () => { if (!game.selected) return; view.show(game.selected); game.close(); };
+    this.follow.onclick = () => { if (!game.selected) return; if (view.following === game.selected) view.release?.(); else view.setCamera('follow', game.selected); game.close(); };
     this.root.append(h('header', {}, h('div', {}, this.name, this.type), h('button.close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => game.select(null) }, '×'), this.state, this.figure, this.speed),
       this.advice, this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
+    this.root.addEventListener('click', settle);
     this.root.onpointerenter = (e) => { this.over = e.pointerType === 'mouse'; }; this.root.onpointerleave = () => { this.over = false; };
     new ResizeObserver(() => { this.size = { w: this.root.offsetWidth, h: this.root.offsetHeight }; }).observe(this.root);
   }

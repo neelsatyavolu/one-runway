@@ -15,7 +15,7 @@ export class ViewBar {
   private readonly view: View; private readonly chosen: () => string | null;
   constructor(view: View, chosen: () => string | null) {
     this.view = view; this.chosen = chosen;
-    for (const [mode, name, key] of PLACES) { const b = h('button', { type: 'button', title: `${name} view (${key})`, onclick: () => (mode === 'follow' && view.following && view.following === chosen() ? view.release?.() : view.setCamera(mode, chosen())), 'aria-label': `${name} view` }, ...(name.startsWith('Terminal') ? ['T', h('span.wide', {}, 'erminal '), name.slice(-1)] : [name])); this.buttons.set(mode, b); this.root.append(b); }
+    for (const [mode, name, key] of PLACES) { const b = h('button', { type: 'button', title: `${name} view (${key})`, onclick: () => (mode === 'follow' && view.following && view.following === (chosen() ?? view.following) ? view.release?.() : view.setCamera(mode, chosen())), 'aria-label': `${name} view` }, ...(name.startsWith('Terminal') ? ['T', h('span.wide', {}, 'erminal '), name.slice(-1)] : [name])); this.buttons.set(mode, b); this.root.append(b); }
     this.open.onclick = () => { this.mine.hidden = !this.mine.hidden; this.open.setAttribute('aria-expanded', String(!this.mine.hidden)); this.list(); };
     if (!view.kept) this.root.style.display = 'none'; // the flat map has only one view
     if (view.kept) this.root.append(h('span.own', {}, this.open, this.mine));
@@ -29,6 +29,6 @@ export class ViewBar {
   private shut(): void { this.mine.hidden = true; this.open.setAttribute('aria-expanded', 'false'); }
   recall(i: number): boolean { const o = store.views()[i]; if (o) this.view.recall?.(o); return !!o; }
   draw(): void {
-    for (const [mode, b] of this.buttons) { b.setAttribute('aria-pressed', String(this.view.mode === mode && (mode !== 'follow' || !this.chosen() || this.view.following === this.chosen()))); if (mode === 'follow') b.disabled = !this.chosen(); }
+    for (const [mode, b] of this.buttons) { b.setAttribute('aria-pressed', String(this.view.mode === mode && (mode !== 'follow' || !this.chosen() || this.view.following === this.chosen()))); if (mode === 'follow') { b.disabled = !this.chosen() && !this.view.following; b.title = b.getAttribute('aria-pressed') === 'true' ? 'Stop following (C)' : 'Follow the chosen plane (C)'; } }
   }
 }

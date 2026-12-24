@@ -99,6 +99,7 @@ addEventListener('keydown', (e) => {
   if (view instanceof Airport && view.cameras.key(e.code, true, e.shiftKey)) { e.preventDefault(); return; }
   const mode = e.shiftKey ? null : placeFor(e.key);
   if (e.key === 'v' || e.key === 'V') { document.querySelector<HTMLButtonElement>('.sound')?.click(); return; }
+  if (mode === 'follow' && !game.selected && view.following) { view.release?.(); return; }
   if (mode) { view.setCamera(mode, game.selected); return; }
   if (hud.key(e)) e.preventDefault();
 });
@@ -117,7 +118,7 @@ stage.addEventListener('pointerup', (e) => {
   // the end of a drag, a pinch, a right-click or a press that began on a card is no choice
   if (!game || game.demo || e.button !== 0 || several || !onStage || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
   const id = view.pick(e.clientX, e.clientY); if (!id && settling()) return;
-  if (id) choose(game, id); else if (game.menu) game.menu = null; else game.select(null);
+  if (id) choose(game, id); else if (game.menu) game.menu = null; else { game.select(null); view.release?.(); }
 });
 stage.addEventListener('dblclick', (e) => {
   if (!game || game.demo || (ended && !replay) || settling()) return;

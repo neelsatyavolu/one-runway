@@ -73,7 +73,11 @@ export class Game {
   }
 
   get plane(): Plane | null { return (this.selected && this.world.plane(this.selected)) || null; }
-  select(id: string | null): void { if (id !== this.selected) { this.selected = id; this.menu = null; this.lastReply = null; } }
+  select(id: string | null): void { this.done = false; if (id !== this.selected) { this.selected = id; this.menu = null; this.lastReply = null; } }
+  /** True once a card has closed because its order was given, not because the player let go of the plane: a camera that follows it goes on. */
+  done = false;
+  /** Puts the card away after something on it was chosen. */
+  close(): void { this.select(null); this.done = true; }
   /** On the button: round and round. With the keys: up or down, stopping at the ends. */
   nextSpeed(by?: 1 | -1): void { const i = SPEEDS.indexOf(this.speed as 1); this.speed = SPEEDS[by ? Math.max(0, Math.min(SPEEDS.length - 1, i + by)) : (i + 1) % SPEEDS.length]!; }
 
@@ -94,7 +98,7 @@ export class Game {
     if (r.ok) this.menu = null;
     this.answer(r);
   }
-  private answer(reply: Reply): void { this.lastReply = { reply, at: performance.now() }; this.onReply(reply); }
+  private answer(reply: Reply): void { this.lastReply = { reply, at: performance.now() }; this.onReply(reply); if (reply.ok) this.close(); }
 
   private open(kind: MenuKind, p: Plane): Menu {
     const items = this.items(kind, p);

@@ -115,6 +115,17 @@ group('found in review', () => {
     g.run(commandsFor(g.world, p).find((c) => !c.opens)!.id);
     expect(g.lastReply).toBeNull();
   });
+  it('puts the card away once an order is given, and keeps it when one is refused or a route is still to be chosen', () => {
+    const g = new Game(scenarioOf('bay-breeze')), all = () => g.world.planes.flatMap((p) => commandsFor(g.world, p).map((c) => ({ p, c })));
+    const { p, c } = all().find((k) => !k.c.opens && !k.c.danger)!;
+    g.select(p.id); g.run(c.id); expect(g.selected).toBeNull(); expect(g.done).toBe(true);
+    g.select(p.id); expect(g.done).toBe(false);
+    for (let i = 0; i < 12000 && !all().some((k) => k.c.opens === 'routes'); i++) g.tick(0.05);
+    const q = all().find((k) => k.c.opens === 'routes')!; g.select(q.p.id); g.run(q.c.id);
+    expect(g.selected).toBe(q.p.id); expect(g.menu).not.toBeNull();
+    g.menu!.items = [{ ...g.menu!.items[0]!, id: 'nowhere' }]; g.choose(0); expect(g.selected).toBe(q.p.id);
+    g.select(null); expect(g.done).toBe(false);
+  });
   it('never opens a shift on a wreck', () => {
     for (let seed = 1; seed <= 12; seed++) expect(new Game(scenarioOf('turnaround'), false, seed).world.over).toBeNull();
   });

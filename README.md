@@ -15,7 +15,7 @@ A tower-control game that runs in the browser. Take San Diego's only runway, wit
 - Two minimaps: Approach shows each arrival's way in, Airport shows every taxi path. Click a plane to choose it, or the ground to go there. B folds them.
 - Flights are those of a real day at each airport: numbers, times, cities, types and gates. Cargo and private flights are made up.
 - At San Francisco big jets bound overseas leave from 28L only, and nobody else does, as the FAA describes it. Everyone else takes 01L or 01R. The day's real Airbus A380s are there: Emirates 225 and 226 at gate A6, British Airways 285 and 284 at A11.
-- The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; the card's advice is safe to follow, but beating it scores more.
+- The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; Fold or L puts it away. The card's advice is safe to follow, but beating it scores more.
 - San Diego: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, and the 23:30 curfew.
 - San Francisco: a lesson, a gentle start, the morning rush, fog that closes a runway, the midday heavies, and the last wave of the night.
 - Both have an open shift that starts at 6:30 in the morning and follows the real day, the night and the next morning for as long as you like. Nothing ends it but you or a crash, and any shift can be kept going after it ends.

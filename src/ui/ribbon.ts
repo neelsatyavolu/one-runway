@@ -17,7 +17,7 @@ export function open(x0: number, x1: number, over: readonly (readonly [number, n
 }
 
 export class Ribbon {
-  readonly canvas = document.createElement('canvas');
+  readonly canvas = document.createElement('canvas'); folded = false;
   private hits: { id: string; x0: number; x1: number; y0: number; y1: number }[] = [];
   private readonly c = this.canvas.getContext('2d')!;
   private w = 0; private h = 0;
@@ -40,6 +40,7 @@ export class Ribbon {
   }
 
   draw(world: World, selected: Plane | null, hot: ReadonlySet<string>): Fit | null {
+    if (this.folded) return selected && !selected.takeoff ? fitNow(world, selected) : null; // the card still gives its advice
     this.size(); this.hits = [];
     const { c, w, h } = this, left = 74, at = (s: number) => left + (s / AHEAD) * (w - left - 12); c.clearRect(0, 0, w, h);
     c.font = words(12, 500); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = INK.soft; c.fillText('Now', left - 24, 10);

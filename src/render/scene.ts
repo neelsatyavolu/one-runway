@@ -162,7 +162,7 @@ export class Airport implements View {
     if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setScenario(w.scenario, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
-    if (!game.selected && this.chosen) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
+    if (!game.selected && this.chosen && !game.done) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
     this.cameras.update(w, dt, this.height);
     const q = c.quaternion, at = c.position; if (this.rest.idle(game.paused && !this.fleet.busy, [at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.fov, w.time])) return;
     MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;

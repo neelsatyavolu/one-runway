@@ -2,7 +2,7 @@ import type { Ear } from './audio/places.ts';
 import type { Game } from './game.ts';
 
 /** What a view needs to know to draw: a game, or a replay standing in for one. */
-export type Shown = Pick<Game, 'world' | 'seen' | 'paused' | 'speed' | 'selected'>;
+export type Shown = Pick<Game, 'world' | 'seen' | 'paused' | 'speed' | 'selected'> & { /** The card closed because its order was given. */ readonly done?: boolean };
 import type { P2 } from './sim/geom.ts';
 import type { Box } from './ui/layout.ts';
 import type { Orbit } from './render/rig.ts';

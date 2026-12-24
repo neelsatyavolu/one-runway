@@ -15,7 +15,7 @@ import { Tags } from './tags.ts';
 import { ViewBar } from './viewbar.ts';
 
 export interface HudActions { pause(): void; sound(): boolean; muted: boolean }
-const NARROW = 860, RIBBON = LINES.length > 1 ? 124 : 76;
+const NARROW = 860, OPEN = LINES.length > 1 ? 124 : 76, SHUT = 32; // the runway strip's height, open and folded
 
 export class Hud {
   private readonly root = document.getElementById('hud')!;
@@ -32,12 +32,14 @@ export class Hud {
   private readonly points = h('div.points');
   private readonly top: HTMLElement;
   readonly board: Board; readonly card: Card; readonly tags: Tags; readonly views: ViewBar; readonly mini: MiniMap;
-  private readonly ribbon: Ribbon;
+  private readonly ribbon: Ribbon; private readonly strip = h('div.ribbon'); private readonly stripFold = h('button.fold', { type: 'button' });
+  private get rib(): number { return this.ribbon.folded ? SHUT : OPEN; }
+  private readonly view: View;
   private seenRadio = 0; private seenEvents = 0; private lastRows = 0;
   private readonly game: Game;
 
   constructor(game: Game, view: View, act: HudActions) {
-    this.game = game;
+    this.game = game; this.view = view;
     this.ribbon = new Ribbon((id) => choose(game, id));
     this.board = new Board(game, view, store.settings().folded ?? innerWidth <= NARROW, (folded) => store.change({ folded }));
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
@@ -47,17 +49,25 @@ export class Hud {
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.score);
-    this.root.style.setProperty('--rib', `${RIBBON}px`); this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, h('div.ribbon', {}, this.ribbon.canvas));
+    this.root.replaceChildren(this.board.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, this.strip);
+    this.strip.append(this.stripFold, this.ribbon.canvas); this.stripFold.onclick = () => this.foldStrip(!this.ribbon.folded); this.foldStrip(!store.settings().strip);
     const s = game.world.scenario;
     this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end.slice(0, 2)}0° ${s.wind} kt`));
     this.root.hidden = this.labels.hidden = game.demo !== null;
+  }
+
+  /** Folds the runway strip away, or brings it back; the airport and the panels above it take the room. */
+  private foldStrip(folded: boolean): void {
+    this.ribbon.folded = this.ribbon.canvas.hidden = folded; cls(this.strip, 'folded', folded); this.root.style.setProperty('--rib', `${this.rib}px`);
+    const runways = LINES.length > 1 ? 'runways' : 'runway'; text(this.stripFold, folded ? `Show ${runways}` : 'Fold'); this.stripFold.title = `${folded ? 'Show' : 'Fold'} the ${runways} strip (L)`; this.stripFold.setAttribute('aria-expanded', String(!folded));
+    if (store.settings().strip === folded) store.change({ strip: !folded });
   }
 
   /** F6 steps into the buttons on the screen; there Tab, Enter and Space do what they do on any page, until Escape. */
   private roaming = false;
   roam(e: KeyboardEvent): boolean {
     const on = document.activeElement as HTMLElement | null;
-    if (e.key === 'F6') { e.preventDefault(); const list = [this.card.root, this.top, this.board.root, this.mini.root].filter((r) => !r.hidden), next = list[(list.findIndex((r) => r.contains(on)) + 1) % list.length]!; this.roaming = true; [...next.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled):not(.close)')].find((q) => q.offsetWidth)?.focus(); return true; }
+    if (e.key === 'F6') { e.preventDefault(); const list = [this.card.root, this.top, this.board.root, this.mini.root, this.strip].filter((r) => !r.hidden), next = list[(list.findIndex((r) => r.contains(on)) + 1) % list.length]!; this.roaming = true; [...next.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]):not(:disabled):not(.close)')].find((q) => q.offsetWidth)?.focus(); return true; }
     if (!this.roaming) return false;
     if (e.key === 'Escape' || !this.root.contains(on)) { this.roaming = false; on?.blur(); return e.key === 'Escape'; }
     return e.key === 'Tab' || e.key === 'Enter' || e.key === ' ';
@@ -79,8 +89,9 @@ export class Hud {
     if (e.key === 'Tab') { this.step(e.shiftKey ? -1 : 1); return true; }
     if (e.key === 'n' || e.key === 'N') { this.nextWaiting(); return true; }
     if (e.key === 'b' || e.key === 'B') { this.mini.toggle(); return true; }
+    if (e.key === 'l' || e.key === 'L') { this.foldStrip(!this.ribbon.folded); return true; }
     if (e.key === 'h' || e.key === 'H') { this.tags.hidden = !this.tags.hidden; return true; }
-    if (e.key === 'Escape' && g.selected) { g.select(null); return true; }
+    if (e.key === 'Escape' && (g.selected || this.view.following)) { g.select(null); this.view.release?.(); return true; }
     if (e.key === '.' || e.key === ',') { g.nextSpeed(e.key === '.' ? 1 : -1); return true; }
     return false;
   }
@@ -114,11 +125,11 @@ export class Hud {
   private free: Box = { x: 12, y: 60, w: 600, h: 400 }; private fixed: Box[] = [];
   private measure(): void {
     // on a phone the open card takes the lower part of the screen, and the list scrolls in what is left
-    const sheet = innerWidth <= 560 && !this.card.root.hidden, b = this.board.root; b.style.maxHeight = sheet ? `${Math.max(110, innerHeight - RIBBON - this.card.root.offsetHeight - b.offsetTop - 8)}px` : '';
+    const sheet = innerWidth <= 560 && !this.card.root.hidden, b = this.board.root; b.style.maxHeight = sheet ? `${Math.max(110, innerHeight - this.rib - this.card.root.offsetHeight - b.offsetTop - 8)}px` : '';
     this.root.style.setProperty('--mini-h', `${this.mini.root.offsetHeight + 8}px`); // the lesson and, on a phone, the radio stand above it
     const top = this.top.offsetHeight + 8, list = this.board.root.getBoundingClientRect(), wide = innerWidth > NARROW && !this.board.folded;
     const x = wide ? list.right + 10 : 8;
-    this.free = { x, y: top, w: innerWidth - x - 8, h: innerHeight - top - RIBBON - 8 };
+    this.free = { x, y: top, w: innerWidth - x - 8, h: innerHeight - top - this.rib - 8 };
     const boxes = [...(wide ? [] : [this.board.root]), this.radio, this.points, this.alert, this.quiet, this.mini.root, ...this.root.querySelectorAll<HTMLElement>('.coach')];
     this.fixed = boxes.filter((e) => !e.hidden && e.offsetHeight > 0).map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
   }
