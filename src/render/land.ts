@@ -29,7 +29,7 @@ uniform vec4 uNearR, uMidR, uFarR, uFieldR, uStreetsR;
 vec2 inside(vec2 p, vec4 r) { return (p - r.xy) / r.zw; }
 float within(vec2 u) { vec2 e = min(u, 1. - u); return smoothstep(0., .02, min(e.x, e.y)); }
 bool ashore(vec2 p) { vec2 u = inside(p, uMidR); return min(min(u.x, u.y), min(1. - u.x, 1. - u.y)) > 0. && textureLod(uMask, u, 0.).r < .49; }
-float gWater; float gPave; float gGloss; vec3 gGrain;
+uniform float uVeil; float gWater; float gPave; float gGloss; vec3 gGrain;
 /** Fine grain of asphalt, concrete and soil, about 1 on average; two turned samples hide the repeat. */
 vec3 grain(vec2 p) {
   float pick = smoothstep(.42, .58, texture2D(uNoise, p / 23.).b);
@@ -362,6 +362,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
   const material = patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
     key: 'land', pars: PARS, color: COLOR, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
     shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
+    lit: 'reflectedLight.directSpecular *= 1. - gWater * uVeil;',
     uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uDetail: { value: t.detail }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
   });
   const mesh = new Mesh(g, material); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing

@@ -228,7 +228,7 @@ vec3 skyColour(vec3 d, float disc) {
       c *= mix(1.0, 0.68 + 0.64 * smoothstep(0.25, 0.8, lumps), uOvercast * fade * uClearView);
     }
   }
-  c += uSunColour * smoothstep(0.99996, 0.999985, mu) * 40.0 * disc * (1.0 - uOvercast) * uClearView;
+  c += uSunColour * smoothstep(0.99996, 0.999985, mu) * 40.0 * disc * (1.0 - smoothstep(0.0, 0.8, uOvercast)) * uClearView;
   return c;
 }
 `;

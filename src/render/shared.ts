@@ -41,6 +41,7 @@ export const shared = {
   uHaze: { value: 3e-5 }, // per metre, clear air
   uFog: { value: new Vector2(0, 60) }, // thickness per metre at the ground, height it thins over
   uFogColour: { value: new Color(0.6, 0.63, 0.68) },
+  uVeil: { value: 0 }, // how much of the sun's own disc the cloud hides
 } satisfies Record<string, IUniform>;
 
 export const HELPERS = /* glsl */ `
@@ -62,7 +63,7 @@ float shown(float size) { return 1. - smoothstep(.2, .6, max(fwidth(vWorld.x), f
 
 export interface Patch {
   key: string; uniforms?: Record<string, IUniform>;
-  vertexPars?: string; vertex?: string; pars?: string; color?: string; surface?: string; normal?: string; emissive?: string; shine?: string;
+  vertexPars?: string; vertex?: string; pars?: string; color?: string; surface?: string; normal?: string; emissive?: string; shine?: string; lit?: string;
 }
 const put = (source: string, after: string, code: string) => source.replace(`#include <${after}>`, `#include <${after}>\n${code}`);
 
@@ -83,6 +84,7 @@ export function patch<T extends MeshStandardMaterial>(material: T, p: Patch): T 
     if (p.normal) f = put(f, 'normal_fragment_maps', `{${p.normal}}`);
     if (p.emissive) f = put(f, 'emissivemap_fragment', `{${p.emissive}}`);
     if (p.shine) f = put(f, 'lights_physical_fragment', `{${p.shine}}`);
+    if (p.lit) f = put(f, 'lights_fragment_end', `{${p.lit}}`);
     shader.fragmentShader = f;
   };
   material.customProgramCacheKey = () => p.key;

@@ -83,7 +83,8 @@ export class Weather {
     this.renderer.toneMappingExposure = l.exposure;
     f.uDark.value = l.dark; f.uWindows.value = l.windows; f.uLampGain.value = l.flood;
     f.uFogColour.value.copy(new Color().setRGB(...l.air.fogColour));
-    const thick = this.scenario.fog;
+    const thick = this.scenario.fog, { cloud } = this.scenario;
+    f.uVeil.value = thick > 0.5 || cloud > 0.8 ? 1 : cloud > 0.55 ? 0.5 : 0; // no sparkle on the water from a sun nobody can see
     f.uFog.value.set(thick > 0.5 ? 0.0021 * thick : 0, 75);
     f.uHaze.value = (SFO ? 4.2e-5 : 2.6e-5) + this.scenario.cloud * 1.8e-5; // the Bay is hazier than San Diego's shore
   }
