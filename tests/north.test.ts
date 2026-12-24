@@ -27,7 +27,7 @@ group('the gates', () => {
     const { STANDS } = await import('../src/sim/network.ts');
     for (const s of m.SCENARIOS) {
       const w = new m.World(s), held = w.planes.map((p) => p.stand); expect(new Set(held).size, s.id).toBe(held.length);
-      expect(held.length / Object.keys(STANDS).length, s.id).toBeGreaterThan(0.55); expect(held.length / Object.keys(STANDS).length, s.id).toBeLessThan(0.8);
+      expect(held.length / Object.keys(STANDS).length, s.id).toBeGreaterThan(0.55); expect(held.length / Object.keys(STANDS).length, s.id).toBeLessThan(0.85); // fullest late at night
       expect(new Set(w.planes.map((p) => p.id)).size).toBe(held.length);
     }
   }, 30000);

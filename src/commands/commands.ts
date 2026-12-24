@@ -1,6 +1,6 @@
 // What the controller can say to a plane right now, and what the pilot answers.
 import { BASE, EXTEND, FURTHEST_BASE, baseRange, milesOut, moveBase } from '../sim/approach.ts';
-import { CONNECTORS, lineNamed } from '../sim/network.ts';
+import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
 import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
 import type { Plane, SpeedMode } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -140,7 +140,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
         const by = world.routeBlocked(p, pick.route);
         if (by) return { ok: false, text: `Blocked by ${by}: they would meet head-on` };
       }
-      const words = pick.route.via.filter((v) => !/^(T\d|cross)/.test(v)).join(', ');
+      const words = readOut(pick.route.via.filter((v) => !/^(T\d|cross)/.test(v)));
       if (early) {
         world.chosenIn.set(me, pick.route); p.routed = true; if (p.exit) p.exitChosen = true; // the way goes with its exit, so the pilot keeps to it
         if (p.phase === 'rollout') world.buildRollout(p);

@@ -3,7 +3,7 @@ import { CODE } from './sim/airport.ts';
 import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
 import { Autopilot } from './sim/autopilot.ts';
 import type { P2 } from './sim/geom.ts';
-import { CONNECTORS, called } from './sim/network.ts';
+import { CONNECTORS, called, readOut } from './sim/network.ts';
 import type { Plane } from './sim/plane.ts';
 import { type Choice, type Route, routePoints } from './sim/routes.ts';
 import type { Scenario } from './sim/scenario.ts';
@@ -127,7 +127,7 @@ export class Game {
       const same = all.filter((o) => o !== c && o.label === c.label), own = c.route.via.find((v) => same.length && same.every((o) => !o.route.via.includes(v)));
       const early = p.arrival && p.phase !== 'taxiIn';
       return {
-        id: c.id, title: called(own ? `${c.label}, by ${own}` : c.label), detail: `${c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? called(`via ${c.route.via.join(', ')}`) : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
+        id: c.id, title: called(own ? `${c.label}, by ${own}` : c.label), detail: `${c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? `via ${readOut(c.route.via)}` : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
         figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
       };
     });

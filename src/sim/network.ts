@@ -56,6 +56,8 @@ export const offLine = (l: Line, s: number, t: number): P2 => [l.origin[0] + s *
 export const direction = (end: RunwayEnd): 1 | -1 => (end === lineOf(end).high ? -1 : 1);
 /** A taxiway as people call it: the map keeps E north and south of the runway apart as E.n and E.s. */
 export const called = (way: string): string => way.replace(/\b([A-Z]\d?)\.[a-z]\b/g, '$1');
+/** The way a route goes, as it is read out: a taxiway made of several pieces is named once. */
+export const readOut = (via: readonly string[]): string => via.map(called).filter((v, i, all) => v !== all[i - 1]).join(', ');
 /** The heading flown on it. */
 export const heading = (end: RunwayEnd): number => { const u = lineOf(end).u; return direction(end) === 1 ? Math.atan2(u[1], u[0]) : Math.atan2(-u[1] + 0, -u[0]); };
 /** Where other runways cross this one: metres along each. */

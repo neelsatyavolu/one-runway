@@ -63,4 +63,5 @@ group('the day', () => {
     const { places } = await import('../src/audio/places.ts'), at = (x: number, z: number) => places({ x, y: 4, z, rx: 1, rz: 0, inside: false }, 0);
     expect(at(3700, 100).water).toBeGreaterThan(5 * at(1411, 866).water); expect(at(400, 1550).road).toBeGreaterThan(5 * at(1411, 866).road); expect(at(1900, 0).field).toBeGreaterThan(at(400, 1900).field);
   });
+  it('names a taxiway once, however many pieces the map cuts it into', () => { expect(m.net.readOut(['T.n', 'T.s', 'T', 'A', 'B', 'A'])).toBe('T, A, B, A'); });
 });
