@@ -91,6 +91,12 @@ toward it. Clicking goes there.
 **Views.** Tower, Terminal 1, Terminal 2, Runway, Map and Follow are starting places, not modes: drag, turn and zoom are
 the same in all of them. My views keeps three of the player's own.
 
+**Requests.** One slip at the top right: callsign, what is wanted, time left. Its outline has the plane's own colour, and the
+time turns to the conflict colour in the last minute. On a phone only callsign and time stay. Clicking opens the plane.
+
+**Points.** A figure rises from the plane that earned or lost them and fades within two seconds. **Lamps.** Three small round
+lamps grade a shift, amber when lit, on the title list and the summary.
+
 **Radio captions.** Up to three lines, bottom left, controller and pilot told apart by name and indent.
 
 **Alerts.** One line at the top centre naming the planes and the problem: "SWA1423 and ASA338: too close". The two
@@ -109,6 +115,9 @@ left, and the list of shifts as strips. One plane lands every so often. No separ
 - Fog is a moving layer with depth, not a grey filter. Runway lights bloom softly through it.
 - Pavement shows joints, rubber at the touchdown zones and patched repairs, but never at the cost of clear markings.
 - Avoid heavy bloom, lens flare, teal-and-orange grading and blur that hides planes.
+
+- The picture is finished like film (`src/render/finish.ts`): soft contact shading, a restrained glow on lamps and sun, one curve
+  for every quality level. Cloud shadows drift over the field; taxiway centrelines are green at night at San Francisco.
 
 ## Motion
 

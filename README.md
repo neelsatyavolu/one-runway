@@ -16,6 +16,8 @@ A tower-control game that runs in the browser. Take San Diego's only runway, wit
 - Flights are those of a real day at each airport: numbers, times, cities, types and gates. Cargo and private flights are made up.
 - At San Francisco big jets bound overseas leave from 28L only, and nobody else does, as the FAA describes it. Everyone else takes 01L or 01R. The day's real Airbus A380s are there: Emirates 225 and 226 at gate A6, British Airways 285 and 284 at A11.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; Fold or L puts it away. The card's advice is safe to follow, but beating it scores more.
+- Now and then a pilot asks for something: a sick passenger or little fuel to get in quickly, a departure slot about to close, a tight connection. A countdown shows the time left; meeting it earns points and missing it costs none. Five landings and takeoffs in a row without a slip earn a bonus too.
+- Each shift has three lamps to light, at 70, 100 and 130 per cent of its target, and every movement counts toward a career from trainee to tower manager. Nothing is locked.
 - San Diego: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, and the 23:30 curfew.
 - San Francisco: a lesson, a gentle start, the morning rush, fog that closes a runway, the midday heavies, and the last wave of the night.
 - Both have an open shift that starts at 6:30 in the morning and follows the real day, the night and the next morning for as long as you like. The browser saves it every minute and whenever you pause, one for each airport, and the title screen offers to continue it. Nothing ends it but you or a crash, and any shift can be kept going after it ends.
@@ -71,7 +73,7 @@ Its files are made in this order, with `AIRPORT=ksfo`, `FLIGHTLINE`, `GROUND` an
 - **Around the terminals** (`tools/flightline`): `planting.py`, `surfaces.py`, then `tools/build_lots.py`, `yards.py`, `paint.py`.
 - **What waits until play has begun:** `pack.mjs` puts the buildings' thin parts in `buildings.fine.bin`, and `small_paint.py` (run by `paint.py`) keeps the painted lines as seen from afar in `paint.small.bin`. The airport opens without the first and on the second, and fetches the rest at once.
 - **Ground pictures:** `tools/build_scene.py pictures` with `QUALITY=100`, `tools/trim_pictures.py`, then `tools/small_pictures.py` for the half-size copies an airport opens on (also after `structures.py` and `surfaces.py`).
-- **Shore:** `tools/build_scene.py land`, then in `tools/flightline`: `shore.py` and `lakes.py`.
+- **Shore:** `tools/build_scene.py land`, then in `tools/flightline`: `shore.py`, `lakes.py` and `ponds.py`.
 - **Ground tones** (`tools/flightline`): `laid.py`, `patches.py`, then `surfaces.py`. **Roads on decks:** `decks.py`, on the original `roads.json`.
 - **Lawns without trees:** `tools/flightline/lawns.py`, after `tools/build_homes.py`.
 - **Maps** (`town.bin`): `tools/town.mjs`, last of all, after anything that changes `things`, `homes`, `lots`, `roads`, `streets`, `hedges` or `rails.json`.
@@ -80,4 +82,4 @@ To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/memo
 
 ## Flights and voices
 
-`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). A test fails when a line has no recording.
+`tools/build_timetable.py` turns public flight records into `data/ksan/timetable.json`, `tools/build_timetable_sfo.py` into San Francisco's. After changing it, or any words on the radio, record the voices again: `node tools/voices.mjs > words.json`, then `tools/voices.py` (its header says how). For a few new words, record only those and join them on with `tools/voices_add.py`. A test fails when a line has no recording.
