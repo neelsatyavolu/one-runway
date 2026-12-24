@@ -5,9 +5,10 @@ import { AIRPORT, AIRPORTS, CODE, type Code, KEPT } from '../sim/airport.ts';
 import { LINES } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
-import { type Settings, best } from '../store.ts';
+import { type Settings, best, moves } from '../store.ts';
 import type { About } from '../saved.ts';
 import { h } from './dom.ts';
+import { career, grade, lamps, wanting } from './rank.ts';
 import { INK, code } from './ribbon.ts';
 
 const box = () => document.getElementById('screen')!;
@@ -23,14 +24,14 @@ function move(to: Code): void { if (to === CODE) return; try { localStorage.setI
 export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, saved: { about: About; go: () => void } | null, showCredits: () => void, slow = false): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), ...(saved ? [h('p.fine', {}, 'A new open shift takes the place of the one you saved.')] : []), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
-  const fresh = !saved && !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
+  const fresh = !saved && !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : '', s.id !== 'open-shift' && best(s.id) ? lamps(best(s.id), s.target) : null));
   const order = (s: Scenario) => (s.id === 'first-light' ? 0 : s.id === 'open-shift' ? 1 : 2); // the endless one straight after the lesson
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
       h('p.lead', {}, `${AIRPORT.line} ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane, tell it what to do, and keep the ${LINES.length > 1 ? 'runways' : 'runway'} clear.`),
       ...(slow ? [h('p.fine.slow', {}, 'Your browser is drawing without your graphics card, so you get the airport as a flat map. For 3D, turn on graphics (hardware) acceleration in the browser’s settings and restart it.')] : []),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
-    h('div.shifts', {}, h('div.places', { role: 'group', 'aria-label': 'Airport' }, ...AIRPORTS.map((a) => h('button', { type: 'button', 'aria-pressed': String(a.code === CODE), onclick: () => move(a.code) }, h('b', {}, a.city), h('span', {}, a.field)))), h('h2', {}, 'Choose a shift'),
+    h('div.shifts', {}, h('div.places', { role: 'group', 'aria-label': 'Airport' }, ...AIRPORTS.map((a) => h('button', { type: 'button', 'aria-pressed': String(a.code === CODE), onclick: () => move(a.code) }, h('b', {}, a.city), h('span', {}, a.field)))), h('h2', {}, 'Choose a shift'), ...(moves() ? [h('p.fine.career', {}, career(moves()))] : []),
       ...(saved ? [h('button.shift.begin', { type: 'button', onclick: saved.go }, h('b', {}, 'Continue'), h('span', {}, `Your open shift at ${clock(saved.about.clock)}, saved ${ago(saved.about.at)}`), h('span.best.code', {}, String(Math.round(saved.about.score))))] : []),
       ...[...SCENARIOS].sort((a, b) => order(a) - order(b)).flatMap((s) => (s.id === 'open-shift' ? [row(s), own] : [row(s)])),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
@@ -65,11 +66,12 @@ export function results(game: Game, record: boolean, on: () => void, again: () =
   const moved = s.landed + s.departed, hour = (moved / Math.max(1, w.time - w.opened)) * 3600;
   const fig = (name: string, value: string, big = false) => h('div', { className: big ? 'big' : '' }, h('dt', {}, name), h('dd.code', {}, value));
   const endless = !Number.isFinite(w.scenario.minutes), headline = crash ? 'Two planes met' : w.over === 'relieved' ? 'Three close calls' : endless ? 'Shift over' : w.score >= w.scenario.target * 1.3 ? 'A clean, busy shift' : w.score >= w.scenario.target ? 'Good shift' : 'Shift over';
-  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${endless && w.over === 'done' ? '' : w.score >= w.scenario.target ? (w.over === 'relieved' ? 'Still a good shift.' : '') : `${w.scenario.target} points makes a good shift.`}`;
-  const notable = w.events.filter((e) => e.points <= -50 || e.kind === 'gap').sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
+  const text = crash ? `${w.crash!.planes.join(' and ')} touched. ${w.events.at(-1)!.at > 0 ? `It happened at ${clock(w.clock)}.` : ''}` : `${w.over === 'relieved' ? `The third close call ended it after ${Math.round((w.time - w.opened) / 60)} min. ` : ''}${w.scenario.name}, ${clock(w.scenario.start)} to ${clock(w.clock)}. ${endless && w.over === 'done' ? '' : w.score >= w.scenario.target ? (w.over === 'relieved' ? 'Still a good shift.' : '') : `${w.scenario.target} points makes a good shift.`}`, more = wanting(w.score, w.scenario.target);
+  const notable = w.events.filter((e) => e.points <= -50 || e.kind === 'gap' || e.kind === 'request' && e.points > 0).sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).slice(0, 12).sort((a, b) => a.at - b.at);
   const first = h('button.cmd.main', { type: 'button', onclick: on }, 'Keep playing');
   box().replaceChildren(h('div.results', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Shift results' }, h('h2', {}, headline), h('p', {}, text),
-    h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Lost to waiting', String(-w.events.reduce((n, e) => n + (e.kind === 'late' ? e.points : 0), 0))), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
+    h('p.graded', {}, ...(crash || endless ? [] : [lamps(w.score, w.scenario.target), h('span', {}, more === null ? 'All three lamps. ' : `${more} more points ${grade(w.score, w.scenario.target) ? 'light the next lamp' : 'light the first lamp'}. `)]), career(moves())),
+    h('dl.figures', {}, fig(record ? 'Score, your best' : 'Score', String(Math.round(w.score)), true), fig('Landed', String(s.landed)), fig('Departed', String(s.departed)), fig('Per hour', hour.toFixed(0)), fig('Go-arounds', String(s.goarounds)), fig('Conflicts', String(s.conflicts)), fig('Lost to waiting', String(-w.events.reduce((n, e) => n + (e.kind === 'late' ? e.points : 0), 0))), fig('Requests met', `${w.requests.met} of ${w.requests.asked}`), fig('Clean run', String(w.requests.longest)), fig('Tightest gap', Number.isFinite(s.bestGap) ? `${Math.round(s.bestGap)} s` : 'none')),
     h('div.long', { tabIndex: 0, 'aria-label': 'The whole shift on the runway' }, unrolled(w, replay)),
     replay ? h('p.tip', {}, `Red marks cost points, green ones earned a bonus. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} the strip, or a moment below, to watch it again.`) : null,
     h('ul.moments', {}, ...notable.map((e) => h('li', {}, h('span.code', {}, clock(w.scenario.start + e.at - w.opened)), replay ? h('button', { type: 'button', title: 'Watch it again', onclick: () => replay(e.at - 12) }, e.text) : e.text, h('span.code', { className: e.points < 0 ? 'code minus' : 'code plus' }, e.points > 0 ? `+${e.points}` : String(e.points))))),

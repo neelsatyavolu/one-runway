@@ -22,6 +22,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .top .rwy { white-space: nowrap; padding: 2px 8px; background: var(--ink); color: var(--desk); }
 .top .grow { flex: 1; }
 .top .calls { font-size: 14px; color: var(--ink-soft); white-space: nowrap; } .top .calls.last { color: var(--conflict); }
+.top .run { font-size: 14px; color: var(--clear); white-space: nowrap; }
 .top .score { font-size: 20px; min-width: 5ch; text-align: right; }
 .top .tools { display: flex; gap: 4px; pointer-events: auto; }
 .top .tools button { min-width: 44px; height: 44px; padding: 0 10px; font: 600 14px var(--tight); color: var(--ink-soft); }
@@ -112,13 +113,22 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .alert.soft { background: var(--desk); color: var(--conflict); box-shadow: inset 0 0 0 1px var(--conflict); }
 .points { position: absolute; top: 52px; right: 12px; font-size: 14px; text-align: right; }
 .points p { margin: 0; padding: 3px 10px; background: #162322d9; border-radius: 2px; animation: rise .25s ease-out; } .points .plus { color: var(--clear); } .points .minus { color: var(--conflict); }
+/* what a pilot has asked for, and the points it brings */
+.ask { position: absolute; top: 56px; right: 12px; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; background: var(--desk); border-radius: 2px; box-shadow: inset 0 0 0 1px var(--arrival); font-size: 14px; white-space: nowrap; pointer-events: auto; animation: rise .25s ease-out; }
+.ask.dep { box-shadow: inset 0 0 0 1px var(--departure); } .ask b { color: var(--arrival); } .ask.dep b { color: var(--departure); } .ask .code { font-size: 16px; } .ask.soon .code { color: var(--conflict); } .ask:hover { background: var(--glass-lift); }
+.ask:not([hidden]) + .points { top: 104px; } .card .asked { margin: 0 2px 4px; color: var(--clear); }
+.rising { position: absolute; left: 0; top: 0; } .rising span { position: absolute; transform: translate(-50%, -100%); padding: 1px 7px; background: var(--desk); border-radius: 2px; font-size: 14px; animation: float 1.9s ease-out both; } .rising .plus { color: var(--clear); } .rising .minus { color: var(--conflict); }
+@keyframes float { from { opacity: 0; margin-top: 0; } 12% { opacity: 1; } 70% { opacity: 1; } to { opacity: 0; margin-top: -54px; } }
+.lamps { display: inline-flex; gap: 5px; vertical-align: middle; } .lamps i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--edge); } .lamps .lit { background: var(--departure); box-shadow: 0 0 6px #f2b84b99; }
+.graded { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .shift .best { display: inline-flex; align-items: center; gap: 8px; } .title .career { order: 0; margin: 0 0 8px; }
+@media (prefers-reduced-motion: reduce) { .rising span { animation: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
 /* names over the planes */
 #labels svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .lead { stroke: var(--ink); stroke-opacity: .8; stroke-width: 1; fill: none; } .lead.under { stroke: var(--desk); stroke-opacity: .75; stroke-width: 3.5; }
 .cmds .cmd.wide { flex-basis: 100%; }
-.ended :is(.alert, .points, .radio, #labels) { display: none; }
+.ended :is(.alert, .ask, .points, .radio, #labels) { display: none; }
 @media (pointer: coarse), (max-width: 560px) { .cmd kbd, .menu kbd { display: none; } .menu > button { grid-template-columns: 1fr auto; } } /* no keys to press */
 .mark { stroke: var(--ink); stroke-width: 2; fill: none; } .mark.soft { stroke-opacity: .65; }
 .quiet { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); min-height: 44px; padding: 0 16px; background: var(--ink); color: var(--desk); font: 600 15px/20px var(--tight); border-radius: 2px; pointer-events: auto; } .quiet:hover { background: #fff; }
@@ -153,7 +163,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .settings input[type=range] { padding: 0; width: 160px; }
 .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--desk); padding: 28px 32px; border-radius: 4px; }
 .sheet h2 { margin: 0; font: 600 32px/1.1 var(--tight); } .sheet > p { color: var(--ink-soft); margin: 6px 0 18px; max-width: 65ch; }
-.sheet .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; margin: 0 0 18px; } .figures dt { font-size: 14px; color: var(--ink-soft); } .figures dd { margin: 0; font-size: 20px; } .figures .big dd { font-size: 32px; line-height: 1.1; }
+.sheet .figures { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 18px; } .figures dt { font-size: 14px; color: var(--ink-soft); } .figures dd { margin: 0; font-size: 20px; } .figures .big dd { font-size: 32px; line-height: 1.1; }
 .sheet .long { overflow-x: auto; background: var(--glass); margin: 0 0 6px; } .sheet .long canvas { display: block; }
 .results .moments button { flex: 1; padding: 4px 0; margin: -4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .results .moments button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sheet .moments { list-style: none; margin: 14px 0 20px; padding: 0; columns: 2; column-gap: 32px; font-size: 14px; } .moments li { display: flex; gap: 10px; padding: 4px 0; break-inside: avoid; } .moments .code { color: var(--ink-soft); } .moments .plus { color: var(--clear); margin-left: auto; } .moments .minus { color: var(--conflict); margin-left: auto; }
@@ -177,11 +187,12 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .top { gap: 12px; } .views button, .top .tools button { padding: 0 8px; }
 }
 @media (max-width: 1100px) { .views .wide { display: none; } }
+@media (min-width: 861px) and (max-width: 1180px) { .top .run { display: none; } }
 @media (max-width: 860px) {
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; }
   .views .own { position: static; } .mine { top: 92px; right: 8px; }
-  .board { top: 96px; left: 8px; } .alert { top: 96px; } .quiet { top: 136px; white-space: nowrap; } .points { top: 92px; right: 8px; } .radio { left: 8px; width: 80vw; }
+  .board { top: 96px; left: 8px; } .alert { top: 96px; } .quiet { top: 136px; white-space: nowrap; } .points { top: 92px; right: 8px; } .ask { top: 96px; right: 8px; } .ask:not([hidden]) + .points { top: 144px; } .radio { left: 8px; width: 80vw; }
   .title::before { background: linear-gradient(#162322e0, #16232260 45%, #16232200); } .title { grid-template-columns: 1fr; align-content: safe end; gap: 14px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
 }
 @media (max-width: 560px) {
@@ -192,6 +203,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .mini { right: 8px; width: min(calc(100vw - 16px), 39vh); } #hud:has(.mini:not(.folded)) :is(.radio, .points) { display: none; } /* they would cover who needs you */ #hud:has(.card:not([hidden])) .mini { display: none; } /* the card needs the room */
   .radio { bottom: calc(var(--rib, 76px) + 8px + var(--mini-h, 0px)); }
   .points { top: auto; bottom: calc(var(--rib, 76px) + 68px + var(--mini-h, 0px)); right: auto; left: 8px; text-align: left; } /* above the radio: at the top it hid who needs you */
+  .sheet .figures { grid-template-columns: 1fr 1fr; }
+  .ask { padding: 0 10px; gap: 8px; } .ask .what { display: none; } .ask:not([hidden]) + .points { top: auto; }
   .radio > :not(:last-child) { display: none; } .board .strip .side { display: none; }
 }
 @media (max-width: 560px) and (max-height: 700px) { .card.low { max-height: 50vh; } }
@@ -199,7 +212,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 @media (max-height: 500px) and (min-width: 561px) {
   .top { height: 44px; flex-wrap: nowrap; gap: 0 8px; padding: 0 8px; } .top .rwy, .top .grow, .top .weather { display: none; } .top .clock, .top .score { font-size: 16px; } .top .score { min-width: 4ch; } .top .tools { gap: 0; }
   .views { order: 0; flex: 1; width: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; } .views .own { position: static; } .mine { top: 48px; right: 8px; }
-  .board, .alert, .points { top: 52px; } .board { left: 8px; max-height: calc(100% - 136px); } .quiet { top: 92px; }
+  .board, .alert, .points, .ask { top: 52px; } .ask:not([hidden]) + .points { top: 100px; } .board { left: 8px; max-height: calc(100% - 136px); } .quiet { top: 92px; }
   .mini { right: 8px; flex-direction: row; width: min(560px, 76vw); } .mini .pane { flex: 1; min-width: 0; } .mini .pane + .pane { border-top: 0; border-left: 1px solid #3b4d49; } #hud:has(.card:not([hidden])) .mini { display: none; }
   #hud:has(.coach:not([hidden])) .mini { display: none; }
   .coach { font-size: 14px; padding: 8px 12px; left: auto; right: 8px; transform: none; width: min(440px, 60vw); } .coach b { font-size: 16px; }

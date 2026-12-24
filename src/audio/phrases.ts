@@ -2,6 +2,7 @@
 // A plane's callsign is one take, and so is every whole phrase; only gates and taxiways are put in between.
 import { CODE } from '../sim/airport.ts';
 import { CONNECTORS, EDGES, FLOWS, NODES, STANDS, called } from '../sim/network.ts';
+import { MINUTES } from '../sim/requests.ts';
 import { FLIGHTS, UNLISTED_IDS } from '../sim/traffic.ts';
 
 const SFO = CODE === 'ksfo';
@@ -39,8 +40,8 @@ const DIGIT = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 const ENDS: Readonly<Record<string, string>> = Object.fromEntries([...new Set(Object.values(FLOWS).flatMap((f) => [...f.arrive, ...f.depart]))].map((e) => [e, `${(SIDE[e[2]!] ? e.slice(0, 2).replace(/^0/, '') : e).split('').map((d) => DIGIT[Number(d)]).join(' ')}${SIDE[e[2]!] ?? ''}`]));
 const END = new RegExp(`\\b(${Object.keys(ENDS).join('|')})\\b`, 'g');
 const PHRASES: Record<Side, readonly string[]> = {
-  tower: ['runway #, cleared to land', 'runway #, cleared for takeoff', 'runway #, cleared immediate takeoff', 'runway #, line up and wait', 'runway # at', 'cross runway #', 'taxi via', 'taxi to', 'taxi', 'via', 'exit at', 'reduce to final approach speed', 'resume normal speed', 'keep your speed up', 'extend your downwind', 'turn base now', 'go around', 'expedite off the runway', 'hold position, cancel takeoff', 'cancel takeoff, line up and wait', 'hold position', 'continue'],
-  pilot: ['inbound runway #', 'runway #', 'cleared to land #', 'cleared for takeoff #', 'line up and wait #', 'rolling #', 'crossing #', 'pushing back', 'ready to taxi', 'going around', 'holding short', 'still ready at', 'still ready', 'ready', 'short final, confirm cleared to land', 'clear at', 'taxi to', 'taking', 'via', 'unable', 'too fast', 'unable immediate, we need a moment', 'unable, traffic is taking off', 'unable, traffic is in the way at', 'traffic is in', 'slowing', 'normal speed', 'keeping it up', 'extending', 'turning base', 'expediting', 'holding position', 'holding', 'continuing', 'lining up and waiting', ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `${n} mile final`)],
+  tower: ['runway #, cleared to land', 'runway #, cleared for takeoff', 'runway #, cleared immediate takeoff', 'runway #, line up and wait', 'runway # at', 'cross runway #', 'taxi via', 'taxi to', 'taxi', 'via', 'exit at', 'reduce to final approach speed', 'resume normal speed', 'keep your speed up', 'extend your downwind', 'turn base now', 'go around', 'expedite off the runway', 'hold position, cancel takeoff', 'cancel takeoff, line up and wait', 'hold position', 'continue', 'roger'],
+  pilot: ['inbound runway #', 'runway #', 'cleared to land #', 'cleared for takeoff #', 'line up and wait #', 'rolling #', 'crossing #', 'pushing back', 'ready to taxi', 'going around', 'holding short', 'still ready at', 'still ready', 'ready', 'short final, confirm cleared to land', 'clear at', 'taxi to', 'taking', 'via', 'unable', 'too fast', 'unable immediate, we need a moment', 'unable, traffic is taking off', 'unable, traffic is in the way at', 'traffic is in', 'slowing', 'normal speed', 'keeping it up', 'extending', 'turning base', 'expediting', 'holding position', 'holding', 'continuing', 'lining up and waiting', 'we have a sick passenger, request priority', 'minimum fuel', ...Object.values(MINUTES).map((n) => `our departure slot closes in ${n} minutes`), 'passengers with tight connections, request the short way in', 'thanks for the help', ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `${n} mile final`)],
 };
 const filled = (side: Side): string[] => PHRASES[side].flatMap((p) => (p.includes('#') ? Object.keys(ENDS).map((e) => p.replace('#', e)) : [p]));
 const said = (phrase: string): string => phrase.replace(END, (e) => ENDS[e]!).replace(/^\d+/, (n) => pair(Number(n)));

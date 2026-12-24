@@ -7,6 +7,7 @@ import type { Plane } from '../sim/plane.ts';
 import type { P2 } from '../sim/geom.ts';
 import type { Spot, View } from '../view.ts';
 import { settle } from './choose.ts';
+import { askOf } from './asks.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import { type Box, type Side, holds, nearestOn, onEdge, placeCard, within } from './layout.ts';
@@ -22,7 +23,7 @@ export class Card {
   /** The space the card takes now, for tags to keep clear of. */
   box: Box | null = null;
   private readonly name = h('b.code'); private readonly type = h('span.type'); private readonly state = h('span.state'); private readonly figure = h('span.num.code'); private readonly speed = h('span.speed.code');
-  private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly note = h('p.note', { role: 'status' }); private readonly advice = h('p.note.advice', { role: 'status' });
+  private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly asked = h('p.note.asked'); private readonly note = h('p.note', { role: 'status' }); private readonly advice = h('p.note.advice', { role: 'status' });
   private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
   private key = ''; private menuKey = ''; private side: Side | null = null; private at: { x: number; y: number } | null = null; private rest: { x: number; y: number } | null = null; private over = false; private shown = ''; private who: string | null = null; private size = { w: 348, h: 200 };
   private route: readonly P2[] = []; private way: { of: object; points: readonly P2[] } | null = null; private free: Box = { x: 0, y: 0, w: innerWidth, h: innerHeight };
@@ -33,7 +34,7 @@ export class Card {
     this.show.onclick = () => { if (!game.selected) return; view.show(game.selected); game.close(); };
     this.follow.onclick = () => { if (!game.selected) return; if (view.following === game.selected) view.release?.(); else view.setCamera('follow', game.selected); game.close(); };
     this.root.append(h('header', {}, h('div', {}, this.name, this.type), h('button.close', { type: 'button', title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => game.select(null) }, '×'), this.state, this.figure, this.speed),
-      this.advice, this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
+      this.asked, this.advice, this.list, this.menu, this.note, h('footer', {}, this.follow, this.show));
     this.root.addEventListener('click', settle);
     this.root.onpointerenter = (e) => { this.over = e.pointerType === 'mouse'; }; this.root.onpointerleave = () => { this.over = false; };
     new ResizeObserver(() => { this.size = { w: this.root.offsetWidth, h: this.root.offsetHeight }; }).observe(this.root);
@@ -51,6 +52,7 @@ export class Card {
     text(this.name, `${p.arrival ? '▼' : '▲'} ${p.id}`); text(this.type, p.type.name); text(this.state, d.side ? `${d.state}, ${d.side.replace(/^(Not cleared|Cleared|No route)$/, (s) => s.toLowerCase())}` : d.state); text(this.figure, d.figure);
     text(this.speed, [p.city && `${p.arrival ? 'From' : 'To'} ${p.city}`, LINES.length > 1 && !AT_GATE.has(p.phase) && `Rwy ${p.rwy}`, !STANDING.has(p.phase) && `${Math.round(p.v / KT)} kt`].filter(Boolean).join(' · '));
     cls(this.root, 'dep', !p.arrival); cls(this.root, 'wants', d.wants);
+    text(this.asked, askOf(this.game, p.id));
     text(this.follow, this.view.following === p.id ? 'Stop following' : 'Follow');
   }
   /** `instead`: it is not safe to go now, so takeoff may not look like the thing to press; perhaps something else does. */

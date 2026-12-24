@@ -20,6 +20,7 @@ import { pushPlan } from './pushback.ts';
 import { type Drive, type Phase, type Plane, tailLength } from './plane.ts';
 import { Random } from './random.ts';
 import { type Choice, type Route, choices, findRoute, holdNode, routeBlocks } from './routes.ts';
+import { Requests } from './requests.ts';
 import type { Scenario } from './scenario.ts';
 import { Traffic, tooLate } from './traffic.ts';
 
@@ -35,7 +36,7 @@ export const RUNWAY_GAP = 1829;
 /** Metres behind another plane on final at which a pilot gives up and goes around. */
 const BREAK_OFF = 1750;
 
-export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch';
+export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch' | 'request' | 'run' | 'hour';
 export interface GameEvent { at: number; kind: EventKind; planes: string[]; text: string; points: number }
 export interface RadioLine { at: number; from: 'tower' | 'pilot'; plane: string; text: string }
 export interface RunwayUse { plane: string; line: string; from: number; to: number | null; kind: 'land' | 'depart' | 'cross' }
@@ -49,6 +50,7 @@ export class World {
   readonly radio: RadioLine[] = [];
   readonly uses: RunwayUse[] = [];
   readonly traffic: Traffic;
+  requests: Requests;
   scenario: Scenario;
   time = 0;
   /** Shift time at which the player took over; what came before does not count. */
@@ -78,7 +80,7 @@ export class World {
     this.random = new Random(seed);
     this.flowName = scenario.runway; this.flow = FLOWS[scenario.runway]!;
     this.headwind = scenario.wind * KT;
-    this.traffic = new Traffic(this);
+    this.traffic = new Traffic(this); this.requests = new Requests(seed);
   }
 
   /** Hands a running airport to the player: keeps the planes, forgets the record. */
@@ -86,6 +88,7 @@ export class World {
     this.opened = this.time; this.score = 0; this.events.length = this.radio.length = this.uses.length = 0;
     this.stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
     for (const p of this.planes) p.waiting = 0;
+    this.requests = new Requests(this.scenario.seed);
   }
   /** Carries on after the end, without a clock and by the timetable. Two planes that met are towed away. */
   keepOn(): void {
@@ -137,6 +140,7 @@ export class World {
   note(kind: EventKind, planes: string[], text: string, points: number): void {
     this.events.push({ at: this.time, kind, planes, text, points });
     this.score = Math.max(0, this.score + points);
+    const more = this.requests.heard(this.events.at(-1)!); if (more) this.note('run', [], more.text, more.points);
   }
   /** A penalty for one pair of planes, at most once in a while. */
   warn(kind: EventKind, planes: string[], text: string, points: number, every = 45): void {
@@ -507,7 +511,7 @@ export class World {
     this.turnRunway();
     this.traffic.step(tick);
     for (const p of this.planes) this.move(p, tick);
-    this.leaveScene();
+    this.leaveScene(); if (tick % 20 === 0) this.requests.step(this);
     if (tick % 5 === 0) this.alerts = watch(this);
     const hit = struck(this.planes, (p) => this.onRunway(p));
     if (hit) { const [p, q] = hit; this.crash = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, planes: [p.id, q.id] }; this.note('crash', [p.id, q.id], `${p.id} and ${q.id} collided`, -1000); this.over = 'crash'; }
