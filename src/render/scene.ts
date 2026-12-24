@@ -5,7 +5,7 @@ import { Structures, fetchStructures } from './structures.ts';
 import { type CarParks, carParks } from './carParks.ts';
 import { streets } from './sideStreets.ts';
 import { homes, type Homes, yardTrees } from './homes.ts';
-import { type Object3D, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { type Mesh, type Object3D, ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -44,6 +44,7 @@ import { CAR_PARK, ROOF_LAMPS, solids, terminalMesh } from './terminals.ts';
 import { Pace, ratioAt, STEPS } from './pace.ts';
 import { Pourer } from './pour.ts';
 import { portalMesh, portals } from './portals.ts';
+import { Parcel } from './parcels.ts';
 import { type Scatter, sides, sight } from './scatter.ts';
 import { shed } from './shed.ts';
 import { stores } from './stores.ts';
@@ -80,7 +81,7 @@ export class Airport implements View {
   private tower: Object3D | null = null; private built: Structures | null = null;
   private cars: Cars | null = null; private sailing: Sailing | null = null;
   private lights: AirfieldLights | null = null;
-  private readonly routes = new RouteLines(); private scatters: Scatter[] = [];
+  private readonly routes = new RouteLines(); private scatters: Scatter[] = []; private parcels: Parcel[] = [];
   private spots = new Map<string, Spot>();
   private world: World | null = null;
   private tick = 0;
@@ -133,6 +134,7 @@ export class Airport implements View {
     await rest(); a.scatters = [...homes(estate, height, share(0.5, 1)), ...boats, ...lotsIn.cars, ...(SFO ? stores(things.stores ?? [], height, share(0.4, 1)) : []), ...(SFO ? grove(things.grove ?? [], height, share(0.6, 1)) : [hedges(bushes, height, share(0.5, 1))]), ...trees([...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); a.scene.add(lampPosts(lamps));
     a.sailing = new Sailing(); a.scene.add(a.sailing.group); for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) freeze(o);
+    a.scene.updateMatrixWorld(); a.parcels = [mesh, ...a.scene.children.filter((o) => !movers.has(o) && o !== mesh && o !== a.sailing!.group && o !== a.routes.group).flatMap((o) => { const l: Mesh[] = []; o.traverse((m) => { if ('isMesh' in m) l.push(m as Mesh); }); return l; })].flatMap((m) => Parcel.of(m, m === mesh ? 1 : 3) ?? []);
     const deckLamps = Array.from({ length: (lots.lamps?.length ?? 0) / 3 }, (_, i) => [lots.lamps![i * 3]! / 10, lots.lamps![i * 3 + 1]! / 10, lots.lamps![i * 3 + 2]! / 10] as [number, number, number]);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
@@ -185,7 +187,7 @@ export class Airport implements View {
     const moved = game.paused ? 0 : dt * game.speed;
     this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
     c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; const sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
-    const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); }
+    const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
     this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio());
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;

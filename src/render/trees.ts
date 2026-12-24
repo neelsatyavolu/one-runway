@@ -1,5 +1,5 @@
 // Trees where the aerial picture shows them: round crowns, and the palms that say San Diego.
-import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, MeshStandardMaterial, Object3D, PlaneGeometry, Color, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Matrix4, MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, Color, Vector3 } from 'three';
 import { FROND, leafyCrown, LEAVES } from './leaves.ts';
 import { type Level, Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
@@ -29,9 +29,15 @@ export function crown(fine: boolean, far = false, least = false): BufferGeometry
   });
   return b.build();
 }
+/** A crown a few pixels tall: eight faces lit as a ball, down to the ground. */
+export function speck(): BufferGeometry {
+  const b = new Builder(), g = new OctahedronGeometry(1, 0), p = g.getAttribute('position'), n = g.getAttribute('normal');
+  for (let i = 0; i < p.count; i++) { n.setXYZ(i, p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, p.getX(i) * 1.4, 1.4 + p.getY(i) * 1.42, p.getZ(i) * 1.4); }
+  (g as BufferGeometry).deleteAttribute('uv'); b.add(g, [0.052, 0.077, 0.03]); return b.build();
+}
 /** Unit height 2.6. `fine` makes a date palm: thick trunk, a full head of folded fronds. */
-function palm(fine: boolean, least = false, full = false): BufferGeometry {
-  const b = new Builder(), fronds = fine ? 46 : least ? 7 : full ? 18 : 11, steps = fine ? 6 : least ? 2 : 3;
+function palm(fine: boolean, least = false, full = false, tiny = false): BufferGeometry {
+  const b = new Builder(), fronds = fine ? 46 : tiny ? 5 : least ? 7 : full ? 18 : 11, steps = fine ? 6 : tiny ? 1 : least ? 2 : 3;
   if (fine) { for (let i = 0; i < 9; i++) b.tube(0, i * 0.285, 0, 0.062, 0.29, i % 2 ? [0.12, 0.09, 0.06] : [0.17, 0.125, 0.085], 0.07, 8); b.tube(0, 2.5, 0, 0.08, 0.2, [0.16, 0.12, 0.05], 0.05, 8); } else b.tube(0, 0, 0, full ? 0.065 : 0.035, 2.6, [0.2, 0.16, 0.11], full ? 0.06 : 0.022, least ? 3 : 5);
   for (let i = 0; i < fronds; i++) {
     const lift = fine || full ? 1.25 - 1.6 * (i / fronds) : 0.35, long = fine || full ? 0.95 : 0.62, g = new PlaneGeometry(1, 1, steps, least ? 1 : 2), p = g.getAttribute('position') as BufferAttribute;
@@ -49,8 +55,8 @@ export function trees(list: readonly number[], palms: readonly number[], share: 
   for (let i = 0; i < list.length; i += 3) { if ((i / 3) % 100 / 100 > share) continue; sets[Math.sin(i * 12.9) <= 0.55 ? 0 : NEAR(list[i]!, list[i + 2]!) ? 2 : 1]!.push([list[i]!, list[i + 1]!, list[i + 2]!]); }
   for (let i = 0; i < palms.length; i += 3) sets[2]!.push([palms[i]!, palms[i + 1]!, palms[i + 2]!]);
   const plainPalm = palm(false), leastPalm = palm(false, true), shapes: Level[][] = [
-    [{ shape: leafyCrown(), from: 105 }, { shape: crown(true), from: 34 }, { shape: crown(false), from: 17 }, { shape: crown(false, true), from: 7 }, { shape: crown(false, true, true), from: 0 }],
-    [{ shape: palm(true), from: 70 }, { shape: plainPalm, from: 14 }, { shape: leastPalm, from: 0 }], [{ shape: palm(true), from: 45 }, { shape: palm(false, false, true), from: 14 }, { shape: palm(false, true, true), from: 0 }]];
+    [{ shape: leafyCrown(), from: 105 }, { shape: crown(true), from: 34 }, { shape: crown(false), from: 17 }, { shape: crown(false, true), from: 7 }, { shape: crown(false, true, true), from: 3.6 }, { shape: speck(), from: 0 }],
+    [{ shape: palm(true), from: 70 }, { shape: plainPalm, from: 14 }, { shape: leastPalm, from: 7 }, { shape: palm(false, true, false, true), from: 0 }], [{ shape: palm(true), from: 45 }, { shape: palm(false, false, true), from: 14 }, { shape: palm(false, true, true), from: 0 }]];
   return sets.map((set, n) => {
     const kind = n > 0, matrices = new Float32Array(set.length * 16), colours = new Float32Array(set.length * 3);
     set.forEach(([x, y, z], i) => {
@@ -66,14 +72,14 @@ export function trees(list: readonly number[], palms: readonly number[], share: 
 const bedMaterial = (): MeshStandardMaterial => patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: 2 }), { key: 'beds', color: 'float leaf = texture2D(uNoise, (vWorld.xz + vWorld.yy) / .9).r, twig = texture2D(uNoise, (vWorld.zx - vWorld.yy * 1.3) / .37).r; diffuseColor.rgb *= mix(1., .4 + 1.2 * smoothstep(.25, .8, leaf * .5 + twig * .5), .5 + .5 * shown(.25)) * (.5 + .5 * smoothstep(-.05, .5, vWorld.y)); if (vColor.a > 1.5) diffuseColor.rgb *= (.5 + .95 * smoothstep(.3, .75, texture2D(uNoise, (vWorld.xz + vWorld.yy * .8) / 4.7).r * .6 + texture2D(uNoise, (vWorld.zx - vWorld.yy) / 11.).b * .4)) * (.62 + .5 * clamp(vWorldN.y + .35, 0., 1.)); float rim = 1. - abs(dot(normalize(vWorldN), normalize(cameraPosition - vWorld))); if (vColor.a > 1.5 && shown(.4) > .3 && twig > 1.12 - .75 * rim) discard;', normal: 'if (!gl_FrontFacing) normal = -normal;' });
 /** Hedges and scrub as mapped from the picture: many, so each is one rough lump, and they grow into each other. */
 export function hedges(at: readonly number[], height: (x: number, z: number) => number, share: number): Scatter {
-  const lump = (fine: boolean) => {
-    const b = new Builder(), g = new IcosahedronGeometry(1, fine ? 1 : 0), p = g.getAttribute('position'), n = g.getAttribute('normal'); b.tag = 2;
+  const lump = (fine: boolean, least = false) => {
+    const b = new Builder(), g = least ? new OctahedronGeometry(1.36, 0) : new IcosahedronGeometry(1, fine ? 1 : 0), p = g.getAttribute('position'), n = g.getAttribute('normal'); b.tag = 2;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (0.85 + 0.3 * Math.sin(x * 7 + 1) * Math.sin(z * 6 + y * 5)) * (fine ? 1 : 1.08); p.setXYZ(i, x * k, (y * k + 0.6) * 0.75, z * k); n.setXYZ(i, x, y, z); }
     (g as BufferGeometry).deleteAttribute('uv'); b.add(g, [0.07, 0.095, 0.04]); return b.build();
   };
   const each = share < 1 ? 2 : 1, count = Math.floor(at.length / 2 / each), o = new Object3D(), c = new Color(), matrices = new Float32Array(count * 16), colours = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) { const x = at[i * each * 2]!, z = at[i * each * 2 + 1]!, r = Math.abs(Math.sin(i * 78.2)), s = (1.5 + r * 1.1) * (each > 1 ? 1.3 : 1); o.position.set(x, height(x, z) - 0.1, z); o.rotation.y = i * 2.4; o.scale.set(s, s * (0.8 + 0.6 * r), s); o.updateMatrix(); o.matrix.toArray(matrices, i * 16); c.setRGB(0.8 + r * 0.6, 0.85 + r * 0.4, 0.75 + r * 0.5).toArray(colours, i * 3); }
-  return new Scatter({ levels: [{ shape: lump(true), from: 9 }, { shape: lump(false), from: 0 }], material: bedMaterial(), matrices, colours, tall: 3 });
+  return new Scatter({ levels: [{ shape: lump(true), from: 9 }, { shape: lump(false), from: 3.4 }, { shape: lump(false, true), from: 0 }], material: bedMaterial(), matrices, colours, tall: 3 });
 }
 /** Low planting and boulders in the dry beds, kept off the roads. */
 export function beds(inside: (x: number, z: number) => boolean, clear: (x: number, z: number) => boolean, area: readonly [number, number, number, number], count: number): Scatter[] {

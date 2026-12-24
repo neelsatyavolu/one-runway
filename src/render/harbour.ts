@@ -1,4 +1,5 @@
 // The boats in the harbour and the piers they lie at.
+import { coarse } from './coarse.ts';
 import { type BufferGeometry, Euler, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import { within } from './plaza.ts';
 import { motorboat, sailboat } from './boats.ts';
@@ -39,6 +40,6 @@ export function harbour(piers: readonly (readonly number[])[], share: number, dr
   const kinds: [boolean, RGB][] = [[true, WHITE], [false, WHITE], [true, [0.03, 0.05, 0.12]], [false, [0.5, 0.47, 0.4]], [true, [0.2, 0.03, 0.03]], [true, [0.45, 0.5, 0.52]]], pick = [0, 1, 0, 1, 2, 0, 3, 1, 0, 5, 1, 4, 0, 2, 1];
   const boats = kinds.map(([sail, side], k) => { const mine = free.filter((_, i) => pick[(i * 7 + (i >> 4)) % pick.length] === k), matrices = new Float32Array(mine.length * 16);
     mine.forEach(([x, z, h], i) => { const s = 0.8 + ((i * 0.37 + k) % 1) * 0.6; M.compose(new Vector3(x, SEA, z), q.setFromEuler(new Euler(0, -h, 0)), new Vector3(s, s, s)).toArray(matrices, i * 16); });
-    return new Scatter({ levels: [{ shape: sail ? sailboat(side) : motorboat(side), from: 110 }, { shape: hull(new Builder(), sail, side), from: 0 }], material: m, matrices, colours: new Float32Array(mine.length * 3).fill(1), tall: 16, shadow: false }); });
+    return new Scatter({ levels: [{ shape: sail ? sailboat(side) : motorboat(side), from: 110 }, { shape: hull(new Builder(), sail, side), from: 14 }, { shape: coarse(hull(new Builder(), sail, side), 1.1), from: 0 }], material: m, matrices, colours: new Float32Array(mine.length * 3).fill(1), tall: 16, shadow: false }); });
   return { piers: new Mesh(deck.build(), m), boats };
 }

@@ -4,7 +4,7 @@ import { Color, IcosahedronGeometry, Matrix4, Object3D, Vector3, type BufferGeom
 import { LEAF, leafyCrown } from './leaves.ts';
 import { type Level, Scatter } from './scatter.ts';
 import { Builder } from './solids.ts';
-import { crown, treeMaterial } from './trees.ts';
+import { crown, speck, treeMaterial } from './trees.ts';
 
 const roll = (k: number): number => { const v = Math.sin(k * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 /** One metre tall: a trunk, then a ragged spire of dark lumps, broadest a third of the way up. `cards` adds sprays of needles. */
@@ -33,8 +33,8 @@ function conifer(rings: number, detail: number, cards: number): BufferGeometry {
 export function grove(list: readonly number[], height: (x: number, z: number) => number, share: number): Scatter[] {
   const round = 1 / 2.6, squat = (g: BufferGeometry): BufferGeometry => g.applyMatrix4(new Matrix4().makeScale(round, round, round)), material = treeMaterial(), o = new Object3D(), c = new Color();
   const shapes: Level[][] = [
-    [{ shape: squat(leafyCrown()), from: 105 }, { shape: squat(crown(true)), from: 34 }, { shape: squat(crown(false)), from: 17 }, { shape: squat(crown(false, true)), from: 7 }, { shape: squat(crown(false, true, true)), from: 0 }],
-    [{ shape: conifer(7, 2, 44), from: 90 }, { shape: conifer(6, 1, 12), from: 30 }, { shape: conifer(4, 1, 0), from: 12 }, { shape: conifer(2, 0, 0), from: 0 }]];
+    [{ shape: squat(leafyCrown()), from: 105 }, { shape: squat(crown(true)), from: 34 }, { shape: squat(crown(false)), from: 17 }, { shape: squat(crown(false, true)), from: 7 }, { shape: squat(crown(false, true, true)), from: 3.6 }, { shape: squat(speck()), from: 0 }],
+    [{ shape: conifer(7, 2, 44), from: 90 }, { shape: conifer(6, 1, 12), from: 30 }, { shape: conifer(4, 1, 0), from: 19 }, { shape: conifer(4, 0, 0), from: 9 }, { shape: conifer(2, 0, 0), from: 0 }]];
   return shapes.map((levels, cone) => {
     const at: number[] = []; for (let i = 0; i < list.length; i += 4) if (list[i + 3] === cone && (i / 4) % 100 / 100 <= share) at.push(i);
     const matrices = new Float32Array(at.length * 16), colours = new Float32Array(at.length * 3);
