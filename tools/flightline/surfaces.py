@@ -36,14 +36,11 @@ plant = grows & (np.array(lot) | (kind == NONE)); kind[plant] = PLANT; tone[plan
 dry = Image.new('1', (W * K, H * K), 0)
 for b in BANKS: ImageDraw.Draw(dry).polygon([((x - X0) * K, (z - Z0) * K) for x, z in b], fill=1)
 dry = np.array(dry) & (kind != LEAF); kind[dry] = SOIL; tone[dry] = 128
-# asphalt laid since the survey, or that it did not tell apart: dark in the photograph over a broad patch, once its haze (.15) is taken off
-seen = np.array(Image.open(DATA + '/repaved.png').resize((W * K, H * K), Image.BILINEAR)) / 255; tar = kind == HARD; plain = np.median(seen[tar & (seen < .9)]); new = np.clip((seen - .15) / (plain - .15), 0, 1); print('asphalt', round(float(plain), 3), 'dark share', round(float((new[tar] < .8).mean()), 3))
-spots, _ = nd.label(tar & (new < .84)); big = np.bincount(spots.ravel()) > 2600 * K * K; big[0] = False; new[~big[spots]] = 1; new = nd.gaussian_filter(new, 1.2 * K)  # a plane that stood there, or its shadow, is no paving
-tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3 * 128, 255)[tar])
-# and pale where it is bleached: shoulders, and lanes few planes use. Not near the stands, where the pale thing may be a plane
-gates = Image.new('1', (W * K, H * K), 0); dg = ImageDraw.Draw(gates)
-for g in json.load(open(DATA + '/network.json'))['stands'].values(): x, z = (g['stop'][0] - X0) * K, (g['stop'][1] - Z0) * K; dg.ellipse([x - 75 * K, z - 75 * K, x + 75 * K, z + 75 * K], fill=1)
-pale = np.clip((seen - .15) / (plain - .15), 1, 1.5); pale[np.array(gates) | (seen > .9)] = 1; pale = nd.gaussian_filter(pale, 1.5 * K); tone[tar] = np.clip(tone[tar] * np.maximum(1, pale)[tar], 0, 190)
+# how light each patch of asphalt is, as patches.py measured it; near the stands, where planes stood in the picture, only a little of it
+seen = np.array(Image.open(DATA + '/repaved.png').resize((W * K, H * K), Image.BILINEAR)) / 255; tar = kind == HARD; plain = np.median(seen[tar & (seen < .9)])
+patch = np.array(Image.open(DATA + '/patches.png')).repeat(2 * K, 0).repeat(2 * K, 1) / 100; known = tar & (patch > 0); stop = np.ones((H * K, W * K), bool)
+for g in json.load(open(DATA + '/network.json'))['stands'].values(): stop[min(H * K - 1, max(0, int((g['stop'][1] - Z0) * K))), min(W * K - 1, max(0, int((g['stop'][0] - X0) * K)))] = False
+by = np.clip((nd.distance_transform_edt(stop) / K - 38) / 34, 0, 1); patch = np.where(patch > 1.5, 1, np.clip(patch, .3, 1.35)) ** .75; patch = patch * by + np.clip(patch, .88, 1.05) * (1 - by); tone[known] = patch[known] * 128
 # car parks and streets keep the even grey of their own: what the photograph shows there is parked cars
 town &= tar; tone[town] = np.where(np.array(road), .5, .7)[town] * 128 * np.clip(nd.gaussian_filter(np.where(seen > .9, plain, seen), 9 * K) / plain, .9, 1.1)[town]
 # the runways as laid.py measured them, relaid stretch by relaid stretch and with the rubber on them; the busier pair goes on across the other
