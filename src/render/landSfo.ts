@@ -22,7 +22,11 @@ export const SFO_COLOR = /* glsl */ `
   float inNear = within(un), inMid = within(um), inField = within(uf);
   vec2 dx = dFdx(p), dy = dFdy(p);
   float wide = max(max(abs(dx.x), abs(dy.x)), max(abs(dx.y), abs(dy.y))) * 1.4; /*GRAIN*/
-  vec4 f = vec4(0.), worn = vec4(0.); if (inField > 0.) { vec2 fx = dx / uFieldR.zw, fy = dy / uFieldR.zw; f = textureGrad(uField, uf, fx, fy); worn = textureGrad(uWear, uf, fx, fy); if (wide < 1.4) { vec2 g = uf * vec2(textureSize(uWear, 0)) - .5, part = fract(g); worn.b = textureGrad(uWear, (floor(g) + .5 + smoothstep(.22, .78, part)) / vec2(textureSize(uWear, 0)), fx, fy).b; } } // old and new paving meet in a joint, not a haze
+  vec4 f = vec4(0.), worn = vec4(0.); if (inField > 0.) { vec2 fx = dx / uFieldR.zw, fy = dy / uFieldR.zw; f = textureGrad(uField, uf, fx, fy); worn = textureGrad(uWear, uf, fx, fy);
+    if (wide < .7 && f.r > .4 && max(f.g, f.b) < .6) { // old and new paving meet in a joint, not a haze: what lies between two tones goes to the nearer one, along the line half-way
+      vec2 t = 1.25 / vec2(textureSize(uWear, 0)); float a = textureLod(uWear, uf + vec2(t.x, 0.), 0.).b, b = textureLod(uWear, uf - vec2(t.x, 0.), 0.).b, c = textureLod(uWear, uf + vec2(0., t.y), 0.).b, d = textureLod(uWear, uf - vec2(0., t.y), 0.).b;
+      float low = min(min(a, b), min(c, d)), high = max(max(a, b), max(c, d)), step2 = high - low; worn.b = mix(worn.b, mix(low, high, smoothstep(.32, .68, (worn.b - low) / max(step2, .001))), smoothstep(.03, .08, step2) * (1. - smoothstep(.45, .7, wide)));
+    } }
   float edge = (f.r * 255. - 128.) / 8.;
   bool covered = inField >= 1. && edge > 3. + wide;
   vec3 coast = covered ? vec3(0.) : textureGrad(uMask, um, dx / uMidR.zw, dy / uMidR.zw).rgb; float rocky = coast.g * 21.25; // how wide the bank of rock is here

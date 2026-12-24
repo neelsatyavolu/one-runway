@@ -24,4 +24,6 @@ const airportChunks = {
     return html.replace('{}/* chunks */', JSON.stringify({ world: of('ksan'), 'world-sfo': of('ksfo') })).replace('{}/* stamps */', JSON.stringify(Object.fromEntries(Object.entries(STAMPS).filter(([k]) => k.includes('/')))));
   } },
 };
-export default { define: { __STAMPS__: JSON.stringify(STAMPS) }, plugins: [jsonImports, airportChunks], build: { target: 'es2022' } };
+/** While developing, files are rebuilt under a server that has already read their sizes, so there the sizes stay out. */
+const unsized = Object.fromEntries(Object.entries(STAMPS).map(([k, v]) => [k, v.split('.')[0]]));
+export default ({ mode }) => ({ define: { __STAMPS__: JSON.stringify(mode === 'development' ? unsized : STAMPS) }, plugins: [jsonImports, airportChunks], build: { target: 'es2022' } });
