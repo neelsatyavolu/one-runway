@@ -132,3 +132,4 @@ if __name__ == '__main__':
     raw = np.uint32(len(tiles)).tobytes() + heads + np.uint8(kinds).tobytes() + (b'\0' if len(kinds) % 2 else b'') + np.uint16(sizes).tobytes() + packed(np.concatenate(xs)) + packed(np.concatenate(zs)) + np.packbits(np.array(stay, bool), bitorder='little').tobytes()
     out = gzip.compress(raw, 9, mtime=0); open(GAME + '/public/world-sfo/paint.bin', 'wb').write(out)
     print(dict(count)); print(len(tiles), 'tiles; close', n[0], 'rings', n[1], 'corners; afar', n[2], n[3], ';', len(raw) // 1000, 'KB raw', len(out) // 1000, 'KB')
+    import small_paint; small_paint.main()

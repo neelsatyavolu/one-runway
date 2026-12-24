@@ -35,8 +35,8 @@ export class Sound {
   hush(): void { this.talk?.hush(); }
   private quiet = false; private talk: Radio | null = null;
   /** Browsers only allow sound after a click or a key. */
-  wake(): void { this.open(); if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
-  /** Opening the sound device takes a tenth of a second, so it is done while nothing moves. */
+  wake(): void { this.open(); this.fetch(); if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
+  /** Opening the sound device takes a seventh of a second in which the page stands still, so it is done while the airport is still on its way. */
   open(): void {
     if (this.ctx) return;
     const C = globalThis.AudioContext; if (!C) return;
@@ -46,8 +46,9 @@ export class Sound {
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
     this.talk = new Radio(c, this.noise, this.master); this.talk.set(this.muted ? 0 : this.voice * 1.1);
-    this.samples = new Samples(c);
   }
+  /** The recordings come once the airport is there, so that they do not hold it up. */
+  fetch(): void { if (this.ctx) this.samples ??= new Samples(this.ctx); }
   /** Starts each background as soon as its recording is in. */
   private lay(want: Record<Bed, number>): void {
     const c = this.ctx!;
@@ -79,7 +80,7 @@ export class Sound {
     if (world !== this.world || (quiet && !this.quiet)) { this.hush(); for (const k of this.coming) clearTimeout(k); this.coming.clear(); }
     this.quiet = quiet;
     if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); this.late.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
-    if (this.ctx?.state !== 'running') { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
+    if (this.ctx?.state !== 'running' || !this.samples) { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
     const t = this.ctx.currentTime;
     this.glass.frequency.setTargetAtTime(ear.inside ? 1500 : 11000, t, 0.2);
     this.engine.gain.setTargetAtTime(this.talk?.talking ? 0.6 : 1, t, this.talk?.talking ? 0.12 : 0.5); // the headset is closer than the runway
@@ -88,7 +89,7 @@ export class Sound {
     const kept = new Set(quiet ? [] : heard.map((q) => q.p.id));
     this.engines = this.engines.filter((e) => { if (kept.has(e.plane)) return true; e.stop(); return false; });
     if (!quiet) for (const q of heard) {
-      let e = this.engines.find((x) => x.plane === q.p.id); if (!e) { e = Engines.make(this.ctx, this.samples!, this.engine, q.p.id, q.p.type.wake, q.p.type.id) ?? undefined; if (e) this.engines.push(e); }
+      let e = this.engines.find((x) => x.plane === q.p.id); if (!e) { e = Engines.make(this.ctx, this.samples, this.engine, q.p.id, q.p.type.wake, q.p.type.id) ?? undefined; if (e) this.engines.push(e); }
       e?.hear(q);
     }
     for (const p of world.planes) if (p.touchdown !== null && !this.touched.has(p.id)) { this.touched.add(p.id); if (!quiet) this.later(this.chirp(p, ear), Math.min(3500, (Math.hypot(p.x - ear.x, p.z - ear.z, ear.y) / 340) * 1000)); } // seen first, heard after

@@ -112,7 +112,7 @@ export class Airport implements View {
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 21.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean, grey = false) => step(picture(`${base}${n.startsWith('detail') ? 'world' : WORLD}/${n}.webp`, colour, max, grey));
     const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots, rails] = await Promise.all([
-      SFO ? step(fetchPaint(`${base}${WORLD}/paint.bin`)) : null, SFO ? pic('wear.small', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs.small', true) : null,
+      SFO ? step(fetchPaint(`${base}${WORLD}/paint.small.bin`)) : null, SFO ? pic('wear.small', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs.small', true) : null,
       step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near.small', true), pic('mid.small', true), pic('far.small', true), pic('mask', false, !SFO), pic('mask-far', false, true), pic('field.small', false), pic('detail.small', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
       step(get(`${base}${WORLD}/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
       step(get(`${base}${WORLD}/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
@@ -126,7 +126,7 @@ export class Airport implements View {
     const close = { value: near }, wide = { value: mid }, beyond = { value: far }, grain = { value: detail }, kinds = { value: field }, worn = wear && { value: wear }; // begun with small pictures, so the airport opens sooner; the sharp ones take their place below
     await rest(); const { mesh, height, kept } = landMesh(land, { near: close, mid: wide, far: beyond, mask, maskFar, field: kinds, wear: worn, detail: grain });
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
-    await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks, roofs)) : terminalMesh(); a.tower = built.tower;
+    await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks.tiles, roofs)) : terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
     a.height = height; a.ground = kept; a.scene.add(mesh, lotsIn.ground);
@@ -152,7 +152,14 @@ export class Airport implements View {
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
     a.ground.prepare(a.renderer, a.scene, a.camera); door.port1.close(); progress(1, 'Ready');
     const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
-    void sharpen('field', kinds, false).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
+    const late = (e: unknown): void => console.warn('the finest parts stay away', e), frame = (): Promise<unknown> => new Promise(requestAnimationFrame), { paint: lines, built: blocky } = a;
+    // the thin parts of the buildings and the small marks on the ground, a little in each frame
+    const finest = async (): Promise<void> => {
+      if (lines) { lines.use(await fetchPaint(`${base}${WORLD}/paint.bin`)); shed(lines.mesh); a.rest.wake(); await frame(); }
+      if (blocky && blocks) for (const [i, t] of (await blocks.whole(`${base}${WORLD}/buildings.fine.bin`)).entries()) { shed(blocky.refine(i, t)); if (i % 4 === 3) await frame(); }
+      a.rest.wake();
+    };
+    void sharpen('field', kinds, false).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => finest().catch(late)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
     return a;
   }
 

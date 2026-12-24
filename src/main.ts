@@ -33,7 +33,7 @@ const sound = new Sound();
 const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
 sound.set(store.settings().volume, store.settings().voice);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
-const soundSoon = () => setTimeout(() => sound.open(), 1500); // while the title is up
+const soundSoon = () => setTimeout(() => { sound.open(); sound.fetch(); }, 1500); // while the title is up
 
 const helped = (s: Scenario, demo: boolean): Scenario => ({ ...s, assist: s.assist || store.settings().autoTaxi || demo });
 const DEMO_SEED = 7;
@@ -174,7 +174,7 @@ async function open(): Promise<void> {
     const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked || back) screens.loading(done, what); };
     if (asked || back) tell(...progress); else menu();
     stage.style.opacity = '0'; const demo = asked || back ? null : Game.ahead(helped(evening(), true), DEMO_SEED);
-    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality(q as 'auto'); (view as Airport).renderer.domElement.addEventListener('webglcontextlost', startOver); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    try { const coming = Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); setTimeout(() => sound.open(), 60); view = await coming; (view as Airport).setQuality(q as 'auto'); (view as Airport).renderer.domElement.addEventListener('webglcontextlost', startOver); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
     if (!wanted) await demo; stage.style.opacity = '';
   }
   if (back) { begin(back.world.scenario, false, back.world); if (back.paused) pause(); } else if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();

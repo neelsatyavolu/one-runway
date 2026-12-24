@@ -18,6 +18,17 @@ export class Recent {
   take(back: number): number { const l = this.list, v = l[back]!; for (let i = back; i > 0; i--) l[i] = l[i - 1]!; return (l[0] = v); }
   add(v: number): number { const l = this.list; if (this.size < l.length) this.size++; for (let i = this.size - 1; i > 0; i--) l[i] = l[i - 1]!; return (l[0] = v); }
 }
+/** Each tile with its thin parts, which come in a file of their own, put after its broad ones. */
+export function joinTiles(broad: readonly StructureTile[], thin: readonly StructureTile[]): StructureTile[] {
+  if (broad.length !== thin.length) throw new Error('the two halves of the buildings do not match');
+  return broad.map((b, i) => {
+    const t = thin[i]!, n = b.position.length / 4, corners = n + t.position.length / 4, index = corners > 65535 ? new Uint32Array(b.index.length + t.index.length) : new Uint16Array(b.index.length + t.index.length);
+    if (b.x !== t.x || b.z !== t.z || b.group !== t.group || b.tower !== t.tower) throw new Error('the two halves of the buildings do not match');
+    const both = <A extends Int16Array<ArrayBuffer> | Int8Array<ArrayBuffer>>(p: A, q: A): A => { const out = new (p.constructor as new (n: number) => A)(p.length + q.length); out.set(p); out.set(q, p.length); return out; };
+    index.set(b.index); for (let k = 0; k < t.index.length; k++) index[b.index.length + k] = t.index[k]! + n;
+    return { ...b, runs: b.runs.map((r, k) => r + t.runs[k]!), position: both(b.position, t.position), normal: both(b.normal, t.normal), uv: b.uv && t.uv ? both(b.uv, t.uv) : null, index };
+  });
+}
 const signed = (n: number): number => (n & 1 ? -(n + 1) / 2 : n / 2);
 
 export function unpackStructures(file: ArrayBuffer): StructureTile[] {

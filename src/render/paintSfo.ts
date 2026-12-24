@@ -36,10 +36,14 @@ function material(): Material {
 }
 
 export class FieldPaint {
-  readonly mesh: Mesh; private readonly tiles: PaintTile[]; private last = '';
+  readonly mesh: Mesh; private tiles: PaintTile[] = []; private last = '';
   constructor(p: PaintMesh) {
+    this.mesh = new Mesh(new BufferGeometry(), [material()]); this.use(p); this.mesh.receiveShadow = true; this.mesh.renderOrder = 1; this.mesh.frustumCulled = false;
+  }
+  /** Draws these lines instead of those so far. */
+  use(p: PaintMesh): void {
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(p.corners, 3)); g.setAttribute('grow', new BufferAttribute(p.out, 2)); g.setIndex(new BufferAttribute(p.index, 1));
-    this.tiles = p.tiles; this.mesh = new Mesh(g, [material()]); this.mesh.receiveShadow = true; this.mesh.renderOrder = 1; this.mesh.frustumCulled = false;
+    this.mesh.geometry.dispose(); this.mesh.geometry = g; this.tiles = p.tiles; this.last = '';
   }
   /** Chooses what is drawn; pixels is how many a metre spans at one metre's distance. */
   update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number): void {

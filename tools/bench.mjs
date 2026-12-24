@@ -10,8 +10,8 @@ if (kind === 'frame') {
   for (const v of ['field', 'tower', 't1', 't2', 'runway', 'overhead', 'follow']) {
     await p.evaluate(`one.game.select(one.game.world.planes.find(q=>q.phase!=='gate')?.id??null);one.view.setCamera('${v}',one.game.selected)`); await p.waitForTimeout(2300);
     console.log(v.padEnd(9), await p.evaluate(`(()=>{const v=one.view,r=v.renderer,gl=r.getContext(),px=new Uint8Array(4),end=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px),mid=(t)=>t.sort((x,y)=>x-y)[t.length>>1],js=[],all=[],n0=r.info.render.frame;
-      r.info.autoReset=false;let calls=0,tri=0;for(let i=0;i<40;i++){r.info.reset();end();const t=performance.now();one.game.tick(1/60);v.draw(one.game,1/60);js.push(performance.now()-t);end();all.push(performance.now()-t);calls=r.info.render.calls;tri=r.info.render.triangles}r.info.autoReset=true;
-      return 'script '+mid(js).toFixed(2)+'  whole '+mid(all).toFixed(2)+' ms  calls '+calls+'  triangles '+(tri/1e6).toFixed(2)+'M  textures '+r.info.memory.textures+'  geometries '+r.info.memory.geometries})()`));
+      r.info.autoReset=false;let calls=0,tri=0;for(let i=0;i<40;i++){r.info.reset();end();const t=performance.now();one.game.tick(1/60);v.draw(one.game,1/60);js.push(performance.now()-t);end();all.push(performance.now()-t);calls+=r.info.render.calls/40;tri+=r.info.render.triangles/40}r.info.autoReset=true;
+      return 'script '+mid(js).toFixed(2)+'  whole '+mid(all).toFixed(2)+' ms  calls '+Math.round(calls)+'  triangles '+(tri/1e6).toFixed(2)+'M  textures '+r.info.memory.textures+'  geometries '+r.info.memory.geometries})()`));
   }
   console.log('programs', await p.evaluate('one.view.renderer.info.programs.length'), 'heap', await p.evaluate('(performance.memory.usedJSHeapSize/1e6).toFixed(0)'), 'MB');
 } else if (kind === 'hitch') {

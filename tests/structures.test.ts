@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { type StructureTile, unpackStructures } from '../src/render/structuresFile.ts';
-import { packStructures } from '../tools/flightline/packing.ts';
+import { joinTiles, type StructureTile, unpackStructures } from '../src/render/structuresFile.ts';
+import { packStructures, part } from '../tools/flightline/packing.ts';
 
 /** Boxes at odd places, and now and then a corner anywhere at all. */
 function tile(group: number, boxes: number): StructureTile {
@@ -17,8 +17,14 @@ function tile(group: number, boxes: number): StructureTile {
 }
 describe("San Francisco's buildings", () => {
   it('come back as they were packed', () => { const all = [tile(0, 300), tile(1, 11000), tile(2, 1)]; expect(unpackStructures(packStructures(all, 32).buffer)).toEqual(all); });
+  it('are whole again once their thin parts are put with the broad ones', () => {
+    const all = [tile(1, 40), tile(2, 3)].map((t) => ({ ...t, runs: [60, 0, t.index.length - 60, 0].map((r) => Math.max(r, 0)) })).map((t) => (t.index.length < 60 ? { ...t, runs: [0, 0, t.index.length, 0] } : t)), half = (thin: boolean) => all.map((t) => part(t, thin));
+    const shown = (t: StructureTile) => Array.from(t.index, (v) => [...t.position.slice(v * 4, v * 4 + 4), ...t.normal.slice(v * 4, v * 4 + 4), ...t.uv!.slice(v * 2, v * 2 + 2)].join()), got = joinTiles(half(false), half(true));
+    expect(got.map((t) => t.runs)).toEqual(all.map((t) => t.runs)); expect(got.map(shown)).toEqual(all.map(shown)); expect(() => joinTiles(half(false), half(true).slice(1))).toThrow();
+  });
   it('are all in the file, and it ends where it should', () => {
-    const b = gunzipSync(readFileSync('public/world-sfo/buildings.bin')), file = b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer, tiles = unpackStructures(file); expect(tiles.length).toBeGreaterThan(100);
+    const read = (n: string) => { const b = gunzipSync(readFileSync(`public/world-sfo/${n}.bin`)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; }, file = read('buildings'), broad = unpackStructures(file), tiles = joinTiles(broad, unpackStructures(read('buildings.fine'))); expect(tiles.length).toBeGreaterThan(100);
+    for (const [i, t] of tiles.entries()) { expect(broad[i]!.runs.slice(2)).toEqual([0, 0]); expect(t.runs.slice(0, 2)).toEqual(broad[i]!.runs.slice(0, 2)); expect(t.index.length).toBe(t.runs.reduce((a, b) => a + b, 0)); }
     for (const t of tiles) { let top = 0; for (const v of t.index) top = Math.max(top, v); expect(top).toBe(t.position.length / 4 - 1); }
     expect(() => unpackStructures(file.slice(0, -9))).toThrow();
   });

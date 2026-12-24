@@ -23,3 +23,9 @@ export function packStructures(tiles: readonly StructureTile[], step: number): U
   const text = new TextEncoder().encode(JSON.stringify(head)), out = new Uint8Array(4 + text.length + head.sizes.reduce((a, b) => a + b, 0)); new DataView(out.buffer).setUint32(0, text.length, true); out.set(text, 4);
   let at = 4 + text.length; for (const b of s) { out.set(b, at); at += b.length; } return out;
 }
+/** The broad (runs 0 and 1) or the thin parts of a tile, with only the corners they use. */
+export function part(t: StructureTile, thin: boolean): StructureTile {
+  const broad = t.runs[0]! + t.runs[1]!, now = thin ? t.index.slice(broad) : t.index.slice(0, broad), to = new Map<number, number>(); for (const v of now) if (!to.has(v)) to.set(v, to.size);
+  const take = <A extends Int16Array<ArrayBuffer> | Int8Array<ArrayBuffer>>(from: A, each: number): A => { const out = new (from.constructor as new (n: number) => A)(to.size * each); for (const [v, i] of to) for (let k = 0; k < each; k++) out[i * each + k] = from[v * each + k]!; return out; };
+  return { ...t, runs: t.runs.map((r, i) => (i > 1 === thin ? r : 0)), position: take(t.position, 4), normal: take(t.normal, 4), uv: t.uv && take(t.uv, 2), index: now.map((v) => to.get(v)!) as StructureTile['index'] };
+}
