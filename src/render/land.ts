@@ -16,6 +16,7 @@ export async function picture(url: string, colour: boolean, anisotropy = 8): Pro
   const reply = await get(url);
   if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
   const t = new Texture(await createImageBitmap(await reply.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+  const { width, height } = t.image as ImageBitmap; t.userData.size = { width, height }; // the picture itself is let go of once it is on the card
   t.flipY = false; t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
   t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = anisotropy; t.needsUpdate = true;
   if (url.includes('detail')) t.wrapS = t.wrapT = RepeatWrapping;

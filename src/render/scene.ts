@@ -37,6 +37,7 @@ import { MIDDLE, SFO, TOWER, WORLD } from './site.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
+import { Packer } from './compress.ts';
 import { CAR_PARK, ROOF_LAMPS, solids, terminalMesh } from './terminals.ts';
 import { Pace, ratioAt, STEPS } from './pace.ts';
 import { Pourer } from './pour.ts';
@@ -85,15 +86,15 @@ export class Airport implements View {
   private constructor(stage: HTMLElement, quality: Quality) {
     this.rung = quality === 'low' ? 3 : quality === 'medium' ? 1 : 0;
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
-    const r = this.renderer;
+    const r = this.renderer; this.packer = new Packer(r);
     r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = ACESFilmicToneMapping;
     stage.replaceChildren(r.domElement);
     this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
-    this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), new Pourer(r), !matchMedia('(pointer: coarse)').matches);
+    this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), new Pourer(r, this.packer), !matchMedia('(pointer: coarse)').matches);
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }
-  private paint: FieldPaint | null = null;
+  private paint: FieldPaint | null = null; private readonly packer: Packer;
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 20.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
@@ -130,6 +131,7 @@ export class Airport implements View {
     a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
     for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
+    for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     progress(1, 'Ready');
     return a;
