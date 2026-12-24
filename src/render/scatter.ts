@@ -5,7 +5,7 @@ import { type BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute,
 /** A shape (or null: too small to see), and the least height on screen, in pixels, at which it is used. */
 export interface Level { shape: BufferGeometry | null; from: number }
 /** `matrices` 16 numbers each, `colours` 3 each; `tall` is the usual height in metres. `tint` names the attribute that takes the colour, if not three's own; `also` is one more of 3 numbers each. */
-export interface Things { levels: readonly Level[]; material: Material; matrices: Float32Array; colours: Float32Array; tall: number; tile?: number; shadow?: boolean; tint?: string; also?: { name: string; values: Float32Array } }
+export interface Things { levels: readonly Level[]; material: Material; matrices: Float32Array; colours: Float32Array; tall: number; tile?: number; /** False for none; a number for only where the thing is that many pixels tall. */ shadow?: boolean | number; tint?: string; also?: { name: string; values: Float32Array } }
 interface Tile { first: number; count: number; x: number; y: number; z: number; r: number }
 
 /** The four side planes of what a camera sees, as (nx, ny, nz, d) pointing inwards. */
@@ -30,11 +30,6 @@ export const sight = (planes: readonly number[][], eye: { x: number; y: number; 
 };
 /** Can a ball throw a shadow onto the shadow map? */
 export type Shade = (x: number, y: number, z: number, r: number) => boolean;
-/** The map is a square of this half width facing the light, its middle over `at`. */
-export function shade(at: { x: number; z: number }, light: { x: number; y: number; z: number }, half: number): Shade {
-  const l = Math.hypot(light.x, light.z) || 1, rx = light.z / l, rz = -light.x / l, ux = light.y * rz, uy = light.z * rx - light.x * rz, uz = -light.y * rx;
-  return (x, y, z, r) => Math.abs((x - at.x) * rx + (z - at.z) * rz) < half + r && Math.abs((x - at.x) * ux + y * uy + (z - at.z) * uz) < half + r;
-}
 export class Scatter {
   readonly group = new Group();
   private readonly meshes: (InstancedMesh | null)[]; private readonly tints: (InstancedBufferAttribute | null)[] = []; private readonly tiles: Tile[] = []; private readonly things: Things; private was = ''; private readonly more: (InstancedBufferAttribute | null)[] = [];
@@ -53,15 +48,15 @@ export class Scatter {
       const mesh = new InstancedMesh(shape, things.material, n), tint = new InstancedBufferAttribute(new Float32Array(n * 3), 3);
       if (things.tint) shape.setAttribute(things.tint, tint); else mesh.instanceColor = tint; this.tints.push(tint);
       const second = things.also ? new InstancedBufferAttribute(new Float32Array(n * 3), 3) : null; this.more.push(second); if (second) { second.setUsage(DynamicDrawUsage); shape.setAttribute(things.also!.name, second); }
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage); tint.setUsage(DynamicDrawUsage); mesh.castShadow = things.shadow ?? true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; this.group.add(mesh); return mesh;
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage); tint.setUsage(DynamicDrawUsage); mesh.castShadow = things.shadow !== false; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; this.group.add(mesh); return mesh;
     });
   }
   /** `pixels`: how many a thing one metre tall takes at one metre. Copies only when some tile comes, goes or changes its shape. */
   update(planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number, cast: Cast = NONE, shades: Shade | null = null): void {
-    const { levels, tall, matrices, colours, shadow = true, also } = this.things, pick: number[] = [], casts: boolean[] = []; let now = '';
+    const { levels, tall, matrices, colours, shadow = true, also } = this.things, least = typeof shadow === 'number' ? shadow : 0, pick: number[] = [], casts: boolean[] = []; let now = '';
     for (const t of this.tiles) {
       const far = Math.max(1, Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r), level = swept(planes, t.x, t.y, t.z, t.r, shadow ? cast.x * tall * 1.3 : 0, shadow ? cast.z * tall * 1.3 : 0) ? levelFor(levels, (tall * pixels) / far) : -1;
-      const casting = shadow && level >= 0 && (!shades || shades(t.x, t.y, t.z, t.r)); pick.push(level); casts.push(casting); now += String.fromCharCode(level * 2 + 66 + (casting ? 1 : 0));
+      const casting = shadow !== false && level >= 0 && (tall * pixels) / far >= least && (!shades || shades(t.x, t.y, t.z, t.r)); pick.push(level); casts.push(casting); now += String.fromCharCode(level * 2 + 66 + (casting ? 1 : 0));
     }
     if (now === this.was) return; this.was = now;
     // those that throw a shadow onto the map come first, so the map is drawn from them alone

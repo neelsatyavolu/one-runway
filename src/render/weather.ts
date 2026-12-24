@@ -1,7 +1,8 @@
 // Sun, sky, light, haze and fog for a time of day at San Diego.
-import { type Shade, shade } from './scatter.ts';
+import type { Shade } from './scatter.ts';
+import { DEPTH, type Fit, fitShadow } from './shadowFit.ts';
 import { SFO } from './site.ts';
-import { Color, DepthFormat, DepthTexture, DirectionalLight, GreaterEqualCompare, HemisphereLight, LessEqualCompare, LinearFilter, type PerspectiveCamera, RedFormat, type Scene, UnsignedIntType, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Color, DepthFormat, DepthTexture, DirectionalLight, GreaterEqualCompare, HemisphereLight, LessEqualCompare, LinearFilter, type Matrix4, type PerspectiveCamera, RedFormat, type Scene, UnsignedIntType, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { BEARING } from '../sim/network.ts';
 import { LATITUDE } from './site.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -34,6 +35,7 @@ function shadowMap(size: number, reversed: boolean): WebGLRenderTarget {
   const t = new WebGLRenderTarget(size, size, { format: RedFormat }), d = new DepthTexture(size, size, UnsignedIntType); d.name = '.shadowMap'; d.format = DepthFormat;
   d.compareFunction = reversed ? GreaterEqualCompare : LessEqualCompare; d.minFilter = d.magFilter = LinearFilter; t.depthTexture = d; return t;
 }
+const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 export class Weather {
   readonly key = new DirectionalLight(0xffffff, 3);
   readonly fill = new HemisphereLight(0xffffff, 0x777766, 0.5);
@@ -41,7 +43,7 @@ export class Weather {
   lighting!: Lighting;
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
   private lastElevation = 999; private scenario: Scenario;
-  private readonly keyWay = new Vector3();
+  private readonly keyWay = new Vector3(); private readonly rays = CORNERS.map(() => new Vector3()); private fit: Fit | null = null;
   /** Where the shadow of a thing one metre tall ends. */
   get cast(): { x: number; z: number } { const w = this.keyWay, long = this.key.shadow.intensity < 0.01 ? 0 : Math.min(12, Math.hypot(w.x, w.z) / Math.max(0.02, w.y)) / (Math.hypot(w.x, w.z) || 1); return { x: -w.x * long, z: -w.z * long }; }
 
@@ -52,7 +54,7 @@ export class Weather {
     scene.add(this.sky.dome, this.key, this.key.target, this.fill);
     scene.environment = this.sky.environment;
     this.key.castShadow = true;
-    const s = this.key.shadow; s.mapSize.set(2048, 2048); s.camera.near = 100; s.camera.far = 6000; s.bias = -0.0004; s.normalBias = 0.6; if (!renderer.shadowMap.enabled) return;
+    const s = this.key.shadow; s.mapSize.set(2048, 2048); if (!renderer.shadowMap.enabled) return;
     // three does the rest only for a map it makes itself; and Safari draws nothing with one that is not on the card yet
     const reversed = renderer.state.buffers.depth.getReversed(), map = shadowMap(2048, reversed); s.map = map; renderer.initRenderTarget(map); Object.assign(s.camera, { _reversedDepth: reversed }); s.camera.updateProjectionMatrix();
   }
@@ -75,15 +77,16 @@ export class Weather {
     if (Math.abs(sunAt(clock).elevation - this.lastElevation) > 0.12) { this.sky.set(this.look(clock), true); this.apply(); }
     this.sky.work();
     this.sky.drift.x += dt * 0.0006; this.sky.drift.y += dt * 0.0003;
-    // the shadow map follows what is being looked at, in whole texels so edges do not crawl
-    const s = this.key.shadow, texel = (reach * 2) / s.mapSize.x;
-    if (Math.abs(s.camera.right - reach) > reach * 0.02) { s.camera.left = s.camera.bottom = -reach; s.camera.right = s.camera.top = reach; s.camera.near = Math.max(100, 3000 - reach * 1.5 - 300); s.camera.far = 3300 + reach * 1.5; s.camera.updateProjectionMatrix(); s.normalBias = Math.max(0.1, texel * 0.9); s.bias = -Math.max(0.12, texel * 0.5) / (s.camera.far - s.camera.near); } // held to centimetres near by, or shadows part from what casts them
-    const t = this.key.target.position; t.set(Math.round(focus.x / texel / 8) * texel * 8, 0, Math.round(focus.z / texel / 8) * texel * 8);
-    this.key.position.copy(t).addScaledVector(this.keyWay, 3000);
-    void camera;
+    // the shadow map lies over the ground in view, finer near by
+    const k = this.key.shadow, c = camera, e = c.matrixWorld.elements, x = -e[8]! + e[4]!, z = -e[10]! + e[6]!, l = Math.hypot(x, z) || 1, eye = c.position; // ahead, or up the screen when looking straight down
+    const rays = CORNERS.map(([u, v], i) => this.rays[i]!.set(u!, v!, 0.5).unproject(c).sub(eye).normalize());
+    const fit = fitShadow(eye, rays, { x: x / l, z: z / l }, this.keyWay, reach + Math.hypot(focus.x - eye.x, focus.z - eye.z), k.mapSize.x, this.renderer.state.buffers.depth.getReversed());
+    this.fit = fit; k.normalBias = Math.max(0.05, fit.fine); k.bias = -Math.max(0.05, fit.fine * 0.7) / DEPTH; k.camera.userData = fit;
+    this.key.position.copy(this.keyWay).multiplyScalar(3000); this.key.target.position.set(0, 0, 0); k.camera.position.copy(this.key.position); k.camera.lookAt(0, 0, 0); k.camera.updateMatrixWorld();
+    k.camera.projectionMatrix.set(...(fit.to as Parameters<Matrix4['set']>)).multiply(k.camera.matrixWorld);
   }
   /** What stands where its shadow could fall on the map; nothing when there is none. */
-  get shade(): Shade { return this.key.shadow.intensity < 0.01 ? () => false : shade(this.key.target.position, this.keyWay, this.key.shadow.camera.right); }
+  get shade(): Shade { return this.key.shadow.intensity < 0.01 ? () => false : this.fit?.shade ?? (() => true); }
   private apply(): void {
     const l = this.lighting, f = shared;
     this.key.color.setRGB(...l.key.colour); this.key.intensity = l.key.intensity; this.key.shadow.intensity = l.shadowStrength;

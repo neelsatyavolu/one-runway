@@ -48,5 +48,5 @@ export function lampPosts(lamps: readonly StreetLamp[]): Scatter {
   const at = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1), p = new Vector3(), matrices = new Float32Array(lamps.length * 16);
   lamps.forEach((l, i) => at.compose(p.set(l.x, l.y, l.z), q.setFromAxisAngle(up, Math.atan2(-l.az, l.ax)), one).toArray(matrices, i * 16));
   const material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), { key: 'plain-colour' });
-  return new Scatter({ levels: [{ shape: post(4).box(2.3, LAMP_HEIGHT - 0.16, 0, 0.7, 0.12, 0.26, GREY).build(), from: 32 }, { shape: post(3).build(), from: 11 }, { shape: null, from: 0 }], material, matrices, colours: new Float32Array(lamps.length * 3).fill(1), tall: LAMP_HEIGHT, shadow: false });
+  return new Scatter({ levels: [{ shape: post(4).box(2.3, LAMP_HEIGHT - 0.16, 0, 0.7, 0.12, 0.26, GREY).build(), from: 32 }, { shape: post(3).build(), from: 11 }, { shape: null, from: 0 }], material, matrices, colours: new Float32Array(lamps.length * 3).fill(1), tall: LAMP_HEIGHT, shadow: 70 });
 }

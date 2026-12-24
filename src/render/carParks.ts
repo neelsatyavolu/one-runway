@@ -52,7 +52,7 @@ function parked(cars: readonly number[], height: Height, share: number, each = 3
     colours.set(unlit(tint(PAINT[(i * 7 + Math.floor(Math.abs(x))) % PAINT.length]!)), n * 3);
   });
   const fine = createShape(); car(fine, kind);
-  return new Scatter({ levels: [{ shape: fine.build(), from: 32 }, { shape: far.clone(), from: 9 }, { shape: least.clone(), from: 1.6 }, { shape: null, from: 0 }], material, matrices, colours, tall: 1.5, tile: 60, shadow: false, tint: 'tint' });
+  return new Scatter({ levels: [{ shape: fine.build(), from: 32 }, { shape: far.clone(), from: 9 }, { shape: least.clone(), from: 1.6 }, { shape: null, from: 0 }], material, matrices, colours, tall: 1.5, tile: 60, shadow: 11, tint: 'tint' });
   });
 }
 export const carParks = (file: CarParks, height: Height, share: number): { ground: Mesh; cars: Scatter[] } => ({ ground: surface(file.lots, height), cars: [...parked(file.cars, height, share), ...(file.decks ? parked(file.decks, height, 0.72, 4) : [])] });

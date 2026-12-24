@@ -1,12 +1,13 @@
 // San Francisco's terminals, hangars, garages, tower and people mover, as the Flightline model has them.
-import { BufferAttribute, BufferGeometry, Group, type Material, Mesh, type OrthographicCamera, Sphere, type Texture, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, type Material, Mesh, Sphere, type Texture, Vector3 } from 'three';
 import { ask } from './early.ts';
 import type { StructureTile } from './structuresFile.ts';
 import { type Cast, swept } from './scatter.ts';
+import type { Fit } from './shadowFit.ts';
 import { onSheet, plainLook, roofLook, wallLook } from './structuresLook.ts';
 
 /** Metres across the parts of each run at the least: a run is left out once its parts are thinner than about a pixel. */
-const ACROSS = [Infinity, 1.4, 0.5, 0.14], GRAINS = 2048;
+const ACROSS = [Infinity, 1.4, 0.5, 0.14];
 
 /** The broad parts, and a way to ask for all of them once the airport is open. */
 export interface Blocks { tiles: StructureTile[]; whole: (url: string) => Promise<StructureTile[]> }
@@ -35,7 +36,7 @@ export class Structures {
       const mesh = new Mesh(shape(t), looks[t.group]!); mesh.scale.setScalar(t.step); mesh.position.set(t.x, 0, t.z); mesh.updateMatrix(); mesh.matrixAutoUpdate = false; mesh.castShadow = mesh.receiveShadow = true;
       (t.tower ? this.tower : this.group).add(mesh); const at = new Vector3(t.x, 0, t.z), tile = { mesh, ends: endsOf(t.runs), low: low.add(at), high: high.add(at), mid: mid.add(at) };
       // a part narrower than the shadow map's grain leaves nothing there but specks
-      let drawn = 0; mesh.onBeforeShadow = (_r, _o, _c, sun) => { const g = mesh.geometry, grain = ((sun as OrthographicCamera).right * 2) / GRAINS; drawn = g.drawRange.count; let run = 3; while (run > 1 && ACROSS[run - 1]! < grain) run--; g.setDrawRange(0, Math.min(drawn, tile.ends[run]!)); };
+      let drawn = 0; mesh.onBeforeShadow = (_r, _o, _c, sun) => { const g = mesh.geometry, grain = (sun.userData as Fit).grain(tile.mid.x, tile.mid.y, tile.mid.z, tile.mid.distanceTo(tile.high)); drawn = g.drawRange.count; let run = 3; while (run > 1 && ACROSS[run - 1]! < grain) run--; g.setDrawRange(0, Math.min(drawn, tile.ends[run]!)); };
       mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, drawn);
       return tile;
     });

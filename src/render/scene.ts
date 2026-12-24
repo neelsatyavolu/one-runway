@@ -172,10 +172,10 @@ export class Airport implements View {
     if (!this.auto || document.hidden) return; const to = Math.min(STEPS.length - 1, Math.max(this.best, this.rung + this.pace.feed(dt, this.rung > this.best)));
     if (to !== this.rung) { this.rung = to; this.resize(); }
   }
-  /** The shadow map shows as coarse a grain as its reach is wide: a plane far off needs several frames to move by one. */
+  /** Every frame near by, where a plane's shadow must keep up with it; every other one from further off. */
   private shade(): void {
     const m = this.renderer.shadowMap; if (!m.enabled) return;
-    const every = Math.min(4, (this.cameras.reach < 260 ? 1 : this.cameras.reach < 800 ? 2 : 3) + (this.rung > 1 ? 1 : 0)), dark = this.weather.key.shadow.intensity < 0.01;
+    const every = (this.cameras.reach < 1000 ? 1 : 2) + (this.rung > 1 ? 1 : 0), dark = this.weather.key.shadow.intensity < 0.01;
     m.needsUpdate = this.tick % (dark ? 60 : every) === 0;
   }
   resize(): void {
