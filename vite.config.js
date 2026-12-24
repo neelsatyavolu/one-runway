@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 
 /** A few letters from what is in each file of the two airports, and in each other folder as a whole. They go into the address
- *  (src/stamp.ts), so a browser may keep a file for long and still never pairs an old one with a newer game. */
+ *  (src/stamp.ts), so a browser may keep a file for long and still never pairs an old one with a newer game. A single file's size is
+ *  in it too: just after a release a server may still hand out the old one under the new address, and that must not be kept. */
 function stamps() {
   const all = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${f.parentPath}/${f.name}`).sort(), of = (files) => { const h = createHash('sha256'); for (const f of files) h.update(f).update(readFileSync(f)); return h.digest('hex').slice(0, 8); };
-  const each = Object.fromEntries(['world', 'world-sfo'].flatMap((d) => all(`public/${d}`).map((f) => [f.slice('public/'.length), of([f])])));
+  const each = Object.fromEntries(['world', 'world-sfo'].flatMap((d) => all(`public/${d}`).map((f) => [f.slice('public/'.length), `${of([f])}.${statSync(f).size}`])));
   return { ...each, ...Object.fromEntries(['models', 'liveries', 'sounds', 'voices', 'voices-sfo'].map((d) => [d, of(all(`public/${d}`))])) };
 }
 const STAMPS = stamps();
