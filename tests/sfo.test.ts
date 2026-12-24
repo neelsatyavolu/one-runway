@@ -59,4 +59,8 @@ group('the day', () => {
     expect(m.net.facing(l, at(1500, 80))).toEqual(['10R', '28L']); expect(m.net.facing(l, at(1500, -80))).toEqual(['28L', '10R']);
     expect(m.net.facing(l, at(5, 80))).toEqual(['10R']); expect(m.net.facing(l, at(l.length - 5, -80))).toEqual(['28L']);
   });
+  it('has the bay by its runway ends and the freeway behind the terminals', async () => {
+    const { places } = await import('../src/audio/places.ts'), at = (x: number, z: number) => places({ x, y: 4, z, rx: 1, rz: 0, inside: false }, 0);
+    expect(at(3700, 100).water).toBeGreaterThan(5 * at(1411, 866).water); expect(at(400, 1550).road).toBeGreaterThan(5 * at(1411, 866).road); expect(at(1900, 0).field).toBeGreaterThan(at(400, 1900).field);
+  });
 });

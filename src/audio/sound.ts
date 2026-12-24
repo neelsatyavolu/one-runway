@@ -2,19 +2,13 @@
 // and the radio's recorded voices.
 import { Engines, type Heard, type Sample, Samples } from './samples.ts';
 import { Late } from './late.ts';
+import { type Bed, type Ear, places } from './places.ts';
 import { Radio } from './radio.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
-export interface Ear { x: number; y: number; z: number; rx: number; rz: number; inside: boolean }
 const VOICES = 6;
-/** Sounds that belong to a place, by how near the ear is to it. */
-type Bed = 'wind' | 'road' | 'water' | 'ramp' | 'field' | 'night';
 const BEDS: Record<Bed, { from: Sample; level: number; rate: number }> = { wind: { from: 'wind', level: 0.2, rate: 1 }, road: { from: 'road', level: 0.45, rate: 1 }, water: { from: 'water', level: 0.38, rate: 1 }, ramp: { from: 'idle', level: 0.34, rate: 1.3 }, field: { from: 'field', level: 0.14, rate: 1 }, night: { from: 'night', level: 0.12, rate: 1 } };
-export function places(ear: Ear, humming: number, dark = 0): Record<Bed, number> {
-  const near = (d: number, by: number) => 1 / (1 + (Math.hypot(d, Math.max(0, ear.y)) / by) ** 2), shore = Math.max(0, Math.min(660 - ear.z, ear.x + 230)), hush = ear.inside ? 0.25 : 1;
-  return { wind: hush * (0.25 + Math.min(1, ear.y / 220) * 0.75), road: hush * near(Math.min(Math.abs(ear.z - 440), Math.abs(ear.z + 720)), 70), water: hush * near(shore, 90), ramp: hush * humming, field: hush * near(Math.max(0, Math.abs(ear.z) - 250) + Math.max(0, -ear.x, ear.x - 2865), 500), night: dark * hush * near(ear.z > 0 ? Math.max(0, 460 - ear.z, ear.z - 860) : Math.max(0, ear.z + 260), 150) }; // crickets in the planting on either side
-}
 /** Gulls are about from first light until dusk. `clock` in seconds after midnight. */
 export const awake = (clock: number): boolean => { const h = (clock / 3600) % 24; return h > 6.3 && h < 18.8; };
 /** How far the night has come, for the crickets: 0 by day, 1 from an hour after dusk until first light. */

@@ -1,4 +1,4 @@
-import type { Ear } from './audio/sound.ts';
+import type { Ear } from './audio/places.ts';
 import type { Game } from './game.ts';
 
 /** What a view needs to know to draw: a game, or a replay standing in for one. */
