@@ -46,7 +46,7 @@ function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLE
   const slider = (name: string, key: 'volume' | 'voice' | 'music') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
   const quality = h('select', { onchange: (e: Event) => change({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] }) }, ...(['auto', 'high', 'medium', 'low'] as const).map((q) => h('option', { value: q, selected: q === s.quality }, q[0]!.toUpperCase() + q.slice(1))));
   const taxi = h('input', { type: 'checkbox', checked: s.autoTaxi, onchange: (e: Event) => change({ autoTaxi: (e.target as HTMLInputElement).checked }) });
-  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), slider('Music', 'music'), h('label', {}, 'Graphics', quality), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
+  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), slider('Music', 'music'), h('label', {}, 'Graphics', quality), h('p.fine', {}, 'A new choice for graphics shows in full the next time you open the game.'), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
 }
 
 export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void, putAway: (() => void) | null): void {

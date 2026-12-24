@@ -37,6 +37,8 @@ npm run soak     # simulated shifts with a plain controller, looking for lock-up
 
 Node 22 or later. There is no server: `dist/` works from any static host. Add `?flat` for the plain map, `?quality=low` for slow machines.
 
+On Auto, a computer with small graphics, four processor cores or fewer, or 4 GB of memory opens a lighter airport: smaller ground pictures, fewer triangles far away, no shadows, and what never moves is drawn once and kept while the camera stands still (`src/render/keptScene.ts`). A computer that struggles with the full one gets the lighter one next time. `tools/kept.mjs` checks that the kept picture matches a full drawing.
+
 ## Where things are
 
 | Folder | What it holds |
@@ -78,7 +80,7 @@ Its files are made in this order, with `AIRPORT=ksfo`, `FLIGHTLINE`, `GROUND` an
 - **Lawns without trees:** `tools/flightline/lawns.py`, after `tools/build_homes.py`.
 - **Maps** (`town.bin`): `tools/town.mjs`, last of all, after anything that changes `things`, `homes`, `lots`, `roads`, `streets`, `hedges` or `rails.json`.
 
-To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/memory.mjs` and `tools/triangles.mjs`.
+To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/calls.mjs`, `tools/loadcpu.mjs`, `tools/weight.mjs`, `tools/memory.mjs` and `tools/triangles.mjs`.
 
 ## Flights and voices
 

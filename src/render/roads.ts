@@ -27,6 +27,17 @@ export function midline(r: Road, gap = 6): P3[] {
   for (const v of line) for (let pass = 0; pass < 10; pass++) { let before = v[0]!; for (let i = 1; i + 1 < m; i++) { const here = v[i]!; v[i] = (before + 2 * here + v[i + 1]!) / 4; before = here; } }
   return out.map((_, i) => [line[0]![i]!, line[1]![i]!, line[2]![i]!] as const);
 }
+/** Leaves out the points of a line that lie as good as straight between their neighbours; `level` tells the heights that count at each. */
+export function thinned(line: readonly P3[], level: (p: P3, i: number) => readonly number[], longest = 36): P3[] {
+  if (line.length < 3) return [...line]; const at = line.map((p, i) => [p[0], p[1], ...level(p, i)]), out = [line[0]!]; let from = 0;
+  const straight = (to: number): boolean => {
+    const a = at[from]!, b = at[to]!, dx = b[0]! - a[0]!, dz = b[1]! - a[1]!, L = Math.hypot(dx, dz); if (L > longest || L < 0.01) return false;
+    for (let i = from + 1; i < to; i++) { const p = at[i]!, x = p[0]! - a[0]!, z = p[1]! - a[1]!, t = (x * dx + z * dz) / (L * L); if (Math.abs(x * dz - z * dx) / L > 0.06) return false; for (let k = 2; k < a.length; k++) if (Math.abs(a[k]! + (b[k]! - a[k]!) * t - p[k]!) > 0.035) return false; }
+    return true;
+  };
+  for (let i = 2; i < line.length; i++) if (!straight(i)) { from = i - 1; out.push(line[from]!); }
+  return [...out, line[line.length - 1]!];
+}
 /** What is left of a road to draw where its surveyed decks are left out. */
 export function undecked(r: Road): Road[] {
   if (!r.s) return [r]; const out: Road[] = [], last = r.p.length / 3 - 1; let from = 0;
@@ -43,7 +54,7 @@ export function offRoads(roads: readonly Road[], inside: (x: number, z: number) 
 export function newRoads(roads: readonly Road[], inside: (x: number, z: number) => boolean, height: (x: number, z: number) => number): Group {
   const p: number[] = [], uv: number[] = [], size: number[] = [], up: number[] = [], nor: number[] = [], ix: number[] = [], b = new Builder(); b.tag = 0.6;
   for (const r of roads.flatMap(undecked)) {
-    const half = r.one ? r.n * 1.75 + 0.9 : r.n * 3.5 + 0.9, line = midline(r); let s = 0, sincePost = 9;
+    const half = r.one ? r.n * 1.75 + 0.9 : r.n * 3.5 + 0.9, all = midline(r), far = all.length - 1, line = thinned(all, (p, i) => { const a = all[Math.max(0, i - 1)]!, c = all[Math.min(far, i + 1)]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, x = (-(c[1] - a[1]) / L) * half, z = ((c[0] - a[0]) / L) * half; return [p[2], height(p[0], p[1]), height(p[0] + x, p[1] + z), height(p[0] - x, p[1] - z)]; }); let s = 0, sincePost = 9;
     const across = line.map((_, i) => { const a = line[Math.max(0, i - 1)]!, c = line[Math.min(line.length - 1, i + 1)]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [-(c[1] - a[1]) / L, (c[0] - a[0]) / L] as const; });
     for (let i = 0; i + 1 < line.length; i++) {
       const a = line[i]!, c = line[i + 1]!, L = Math.hypot(c[0] - a[0], c[1] - a[1]), raised = a[2] > 0.15 || c[2] > 0.15, near = Math.hypot(a[0] - 1000, a[1] - 300) < 6600; s += L;

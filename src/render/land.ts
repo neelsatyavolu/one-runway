@@ -357,9 +357,14 @@ const EMISSIVE = /* glsl */ `
 
 export interface LandTextures { near: IUniform<Texture>; mid: IUniform<Texture>; far: IUniform<Texture>; mask: Texture; maskFar: Texture; field: IUniform<Texture>; wear?: IUniform<Texture> | undefined; detail: IUniform<Texture> }
 
-export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; kept: KeptGround; height(x: number, z: number): number } {
-  const [nx, nz] = new Int32Array(file, 0, 2) as unknown as [number, number];
-  const xs = new Float32Array(file, 8, nx), zs = new Float32Array(file, 8 + nx * 4, nz), hs = new Int16Array(file, 8 + (nx + nz) * 4, nx * nz);
+/** Which of the grid's lines to keep: all near the airport, every other one beyond it. */
+export function sparse(at: ArrayLike<number>, from: number, size: number): number[] {
+  const n = at.length; let skipped = false; return Array.from({ length: n }, (_, i) => i).filter((i) => { const out = i > 0 && i < n - 1 && !skipped && (at[i]! < from || at[i]! > from + size); skipped = out; return !out; });
+}
+export function landMesh(file: ArrayBuffer, t: LandTextures, light = false): { mesh: Mesh; kept: KeptGround; height(x: number, z: number): number } {
+  const [ax, az] = new Int32Array(file, 0, 2) as unknown as [number, number], allX = new Float32Array(file, 8, ax), allZ = new Float32Array(file, 8 + ax * 4, az), allH = new Int16Array(file, 8 + (ax + az) * 4, ax * az);
+  const across = light ? sparse(allX, RECTS.near.value.x, RECTS.near.value.z) : [...allX.keys()], down = light ? sparse(allZ, RECTS.near.value.y, RECTS.near.value.w) : [...allZ.keys()], nx = across.length, nz = down.length;
+  const xs = Float32Array.from(across, (i) => allX[i]!), zs = Float32Array.from(down, (j) => allZ[j]!), hs = new Int16Array(nx * nz); down.forEach((j, b) => { across.forEach((i, a) => { hs[b * nx + a] = allH[j * ax + i]!; }); });
   const position = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
   for (let j = 0, i = 0; j < nz; j++) for (let k = 0; k < nx; k++, i++) position.set([xs[k]!, hs[i]! / 10, zs[j]!], i * 3);
   const index = new Uint32Array((nx - 1) * (nz - 1) * 6);

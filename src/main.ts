@@ -22,7 +22,7 @@ import { Coach } from './ui/coach.ts';
 import { LESSONS } from './ui/lessons.ts';
 import { CREDITS } from './ui/credits.ts';
 import { fitNow } from './sim/forecast.ts';
-import { hasCard } from './render/card.ts';
+import { hasCard, isLight } from './render/card.ts';
 import { Airport } from './render/scene.ts';
 
 const stage = document.getElementById('stage')!;
@@ -148,14 +148,14 @@ document.addEventListener('visibilitychange', () => sound.seen(!document.hidden)
 document.addEventListener('visibilitychange', () => { if (game && document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });
 
 const touch = matchMedia('(pointer: coarse)').matches;
-let last = performance.now();
+let last = performance.now(), heard = 0, beat = false;
 function frame(now: number): void {
   requestAnimationFrame(frame); // first, so one bad frame cannot stop the game
   if (touch && now - last < 10) return; // a phone with a fast screen draws every other time, and stays cool
   const dt = Math.max(0, now - last) / 1000; last = now; // a frame can have begun before the clock was first read
   if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
-  sound.update((replay ?? game).world, view.ear, dt, game.paused || (ended && !replay));
+  heard += dt; if (beat = !beat) { sound.update((replay ?? game).world, view.ear, heard, game.paused || (ended && !replay)); heard = 0; } // every other frame is often enough for ears
   if (game.world.over && !ended && !game.demo) finish();
   if (now - savedAt > SAVE_EVERY && !game.paused) void save();
 }
@@ -176,7 +176,7 @@ async function open(): Promise<void> {
     const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked || back) screens.loading(done, what); };
     if (asked || back) tell(...progress); else menu();
     stage.style.opacity = '0'; const demo = asked || back ? null : Game.ahead(helped(evening(), true), DEMO_SEED);
-    try { const coming = Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); setTimeout(() => sound.open(), 60); view = await coming; (view as Airport).setQuality(q as 'auto'); (view as Airport).renderer.domElement.addEventListener('webglcontextlost', startOver); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    try { const coming = Airport.create(stage, q !== 'auto' ? (q as 'high') : isLight() || store.isSlow() ? 'low' : 'high', tell); setTimeout(() => sound.open(), 60); view = await coming; (view as Airport).setQuality(q as 'auto'); (view as Airport).onSlow = () => store.struggled(); (view as Airport).renderer.domElement.addEventListener('webglcontextlost', startOver); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
     if (!wanted) await demo; stage.style.opacity = '';
   }
   if (back) { begin(back.world.scenario, false, back.world); if (back.paused) pause(); } else if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();

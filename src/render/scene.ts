@@ -59,6 +59,7 @@ import { shed } from './shed.ts';
 import { stores } from './stores.ts';
 import { grove } from './grove.ts';
 import { setPixels } from './thin.ts';
+import { KeptScene, solid } from './keptScene.ts';
 import { beds, hedges, northern, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
@@ -90,7 +91,7 @@ export class Airport implements View {
   /** Where the scene is drawn first when the picture gets its finish; null when it goes straight to the screen. */
   private readonly finish: Finish | null = null;
   private height: (x: number, z: number) => number = () => 0;
-  private readonly bridges = new JetBridges();
+  private bridges!: JetBridges;
   private tower: Object3D | null = null; private built: Structures | null = null;
   private cars: Cars | null = null; private sailing: Sailing | null = null; private trains: Trains | null = null;
   private lights: AirfieldLights | null = null;
@@ -98,11 +99,14 @@ export class Airport implements View {
   private spots = new Map<string, Spot>();
   private world: World | null = null;
   private tick = 0;
-  private readonly service = new Service();
+  private service!: Service;
   private readonly smoke = new Smoke(this.scene);
   private readonly v = new Vector3(); private readonly w = new Vector3(); private readonly front = new Vector3();
 
+  /** Made for a small computer: plainer, with fewer things and smaller pictures. */
+  private readonly light: boolean; /** Called once, when a computer that got the whole scene cannot keep up with it. */ onSlow: (() => void) | null = null; private slow = 0;
   private constructor(stage: HTMLElement, quality: Quality) {
+    this.light = quality === 'low';
     this.rung = quality === 'low' ? 3 : quality === 'medium' ? 1 : 0;
     const rich = quality !== 'low' && !matchMedia('(pointer: coarse)').matches; useCurve();
     this.renderer = new WebGLRenderer({ antialias: !rich, powerPreference: 'high-performance', reversedDepthBuffer: true });
@@ -111,12 +115,12 @@ export class Airport implements View {
     if (rich) this.finish = new Finish(r.state.buffers.depth.getReversed());
     stage.replaceChildren(r.domElement);
     this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
-    this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !matchMedia('(pointer: coarse)').matches);
+    this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !this.light && !matchMedia('(pointer: coarse)').matches);
     eyes.seen = (x, z) => { const p = new Vector3(x, 5, z), near = p.distanceTo(this.camera.position) < SEEN_FROM; p.project(this.camera); return near && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1; };
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }
-  private paint: FieldPaint | null = null; private readonly packer: Packer; private readonly pour: Pourer; private ground: KeptGround | null = null;
+  private paint: FieldPaint | null = null; private readonly packer: Packer; private readonly pour: Pourer; private ground: KeptGround | null = null; private picture: KeptScene | null = null;
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     const movers = new Set(a.scene.children); // the sun, the sky and the smoke
@@ -130,13 +134,14 @@ export class Airport implements View {
     let slices = 0; const door = new MessageChannel(), rest = (): Promise<void> => { progress(1 - 0.08 * Math.exp(-++slices / 16), 'Setting up the field'); return new Promise((go) => { door.port1.onmessage = () => { go(); }; door.port2.postMessage(0); }); }; // a timer would wait 4 ms each time
     const share = (low: number, high: number) => (quality === 'low' ? low : high);
     const close = { value: near }, wide = { value: mid }, beyond = { value: far }, grain = { value: detail }, kinds = { value: field }, worn = wear && { value: wear }; // begun with small pictures, so the airport opens sooner; the sharp ones take their place below
-    await rest(); const { mesh, height, kept } = landMesh(land, { near: close, mid: wide, far: beyond, mask, maskFar, field: kinds, wear: worn, detail: grain });
+    await rest(); const { mesh, height, kept } = landMesh(land, { near: close, mid: wide, far: beyond, mask, maskFar, field: kinds, wear: worn, detail: grain }, quality === 'low');
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
     await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks.tiles, roofs)) : terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
+    await rest(); a.bridges = new JetBridges(); await rest(); a.service = new Service();
     a.height = height; a.ground = kept; a.scene.add(mesh, lotsIn.ground);
-    await rest(); a.scene.add(cityMesh(things, close, wide), streets(lanes, height));
+    await rest(); a.scene.add(cityMesh(things, close, wide, quality === 'low'), streets(lanes, height));
     await rest(); a.scene.add('group' in built ? built.group : built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
@@ -154,29 +159,33 @@ export class Airport implements View {
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
     for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
+    if (a.light) { a.picture = new KeptScene(a.scene, a.camera, a.scene.children.filter((o) => o !== mesh && !movers.has(o) && ![a.bridges.group, a.service.group, a.cars!.group, a.sailing!.group, a.routes.group].some((g) => g === o) && !('isLight' in o) && !('isPoints' in o) && solid(o))); a.camera.layers.enableAll(); }
     const cool = a.fleet.warm(a.scene); a.finish?.begin(a.renderer); await a.renderer.compileAsync(a.scene, a.camera); a.renderer.setRenderTarget(null); cool(); await a.finish?.prepare(a.renderer, a.camera);
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
     a.ground.prepare(a.renderer, a.scene, a.camera, a.finish?.scene ?? null); door.port1.close(); progress(1, 'Ready');
-    const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
+    const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.picture?.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
     const late = (e: unknown): void => console.warn('the finest parts stay away', e), frame = (): Promise<unknown> => new Promise(requestAnimationFrame), { paint: lines, built: buildings } = a;
     // the thin parts of the buildings and the small marks on the ground, a little in each frame
     const thin = async (): Promise<void> => {
+      if (a.light) return;
       if (buildings && blocks) for (const [i, t] of (await blocks.whole(`${base}${WORLD}/buildings.fine.bin`)).entries()) { shed(buildings.refine(i, t)); if (i % 6 === 5) { a.rest.wake(); await frame(); } }
       a.rest.wake();
     };
-    const plain = async (): Promise<void> => { if (!buildings || !blocks) return; for (const m of buildings.distant(await blocks.distant(`${base}${WORLD}/buildings.far.bin`))) shed(m); a.from = ''; a.rest.wake(); };
+    const plain = async (): Promise<void> => { if (!buildings || !blocks) return; for (const m of buildings.distant(await blocks.distant(`${base}${WORLD}/buildings.far.bin`))) { shed(m); if (a.picture) m.layers.set(1); } a.from = ''; a.picture?.forget(); a.rest.wake(); };
     const marked = async (): Promise<void> => { if (!lines) return; lines.use(await fetchPaint(`${base}${WORLD}/paint.bin`)); shed(lines.mesh); a.rest.wake(); };
-    void plain().catch(late).then(thin).catch(late).then(() => { void marked().catch(late); return sharpen('field', kinds, false); }).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
+    const finest = (): Promise<void> => sharpen('detail', grain, false).then(() => sharpen('far', beyond)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
+    void plain().catch(late).then(thin).catch(late).then(() => { void marked().catch(late); return sharpen('field', kinds, false); }).then(() => (worn && !a.light ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (a.light ? undefined : finest()));
     return a;
   }
 
   get mode(): CameraMode { return this.cameras.mode; }
   setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
-  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? this.best : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
+  setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (this.light ? 2 : this.best) : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
   private readonly best = matchMedia('(pointer: coarse)').matches ? 1 : 0; private auto = false; private pace = new Pace(); private rung = 0;
   private readonly rest = new Rest(); private lit: readonly P2[] | null = null;
   private ease(dt: number): void {
     if (!this.auto || document.hidden) return; const to = Math.min(STEPS.length - 1, Math.max(this.best, this.rung + this.pace.feed(dt, this.rung > this.best)));
+    if (!this.light && this.rung > 2 && this.onSlow && (this.slow += Math.min(dt, 0.2)) > 12) { this.onSlow(); this.onSlow = null; }
     if (to !== this.rung) { this.rung = to; this.resize(); }
   }
   /** Every frame near by, where a plane's shadow must keep up with it; every other one from further off. */
@@ -209,18 +218,23 @@ export class Airport implements View {
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     c.updateMatrixWorld(); const planes = sides(c), cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     const moved = game.paused ? 0 : dt * game.speed;
-    this.smoke.update(w, moved, pixels); this.sailing?.update(moved); this.trains?.update(moved); 
-    const detail = pixels * STEPS[this.rung]!.detail, sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
-    const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
+    this.smoke.update(w, moved, pixels);
+    const detail = pixels * STEPS[this.rung]!.detail, from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(), turned = from !== this.from; if (turned) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
     const ratio = this.renderer.getPixelRatio(); setPixels(pixels, ratio); this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * ratio, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
-    this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
+    // what drives about is moved less often from further off, where a step is under a pixel, unless the view itself moves
+    this.passed += moved; const reach = this.cameras.reach;
+    if (turned || this.tick % (reach > 1000 ? 3 : this.light && reach > 200 ? 2 : 1) === 0) {
+      const sees = sight(planes, c.position, detail, cast), t = this.passed; this.passed = 0; this.bridges.update(w, t, sees, this.light); this.service.update(w, t, (id) => this.fleet.has(id), sees);
+      this.sailing?.update(t); this.trains?.update(t); this.cars?.update(t, c.position, pixels, ratio, planes);
+    }
     if (this.tower) this.tower.visible = !this.cameras.inCab;
-    this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
+    this.lights?.update(w, this.fleet.crafts, pixels, ratio);
     this.placeSpots(w, pixels);
     this.ground?.update(this.renderer, c); this.shade();
+    this.picture?.update(this.renderer, this.scene, c, dt);
     this.finish?.begin(this.renderer); this.renderer.render(this.scene, c); this.finish?.end(this.renderer, c, { corner: this.rung > 1 ? 0 : 1, ...this.weather.finish });
   }
-  private from = '';
+  private from = ''; private passed = 0;
   private placeSpots(w: World, pixels: number): void {
     this.spots.clear(); this.camera.getWorldDirection(this.front);
     for (const p of w.planes) {
@@ -265,5 +279,5 @@ export class Airport implements View {
     const e = this.camera.matrixWorld.elements, p = this.camera.position;
     return { x: p.x, y: p.y, z: p.z, rx: e[0]!, rz: e[2]!, inside: this.cameras.inCab };
   }
-  dispose(): void { this.fleet.dispose(); this.finish?.dispose(); this.renderer.dispose(); }
+  dispose(): void { this.fleet.dispose(); this.finish?.dispose(); this.picture?.dispose(); this.renderer.dispose(); }
 }

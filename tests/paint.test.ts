@@ -11,7 +11,7 @@ describe("San Francisco's paint", () => {
   it('fills every shape and no more', () => expect(seen).toEqual([]));
   it('keeps every tile within reach of its middle', () => { for (const t of m.tiles) for (let i = t.close[0]; i < t.close[0] + t.close[1]; i += 97) { const v = m.index[i]! * 3; expect(Math.hypot(m.corners[v]! - t.x, m.corners[v + 2]! - t.z)).toBeLessThan(400); } });
   it('grows every shape outwards', () => {
-    const wide = (k: number): number => { const [a, b, c] = [0, 1, 2].map((j) => { const v = m.index[k + j]!; return [m.corners[v * 3]! + m.out[v * 2]! * 0.002, m.corners[v * 3 + 2]! + m.out[v * 2 + 1]! * 0.002] as const; }); return -((b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0])) / 2; }; // each side out by a tenth of a metre
+    const wide = (k: number): number => { const [a, b, c] = [0, 1, 2].map((j) => { const v = m.index[k + j]!; return [m.corners[v * 3]! + m.out[v * 4]! * 0.002, m.corners[v * 3 + 2]! + m.out[v * 4 + 1]! * 0.002] as const; }); return -((b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0])) / 2; }; // each side out by a tenth of a metre
     for (const t of m.tiles) { let was = 0, now = 0; const [from, n] = t.close; for (let k = from; k < from + n; k += 3) { const [a, b, c] = [0, 1, 2].map((j) => m.index[k + j]! * 3); was += -((m.corners[b!]! - m.corners[a!]!) * (m.corners[c! + 2]! - m.corners[a! + 2]!) - (m.corners[b! + 2]! - m.corners[a! + 2]!) * (m.corners[c!]! - m.corners[a!]!)) / 2; now += wide(k); } if (n) expect(now).toBeGreaterThan(was * 1.05); }
   });
   it('lays the service roads under the paint', () => expect(m.tiles.reduce((s, t) => s + t.road[1], 0)).toBeGreaterThan(1000));

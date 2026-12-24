@@ -118,6 +118,8 @@ left, and the list of shifts as strips. One plane lands every so often. No separ
 
 - The picture is finished like film (`src/render/finish.ts`): soft contact shading, a restrained glow on lamps and sun, one curve
   for every quality level. Cloud shadows drift over the field; taxiway centrelines are green at night at San Francisco.
+- **Painted lines never break up.** A line thinner than a pixel is drawn a pixel wide and fainter (`src/render/thin.ts`), at every
+  distance, slant and quality level.
 
 ## Motion
 

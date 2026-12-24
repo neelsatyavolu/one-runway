@@ -7,7 +7,7 @@ import { type Cast, swept } from './scatter.ts';
 import { STORED } from './stored.ts';
 import type { World } from '../sim/world.ts';
 import { type SkinPlace, loadModel } from './modelFile.ts';
-import { Surfaces, measure } from './wings.ts';
+import { Surfaces, measure, wanted } from './wings.ts';
 import type { Pourer } from './pour.ts';
 import { type PlaneMaterial, planeMaterial } from './planeMaterial.ts';
 
@@ -18,15 +18,15 @@ interface Model { low: Map<string, BufferGeometry>; high: Map<string, BufferGeom
 /** A plane's group, whose places are worked out only while it moves. */
 class Standing extends Group {
   /** Frames since it last moved. */
-  still = 0; private was = '';
-  moved(busy: boolean): void { const { x, y, z } = this.position, r = this.rotation, now = `${x} ${y} ${z} ${r.x} ${r.y} ${r.z}`; if (busy || now !== this.was) { this.was = now; this.still = 0; } else this.still++; }
+  still = 0; private readonly was = [0, 0, 0, 0, 0, 0];
+  moved(busy: boolean): void { const { x, y, z } = this.position, r = this.rotation, w = this.was; if (busy || x !== w[0] || y !== w[1] || z !== w[2] || r.x !== w[3] || r.y !== w[4] || r.z !== w[5]) { w[0] = x; w[1] = y; w[2] = z; w[3] = r.x; w[4] = r.y; w[5] = r.z; this.still = 0; } else this.still++; }
   override updateMatrixWorld(force?: boolean): void { if (this.still < 3 || force) super.updateMatrixWorld(force); }
 }
-export interface Craft { group: Standing; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; surfaces: Surfaces | null; reversers: Reversers }
+export interface Craft { group: Standing; mesh: Mesh; paint: PlaneMaterial; type: string; airline: string; level: string; places: LampPlaces | undefined; engines: boolean; seen: number; detail: boolean; /** Made when first seen at work: most planes stand at a gate, or are too far off. */ surfaces?: Surfaces | null; reversers?: Reversers }
 
 const white = new DataTexture(new Uint8Array([225, 228, 230, 255]), 1, 1); white.colorSpace = SRGBColorSpace; white.needsUpdate = true;
-/** Full-size liveries kept at once. */
-const KEPT = 12;
+/** Full-size liveries kept at once, and on a small computer. */
+const KEPT = 12, FEW = 4;
 const DETAILED = new Set(['b737', 'b738', 'b38m', 'b739', 'b39m', 'e75l']);
 
 export class Fleet {
@@ -47,7 +47,7 @@ export class Fleet {
   constructor(scene: Scene, anisotropy: number, pour: Pourer, fine: boolean) { this.scene = scene; this.anisotropy = anisotropy; this.pour = pour; this.fine = fine; }
   private settle(): void {
     this.pour.step();
-    if (this.used.size <= KEPT) return;
+    if (this.used.size <= (this.fine ? KEPT : FEW)) return;
     const [key, at] = [...this.used].reduce((a, b) => (b[1] < a[1] ? b : a)); if (this.now - at < 600) return;
     this.liveries.get(key)?.dispose(); this.liveries.delete(key); this.used.delete(key); this.asked.delete(key);
   }
@@ -91,9 +91,7 @@ export class Fleet {
     const paint = planeMaterial({ livery: this.livery(p.type.id, p.airline, false), skin: this.skin(p, g), freighter: !!this.index[p.type.id]?.[p.airline]?.freighter });
     const mesh = new Mesh(g, paint.material); mesh.castShadow = true; mesh.receiveShadow = true; mesh.rotation.y = -Math.PI / 2; mesh.userData.plane = p.id;
     const group = new Standing(); group.rotation.order = 'YZX'; group.add(mesh); this.scene.add(group);
-    const wing = measure(m.low.values().next().value!, p.type.span), surfaces = wing && new Surfaces(wing); if (surfaces) group.add(surfaces.mesh);
-    const reversers = new Reversers(m.low.values().next().value!, this.lights[p.type.id]?.engines ?? [], p.type.span); mesh.add(reversers.group);
-    return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false, surfaces, reversers };
+    return { group, mesh, paint, type: p.type.id, airline: p.airline, level: '', places: this.lights[p.type.id], engines: false, seen: 0, detail: false };
   }
   private skin(p: Plane, g: BufferGeometry): SkinPlace | null { return this.index[p.type.id]?.[p.airline]?.freighter ?? (g.userData.skin as SkinPlace | null); }
 
@@ -128,16 +126,20 @@ export class Fleet {
       c.paint.state.set(p.born % 61, p.gear, c.engines ? 1 : 0, 1);
       const away = g.position.distanceTo(camera), size = (p.type.length / away) * pixels;
       // a plane whose shadow falls where nobody looks throws none
-      const tall = p.alt + p.type.length * 0.4; c.mesh.castShadow = swept(planes, g.position.x, g.position.y, g.position.z, p.type.length * 1.15, cast.x * tall, cast.z * tall); if (c.surfaces) c.surfaces.mesh.castShadow = c.mesh.castShadow;
+      const tall = p.alt + p.type.length * 0.4; c.mesh.castShadow = swept(planes, g.position.x, g.position.y, g.position.z, p.type.length * 1.15, cast.x * tall, cast.z * tall); 
       this.dress(c, p, m, size * quality);
-      c.surfaces?.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
-      c.reversers.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60); g.moved(c.reversers.group.visible);
+      if (size > 60) {
+        if (c.surfaces === undefined) { const want = wanted(p); if (want.flap + want.spoiler > 0) { const wing = measure(m.low.values().next().value!, p.type.span); c.surfaces = wing && new Surfaces(wing); if (c.surfaces) g.add(c.surfaces.mesh); } }
+        if (!c.reversers && p.phase === 'rollout') { c.reversers = new Reversers(m.low.values().next().value!, this.lights[p.type.id]?.engines ?? [], p.type.span); c.mesh.add(c.reversers.group); }
+      }
+      const passed = Math.max(0, Math.min(1, world.time - this.time)); if (c.surfaces) { c.surfaces.mesh.castShadow = c.mesh.castShadow; c.surfaces.update(p, passed, size > 60); }
+      c.reversers?.update(p, passed, size > 60); g.moved(!!c.reversers?.group.visible);
     }
     this.time = world.time;
     for (const [id, c] of this.crafts) if (c.seen !== tick) this.drop(id, c);
   }
   private time = 0;
-  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.surfaces?.dispose(); c.reversers.dispose(); c.paint.material.dispose(); this.crafts.delete(id); }
+  private drop(id: string, c: Craft): void { this.scene.remove(c.group); c.surfaces?.dispose(); c.reversers?.dispose(); c.paint.material.dispose(); this.crafts.delete(id); }
 
   private dress(c: Craft, p: Plane, m: Model, size: number): void {
     if (size > 260 && !m.asked) { m.asked = true; void loadModel(`${this.base}models/${p.type.id}.hi.flam`).then((h) => { m.high = h; }, () => {}); }

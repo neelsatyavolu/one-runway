@@ -34,10 +34,10 @@ export class Tags {
   }
   draw(free: Box, taken: readonly Box[], hot: ReadonlySet<string>, card: Box | null, listed = false): void {
     const g = this.game, chosen = g.selected, labels: Label[] = [], away: { p: Plane; x: number; y: number }[] = [];
-    const rank = (p: Plane) => (p.id === chosen ? 0 : p.id === this.hover ? 1 : describe(p).wants ? 2 : p.phase === 'gate' || p.phase === 'parked' ? 9 : 4);
-    const planes = [...g.world.planes].sort((a, b) => rank(a) - rank(b)), wanted = new Set<string>();
+    const doing = new Map(g.world.planes.map((p) => [p, describe(p)])), rank = (p: Plane) => (p.id === chosen ? 0 : p.id === this.hover ? 1 : doing.get(p)!.wants ? 2 : p.phase === 'gate' || p.phase === 'parked' ? 9 : 4);
+    const planes = g.world.planes.map((p) => [rank(p), p] as const).sort((a, b) => a[0] - b[0]).map(([, p]) => p), wanted = new Set<string>();
     for (const p of planes) {
-      const s = this.view.spot(p.id), d = describe(p), still = p.phase === 'parked' || p.phase === 'gate' && p.due > 1e8;
+      const s = this.view.spot(p.id), d = doing.get(p)!, still = p.phase === 'parked' || p.phase === 'gate' && p.due > 1e8;
       if (!s) continue;
       const seen = s.on && holds(free, s.x, s.y);
       if (!seen) { if (d.wants && p.id !== chosen) away.push({ p, x: s.x, y: s.y }); continue; }
@@ -91,8 +91,8 @@ export class Tags {
     for (const { p, x, y } of away.slice(0, 5)) {
       let b = this.pointers.get(p.id);
       if (!b) { b = h('button.pointer', { type: 'button', 'data-plane': p.id, tabIndex: -1, title: 'Show this plane', onclick: () => { this.game.select(p.id); this.view.show(p.id); } }, h('i', { 'aria-hidden': 'true' }), h('b', {}, p.id), h('span')); this.pointers.set(p.id, b); this.box.append(b); }
-      text(b.lastElementChild as HTMLElement, describe(p).state); cls(b, 'dep', !p.arrival);
-      const w = b.offsetWidth || 150, e = onEdge(x, y, free), want = { x: Math.min(Math.max(free.x, e.x - w / 2), free.x + free.w - w), y: Math.min(Math.max(free.y, e.y - 16), free.y + free.h - 32), w, h: 32 };
+      const state = describe(p).state; if (b.dataset.says !== state) { b.dataset.says = state; text(b.lastElementChild as HTMLElement, state); b.hidden = false; b.dataset.wide = String(b.offsetWidth || 150); } cls(b, 'dep', !p.arrival); // measured only when its words change: that makes the browser lay out the page
+      const w = Number(b.dataset.wide), e = onEdge(x, y, free), want = { x: Math.min(Math.max(free.x, e.x - w / 2), free.x + free.w - w), y: Math.min(Math.max(free.y, e.y - 16), free.y + free.h - 32), w, h: 32 };
       const at = clearOf(want, free, used); b.hidden = !at; keep.add(p.id); if (!at) continue;
       used.push(at);
       b.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`; (b.firstElementChild as HTMLElement).style.transform = `rotate(${e.angle.toFixed(2)}rad)`;

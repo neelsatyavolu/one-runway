@@ -104,7 +104,7 @@ export function seated(t: Things, height: (x: number, z: number) => number): Thi
   const buildings = t.buildings.map((b) => { let y = 0; for (let k = 0; k < b.p.length; k += 2) y += height(b.p[k]!, b.p[k + 1]!); return { ...b, y: b.pier ? DECK : (y * 2) / b.p.length }; });
   return { ...t, buildings, trees: t.trees.map((v, i) => (i % 3 === 1 ? height(t.trees[i - 1]!, t.trees[i + 1]!) : v)) };
 }
-export function cityMesh(things: Things, near: IUniform<Texture>, mid: IUniform<Texture>): Mesh {
+export function cityMesh(things: Things, near: IUniform<Texture>, mid: IUniform<Texture>, light = false): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
     if (t.d) return;
@@ -118,7 +118,7 @@ export function cityMesh(things: Things, near: IUniform<Texture>, mid: IUniform<
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
     if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }
     b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97, ...floors(b.tag > 8 ? 9 : kind, Math.min(t.y, 0) - 2.5, t.y, t.y + t.h));
-    if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - MIDDLE[0], pts[0]![1] - MIDDLE[1]) < 5200) plant(b, pts, area, t.y + t.h, i);
+    if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - MIDDLE[0], pts[0]![1] - MIDDLE[1]) < (light ? 1500 : 5200)) plant(b, pts, area, t.y + t.h, i);
     // a plant room or a crown, so towers do not end in a bare slab
     if (t.h > 34) {
       const cx = pts.reduce((n, p) => n + p[0], 0) / pts.length, cz = pts.reduce((n, p) => n + p[1], 0) / pts.length, s = i % 2 ? 0.55 : 0.75;

@@ -149,7 +149,7 @@ export class JetBridges {
     // from far off, the same with every corner under a pixel gone; drawn long and tall first, as they will stand
     const LONG: Partial<Record<Part, [number, number]>> = { near: [14, 1], far: [14, 1], posts: [1, 3], stair: [1, 4] };
     const plainer = (cell: number) => Object.fromEntries((Object.keys(this.parts) as Part[]).map((k) => { const [x, y] = LONG[k] ?? [1, 1]; return [k, make(coarse(this.parts[k].geometry.clone().scale(x, y, 1), cell).scale(1 / x, 1 / y, 1))]; })) as unknown as Record<Part, InstancedMesh>;
-    this.sets = [{ below: (PLAIN_BELOW * CELL) / 0.9, of: plainer(0.9), n: 0 }, { below: PLAIN_BELOW, of: plainer(CELL), n: 0 }, { below: Infinity, of: this.parts, n: 0 }];
+    this.sets = [{ below: (PLAIN_BELOW * CELL) / 1.8, of: plainer(1.8), n: 0 }, { below: (PLAIN_BELOW * CELL) / 0.9, of: plainer(0.9), n: 0 }, { below: PLAIN_BELOW, of: plainer(CELL), n: 0 }, { below: Infinity, of: this.parts, n: 0 }];
     const f = new Builder();
     for (const k of this.list) {
       const FLOOR = k.floor, facing = k.spare ? k.spare.face : STANDS[k.stand]!.heading;
@@ -166,11 +166,11 @@ export class JetBridges {
     this.q.setFromAxisAngle(this.up, Math.atan2(-d.z, d.x)).multiply(this.tilt.setFromAxisAngle(this.ahead, Math.asin(d.y)));
     mesh.setMatrixAt(i, this.m.compose(a.clone().add(b).multiplyScalar(0.5), this.q, new Vector3(L, 1, 1)));
   }
-  update(world: World, dt: number, sees: Sight): void {
+  update(world: World, dt: number, sees: Sight, light = false): void {
     const parked = new Map<string, Plane>();
     for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
     for (const s of this.sets) s.n = 0;
-    for (const k of this.list) { const size = sees.pixels(k.root[0], k.root[1]), s = this.sets.find((l) => size < l.below)!; if (this.pose(k, s.of, s.n, parked.get(k.stand), dt, sees)) paintAs(s.of, s.n++, k.teal ? BLUISH : PALE); }
+    for (const k of this.list) { const size = sees.pixels(k.root[0], k.root[1]), s = this.sets.find((l) => size < l.below * (light ? 2.4 : 1))!; if (this.pose(k, s.of, s.n, parked.get(k.stand), dt, sees)) paintAs(s.of, s.n++, k.teal ? BLUISH : PALE); }
     for (const { of, n } of this.sets) for (const m of Object.values(of)) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = n > 0; }
   }
   /** Moves it on, and draws it as number `i` when it is in view. */
