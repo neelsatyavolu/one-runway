@@ -4,6 +4,7 @@ import { isHeavy } from '../sim/aircraft.ts';
 import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
 import { STANDS, type Stand, airline } from '../sim/network.ts';
+import { PLAIN_BELOW, coarse } from './coarse.ts';
 import type { Sight } from './scatter.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -127,7 +128,7 @@ const REACH = 38; // what `Sight` calls tall: its ball is 0.6 of that, plus 2 m.
 type Part = 'hub' | 'near' | 'far' | 'cab' | 'posts' | 'bogie' | 'stair';
 export class JetBridges {
   readonly group = new Group();
-  private readonly list = plan(); private readonly parts: Record<Part, InstancedMesh>;
+  private readonly list = plan(); private readonly parts: Record<Part, InstancedMesh>; private readonly plain: Record<Part, InstancedMesh>;
   private readonly m = new Matrix4(); private readonly q = new Quaternion(); private readonly tilt = new Quaternion(); private readonly one = new Vector3(1, 1, 1); private readonly up = new Vector3(0, 1, 0); private readonly ahead = new Vector3(0, 0, 1);
 
   constructor() {
@@ -135,6 +136,9 @@ export class JetBridges {
     const make = (g: BufferGeometry) => { const i = new InstancedMesh(g, m, this.list.length); i.castShadow = i.receiveShadow = true; i.frustumCulled = false; i.instanceMatrix.setUsage(DynamicDrawUsage); this.group.add(i); return i; };
     const hub = new Builder(); hub.tube(0, -1.6, 0, 2.3, 3.3, SHELL, 2.3, 18); hub.tube(0, 1.7, 0, 2.5, 0.2, STEEL, 2.4, 18); hub.tube(0, -1.95, 0, 2.4, 0.35, STEEL, 2.4, 18);
     this.parts = { hub: make(hub.build()), near: make(tunnel(2.95, 3.05, true)), far: make(tunnel(2.55, 2.6, true)), cab: make(cab()), posts: make(posts()), bogie: make(bogie()), stair: make(stair()) };
+    // from far off, the same with every corner under a pixel gone; drawn long and tall first, as they will stand
+    const LONG: Partial<Record<Part, [number, number]>> = { near: [14, 1], far: [14, 1], posts: [1, 3], stair: [1, 4] };
+    this.plain = Object.fromEntries((Object.keys(this.parts) as Part[]).map((k) => { const [x, y] = LONG[k] ?? [1, 1]; return [k, make(coarse(this.parts[k].geometry.clone().scale(x, y, 1)).scale(1 / x, 1 / y, 1))]; })) as unknown as Record<Part, InstancedMesh>;
     const f = new Builder();
     for (const k of this.list) {
       const FLOOR = k.floor, facing = k.spare ? k.spare.face : STANDS[k.stand]!.heading;
@@ -154,12 +158,12 @@ export class JetBridges {
   update(world: World, dt: number, sees: Sight): void {
     const parked = new Map<string, Plane>();
     for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
-    let n = 0; for (const k of this.list) if (this.pose(k, n, parked.get(k.stand), dt, sees)) n++;
-    for (const m of Object.values(this.parts)) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = n > 0; }
+    let n = 0, far = 0; for (const k of this.list) { const plain = sees.pixels(k.root[0], k.root[1]) < PLAIN_BELOW; if (this.pose(k, plain ? this.plain : this.parts, plain ? far : n, parked.get(k.stand), dt, sees)) { if (plain) far++; else n++; } }
+    for (const [set, count] of [[this.parts, n], [this.plain, far]] as const) for (const m of Object.values(set)) { m.count = count; m.visible = count > 0; m.instanceMatrix.needsUpdate = count > 0; }
   }
   /** Moves it on, and draws it as number `i` when it is in view. */
-  private pose(k: Bridge, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
-    const stop = k.spare ? k.rest : STANDS[k.stand]!.stop, heading = k.spare ? k.spare.face : STANDS[k.stand]!.heading, d: P2 = [Math.cos(heading), Math.sin(heading)], P = this.parts, at = (x: number, y: number, z: number) => new Vector3(x, y, z);
+  private pose(k: Bridge, P: Record<Part, InstancedMesh>, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
+    const stop = k.spare ? k.rest : STANDS[k.stand]!.stop, heading = k.spare ? k.spare.face : STANDS[k.stand]!.heading, d: P2 = [Math.cos(heading), Math.sin(heading)], at = (x: number, y: number, z: number) => new Vector3(x, y, z);
     const meets = p && (!k.aft || isHeavy(p.type.wake));
     k.out = clamp(k.out + (meets ? dt / 14 : -dt / 10), 0, 1); if (meets) k.door = doorOf(p, k.aft);
     if (!sees((k.root[0] + stop[0]) / 2, (k.root[1] + stop[1]) / 2, REACH + Math.hypot(k.root[0] - stop[0], k.root[1] - stop[1]))) return false;

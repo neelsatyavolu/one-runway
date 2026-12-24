@@ -61,25 +61,30 @@ export class Cars {
     this.far = new Set3(block(), this.cars.length + parked.length, false); this.mid = new Set3(plain(), this.cars.length + parked.length, false); this.group.add(this.far.mesh, this.mid.mesh);
     for (const k of NAMES) if (KINDS[k].share) { const s = createShape(); KINDS[k].build(s); const set = new Set3(s.build(), MOST_NEAR); this.near.set(k, set); this.group.add(set.mesh); }
   }
+  private view = '';
   get count(): number { return this.cars.length; }
   update(dt: number, eye: { x: number; y: number; z: number }, pixels: number, ratio: number, planes: readonly number[][]): void {
     const lit = this.lights.begin(pixels, ratio);
     // it settles between nearly full and roomy, so nothing flickers. When the full models run out, only the nearer cars get one: it is never the car in front of you that goes without
     const sets = [...this.near.values()]; if (sets.some((s) => s.full)) this.reach *= 0.95; else if (sets.every((s) => s.roomy)) this.reach = Math.min(NEAR, this.reach * 1.01);
-    const near = this.reach ** 2; this.far.clear(); this.under.clear(); for (const s of this.near.values()) s.clear();
-    this.mid.clear(); const blocks = (1.5 * pixels / 9) ** 2, specks = (3.5 * pixels) ** 2;
+    const near = this.reach ** 2, every = [this.far, this.mid, this.under, ...sets]; const blocks = (1.5 * pixels / 9) ** 2, specks = (3.5 * pixels) ** 2;
     /** False when it is out of view. */
     const show = (kind: Kind, colour: readonly number[], x: number, y: number, z: number, dx: number, dy: number, dz: number): boolean => {
       const d = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2; if (d > specks || !inside(planes, x, y, z, d < near ? 30 : 6)) return d > specks && inside(planes, x, y, z, 6);
       const set = this.near.get(kind)!, close = d < near && !set.full; (close ? set : d < blocks ? this.mid : this.far).aim(x, y, z, dx, dy, dz, colour); if (close) this.under.put(x, z, Math.atan2(dz, dx), BIG.has(kind) ? 5 : 2.5, 1.2, 0.7, 1, y + 0.05); return true;
     };
+    // parked cars are put down once, and stay while the view does
+    const view = [eye.x, eye.y, eye.z, pixels, this.reach, ...planes.flat()].join(); if (view !== this.view) {
+      this.view = view; for (const s of every) s.forget();
+      for (const t of this.rows) if (inside(planes, t.x, t.y, t.z, t.r) && Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r < 3.5 * pixels) for (const p of t.cars) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
+      for (const s of every) s.keep();
+    } else for (const s of every) s.clear();
     for (const c of this.cars) {
       const l = c.lane; c.s += c.v * dt; if (c.s >= l.length) { c.s %= l.length; c.i = 0; }
       while (c.i < l.ss.length - 2 && l.ss[c.i + 1]! < c.s) c.i++;
       const i = c.i, d = l.ss[i + 1]! - l.ss[i]! || 1, t = c.s - l.ss[i]!, dx = (l.xs[i + 1]! - l.xs[i]!) / d, dy = (l.ys[i + 1]! - l.ys[i]!) / d, dz = (l.zs[i + 1]! - l.zs[i]!) / d;
       const x = l.xs[i]! + dx * t, y = l.ys[i]! + dy * t, z = l.zs[i]! + dz * t; const seen = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && seen) this.lights.put(x, y, z, dx, dy, dz);
     }
-    for (const t of this.rows) if (inside(planes, t.x, t.y, t.z, t.r) && Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r < 3.5 * pixels) for (const p of t.cars) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
     if (lit) this.lights.done(); this.far.done(); this.mid.done(); this.under.done(); for (const s of this.near.values()) s.done();
   }
 }

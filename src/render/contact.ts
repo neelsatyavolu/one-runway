@@ -19,7 +19,11 @@ export class Contacts {
     }), most);
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.renderOrder = 1; this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.m = this.mesh.instanceMatrix.array as Float32Array;
   }
-  clear(): void { this.n = 0; }
+  private kept = 0;
+  /** Those put so far stay, through every `clear`, until `forget`. */
+  keep(): void { this.kept = this.n; }
+  forget(): void { this.kept = this.n = 0; }
+  clear(): void { this.n = this.kept; }
   /** Centred on (x, z), reaching `along` and `across` either way from there. */
   put(x: number, z: number, heading: number, along: number, across: number, dark: number, solid: number, y = 0.03): void {
     if (this.n >= this.most) return; const c = Math.cos(heading), s = Math.sin(heading);

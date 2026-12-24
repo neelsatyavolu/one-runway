@@ -34,6 +34,7 @@ beyond = Image.new('1', (W * K, H * K), 0); ImageDraw.Draw(beyond).polygon([((x 
 plant = grows & (np.array(lot) | (kind == NONE)); kind[plant] = PLANT; tone[plant] = 128
 # asphalt laid since the survey, or that it did not tell apart: dark in the photograph over a broad patch, once its haze (.15) is taken off
 seen = np.array(Image.open(DATA + '/repaved.png').resize((W * K, H * K), Image.BILINEAR)) / 255; tar = kind == HARD; plain = np.median(seen[tar & (seen < .9)]); new = np.clip((seen - .15) / (plain - .15), 0, 1); print('asphalt', round(float(plain), 3), 'dark share', round(float((new[tar] < .8).mean()), 3))
+spots, _ = nd.label(tar & (new < .84)); big = np.bincount(spots.ravel()) > 2600 * K * K; big[0] = False; new[~big[spots]] = 1; new = nd.gaussian_filter(new, 1.2 * K)  # a plane that stood there, or its shadow, is no paving
 tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3 * 128, 255)[tar])
 # under and beside the buildings nothing is drawn: whatever lies next to them goes on beneath
 from shapely.geometry import Polygon

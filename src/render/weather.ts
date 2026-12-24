@@ -1,4 +1,5 @@
 // Sun, sky, light, haze and fog for a time of day at San Diego.
+import { type Shade, shade } from './scatter.ts';
 import { SFO } from './site.ts';
 import { Color, DirectionalLight, HemisphereLight, type PerspectiveCamera, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { BEARING } from '../sim/network.ts';
@@ -74,6 +75,8 @@ export class Weather {
     this.key.position.copy(t).addScaledVector(this.keyWay, 3000);
     void camera;
   }
+  /** What stands where its shadow could fall on the map; nothing when there is none. */
+  get shade(): Shade { return this.key.shadow.intensity < 0.01 ? () => false : shade(this.key.target.position, this.keyWay, this.key.shadow.camera.right); }
   private apply(): void {
     const l = this.lighting, f = shared;
     this.key.color.setRGB(...l.key.colour); this.key.intensity = l.key.intensity; this.key.shadow.intensity = l.shadowStrength;

@@ -17,5 +17,9 @@ await p.evaluate('window.n=0;(function f(){n++;requestAnimationFrame(f)})()'); a
 const self = new Map(), node = new Map(profile.nodes.map((x) => [x.id, x])), dt = profile.timeDeltas; profile.samples.forEach((id, i) => { const f = node.get(id).callFrame, k = `${f.functionName || '(anonymous)'} ${f.url.split('/').pop().split('?')[0]}:${f.lineNumber + 1}`; self.set(k, (self.get(k) ?? 0) + dt[i]); });
 const per = (k) => ((1000 * (m1[k] - m0[k])) / n).toFixed(2); console.log(`${n} frames in 10 s at a quarter of the speed. A frame: script ${per('ScriptDuration')} ms, layout ${per('LayoutDuration')}, style ${per('RecalcStyleDuration')}, all tasks ${per('TaskDuration')}`);
 for (const [k, v] of [...self].filter(([k]) => !/^\((idle|program)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 26)) console.log((v / 1000 / n).toFixed(3).padStart(7), 'ms', k);
+// and with all that each one calls, a frame: from the outside in
+const up = new Map(); for (const x of profile.nodes) for (const c of x.children ?? []) up.set(c, x.id); const all = new Map(), label = (id) => { const f = node.get(id).callFrame; return `${f.functionName || '(anonymous)'} ${f.url.split('/').pop().split('?')[0]}:${f.lineNumber + 1}`; };
+profile.samples.forEach((id, i) => { const been = new Set(); for (let k = id; k !== undefined; k = up.get(k)) { const l = label(k); if (!been.has(l)) { been.add(l); all.set(l, (all.get(l) ?? 0) + dt[i]); } } });
+console.log('with what they call:'); for (const [k, v] of [...all].filter(([k]) => !/^\((root|idle|program)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 44)) console.log((v / 1000 / n).toFixed(2).padStart(7), 'ms', k);
 const g = await p.evaluate('({ ...gpu, big: big.sort((a, b) => b[4] - a[4]).slice(0, 14) })'); console.log('on the card: textures', (g.textures / 1e6).toFixed(0), 'MB, meshes', (g.buffers / 1e6).toFixed(0), 'MB'); console.log(g.big.map((x) => x.join(' ')).join('\n'));
 await b.close();

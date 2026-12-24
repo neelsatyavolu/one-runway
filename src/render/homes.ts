@@ -1,6 +1,7 @@
 // The neighbourhoods under the flight path: thousands of small homes drawn from two shapes, one with a
 // hipped roof and one flat. Built by tools/build_homes.py from OpenStreetMap.
-import { BufferGeometry, Color, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, MeshStandardMaterial, Object3D } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MeshStandardMaterial, Object3D } from 'three';
+import { Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
 
 /** `homes`: x, z, length and depth in decimetres, heading in hundredths, height in decimetres, roof colour, 1 for a flat roof. */
@@ -40,18 +41,16 @@ const material = () => patch(new MeshStandardMaterial({ roughness: 0.9, envMapIn
 /** Trees of the same streets, as x, height, z. */
 export const yardTrees = (file: Homes, height: (x: number, z: number) => number): number[] => Array.from({ length: file.trees.length / 2 }, (_, i) => [file.trees[i * 2]!, height(file.trees[i * 2]!, file.trees[i * 2 + 1]!), file.trees[i * 2 + 1]!]).flat();
 
-export function homes(file: Homes, height: (x: number, z: number) => number, share: number): Group {
+export function homes(file: Homes, height: (x: number, z: number) => number, share: number): Scatter[] {
   const list = Array.from({ length: file.homes.length / STEP }, (_, i) => file.homes.slice(i * STEP, i * STEP + STEP) as [number, number, number, number, number, number, number, number]).filter((_, i) => (i * 0.618) % 1 < share);
-  const m = material(), out = new Group(), o = new Object3D(), c = new Color();
-  // east and west of the field apart, so the half behind the camera costs nothing
-  for (const east of [true, false]) for (const flat of [0, 1]) {
-    const set = list.filter((h) => h[0] > 1400 === east && h[7] === flat), g = shape(flat === 1), mesh = new InstancedMesh(g, m, set.length), roof = new Float32Array(set.length * 3);
+  const m = material(), o = new Object3D(), c = new Color();
+  return [0, 1].map((flat) => {
+    const set = list.filter((h) => h[7] === flat), matrices = new Float32Array(set.length * 16), colours = new Float32Array(set.length * 3), roof = new Float32Array(set.length * 3);
     set.forEach(([x, z, w, d, turn, h, tone], i) => {
-      o.position.set(x, height(x, z), z); o.rotation.y = -turn / 100; o.scale.set(w / 10, h / 10, d / 10); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
-      const n = Math.abs(Math.sin(x * 12.9 + z * 78.2)); mesh.setColorAt(i, c.setHex(WALLS[Math.floor(n * WALLS.length)]!));
+      o.position.set(x, height(x, z), z); o.rotation.y = -turn / 100; o.scale.set(w / 10, h / 10, d / 10); o.updateMatrix(); o.matrix.toArray(matrices, i * 16);
+      const n = Math.abs(Math.sin(x * 12.9 + z * 78.2)); c.setHex(WALLS[Math.floor(n * WALLS.length)]!).toArray(colours, i * 3);
       c.setHex(tone); if (!flat) c.lerp(new Color(TILES[Math.floor(n * 97) % TILES.length]!), 0.6); c.toArray(roof, i * 3);
     });
-    g.setAttribute('roof', new InstancedBufferAttribute(roof, 3)); mesh.castShadow = mesh.receiveShadow = true; mesh.computeBoundingSphere(); out.add(mesh);
-  }
-  return out;
+    return new Scatter({ levels: [{ shape: shape(flat === 1), from: 0 }], material: m, matrices, colours, tall: 9, tile: 320, also: { name: 'roof', values: roof } });
+  });
 }
