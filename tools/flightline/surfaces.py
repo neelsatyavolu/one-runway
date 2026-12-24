@@ -36,6 +36,10 @@ plant = grows & (np.array(lot) | (kind == NONE)); kind[plant] = PLANT; tone[plan
 seen = np.array(Image.open(DATA + '/repaved.png').resize((W * K, H * K), Image.BILINEAR)) / 255; tar = kind == HARD; plain = np.median(seen[tar & (seen < .9)]); new = np.clip((seen - .15) / (plain - .15), 0, 1); print('asphalt', round(float(plain), 3), 'dark share', round(float((new[tar] < .8).mean()), 3))
 spots, _ = nd.label(tar & (new < .84)); big = np.bincount(spots.ravel()) > 2600 * K * K; big[0] = False; new[~big[spots]] = 1; new = nd.gaussian_filter(new, 1.2 * K)  # a plane that stood there, or its shadow, is no paving
 tone[tar] = np.minimum(tone[tar], np.where(new < .84, np.clip(new, .3, 1) ** 1.3 * 128, 255)[tar])
+# and pale where it is bleached: shoulders, and lanes few planes use. Not near the stands, where the pale thing may be a plane
+gates = Image.new('1', (W * K, H * K), 0); dg = ImageDraw.Draw(gates)
+for g in json.load(open(DATA + '/network.json'))['stands'].values(): x, z = (g['stop'][0] - X0) * K, (g['stop'][1] - Z0) * K; dg.ellipse([x - 75 * K, z - 75 * K, x + 75 * K, z + 75 * K], fill=1)
+pale = np.clip((seen - .15) / (plain - .15), 1, 1.5); pale[np.array(gates) | (seen > .9)] = 1; pale = nd.gaussian_filter(pale, 1.5 * K); tone[tar] = np.clip(tone[tar] * np.maximum(1, pale)[tar], 0, 190)
 # under and beside the buildings nothing is drawn: whatever lies next to them goes on beneath
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
@@ -53,7 +57,7 @@ def lines(polys):
     im = Image.new('1', (W * K, H * K), 0); d = ImageDraw.Draw(im)
     for l in polys: d.line([((x - X0) * K, (z - Z0) * K) for x, z in l], fill=1, width=1)
     return np.clip(small(nd.distance_transform_edt(~np.array(im)) / K) / 6 * 255, 0, 255)
-wear = np.stack([lines(marks['taxi']), lines(marks['stands']), small(tone)], -1)
+wear = np.stack([lines(marks['taxi']), lines(marks['stands']), (small(tone) / 4).round() * 4], -1)
 for name, a in (('field', field), ('wear', wear)):
     Image.fromarray(a.round().astype(np.uint8)).save(f'{OUT}/{name}.webp', lossless=True, quality=100, method=6)
     import os; print(name, a.shape, os.path.getsize(f'{OUT}/{name}.webp') // 1000, 'KB')

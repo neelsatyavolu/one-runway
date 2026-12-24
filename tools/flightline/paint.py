@@ -54,18 +54,33 @@ def lead():
     u = (a - b) / np.linalg.norm(a - b); k = np.linalg.solve(np.stack([u, d], 1), stop - a); corner = a + u * k[0]; n = min(k[0], 9); t = np.linspace(0, 1, 12)[:, None]
     bend = (1 - t) ** 2 * (corner - u * n) + 2 * t * (1 - t) * corner + t ** 2 * (corner + d * n); return shapely.linestrings(np.concatenate([[a], bend, [stop]])), shapely.linestrings(ours([[-1460.8, 23.6], [-1466.3, 26.2], [-1491.9, 75.0]]))
 
-def landside():
-    """Public roads and car parks: they have lines of their own in the game."""
+def streets():
+    """The roads and car parks the survey has, one flat shape each."""
     return shapely.STRtree(np.concatenate([shapely.polygons(np.concatenate([at[ix], at[ix][:, :1]], 1)) for m, at, _, ix, _ in pieces('pavement') if m in ('ground_street', 'ground_lot')]))
 
+def own():
+    """Roads, and rows of parked cars, that the game draws with lines of its own; and all beyond the level ground."""
+    w = GAME + '/public/world-sfo/'; roads = [shapely.LineString(np.array(r['p'], float).reshape(-1, 3)[:, :2]).buffer(r['n'] * (1.75 if r['one'] else 3.5) + 1.6, cap_style='flat') for r in json.load(open(w + 'roads.json'))]
+    lots = [shapely.Polygon(np.array(l['p'], float).reshape(-1, 2)).buffer(1) for l in json.load(open(w + 'lots.json'))['lots']]
+    return shapely.STRtree([g for g in roads + lots if not g.is_empty]), shapely.box(-330, -1000, 3660, 1860)
+
+def open_streets(roads):
+    """Side streets the survey has in full are left to it: only what lies beyond stays in streets.json."""
+    f = GAME + '/public/world-sfo/streets.json'; out = []; here = shapely.union_all(roads.geometries, grid_size=.01).buffer(7).intersection(shapely.box(-330, -1000, 3660, 1860)); shapely.prepare(here)
+    for l in json.load(open(f)):
+        g = shapely.LineString(np.array(l, float).reshape(-1, 2) / 10)
+        for q in shapely.get_parts(g.difference(here)) if here.intersects(g) else [g]:
+            if q.length > (14 if here.intersects(g) else 0): out.append([round(v * 10) for c in q.coords for v in c])
+    json.dump(out, open(f, 'w'), separators=(',', ':')); print(len(out), 'side streets left')
+
 if __name__ == '__main__':
-    path, theirs = lead(); town = landside(); tiles = collections.defaultdict(list); count = collections.Counter()
+    path, theirs = lead(); town = streets(); has, level = own(); open_streets(town); tiles = collections.defaultdict(list); count = collections.Counter()
     with ProcessPoolExecutor(4) as pool:
         for name, parts in pool.map(shapes, COLOURS):
             if name in ('paint_yellow', 'paint_black'):
                 gone, new = theirs.buffer(.45), path.buffer(.075 if name == 'paint_yellow' else .15, cap_style='flat'); near = lambda p: p.intersects(gone)
                 parts = [(c, q) for c, p in parts for q in (shapely.get_parts(p.difference(gone)) if near(p) else [p]) if q.area > .03] + [(tuple(np.floor(np.array(new.centroid.coords[0]) / TILE).astype(int)), new)]
-            mid = shapely.points([p.representative_point().coords[0] for _, p in parts]); out = np.zeros(len(parts), bool); out[town.query(mid, predicate='within')[0]] = True
+            mid = shapely.points([p.representative_point().coords[0] for _, p in parts]); out = np.zeros(len(parts), bool); out[town.query(mid, predicate='within')[0]] = True; ours_ = np.zeros(len(parts), bool); ours_[has.query(mid, predicate='within')[0]] = True; out &= ours_ | ~shapely.within(mid, level)
             for (c, p), gone in zip(parts, out):
                 x, z = p.representative_point().coords[0]
                 if gone and not (name != 'paint_white' and p.area > 40): count['landside ' + name] += 1; continue

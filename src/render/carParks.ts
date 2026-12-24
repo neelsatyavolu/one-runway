@@ -6,6 +6,7 @@ import { patch } from './shared.ts';
 import { car } from './vehicles/carModel.ts';
 import { tint, unlit, vehicleMaterial } from './vehicles/fleet.ts';
 import { createShape } from './vehicles/solid.ts';
+import { SFO } from './site.ts';
 
 type Ring = readonly number[];
 /** `p` outline, `h` holes, `t` the way the rows run, `x` and `z` where they begin along and across that way; cars are x, z in decimetres and heading in hundredths; bays on `decks` have their height as well, and so do the `lamps` over them. */
@@ -36,7 +37,7 @@ function surface(lots: CarParks['lots'], height: Height): Mesh {
     key: 'car-parks', normal: 'if (!gl_FrontFacing) normal = -normal;',
     // two rows of bays either side of an aisle, every 17 m, as tools/build_lots.py parks the cars
     color: `float v = mod(vSurf.y, 17.), n = texture2D(uNoise, vWorld.xz / 5.).r, wide = texture2D(uNoise, vWorld.xz / 61.).b;
-      float bays = step(.4, v) * step(v, 5.6) + step(11.6, v) * step(v, 16.8); vec3 tar = vec3(.115, .115, .114) * (.68 + .3 * n + .4 * wide); tar *= 1. - .22 * bays * smoothstep(.45, .7, texture2D(uNoise, vWorld.xz / 2.3).r);
+      float bays = step(.4, v) * step(v, 5.6) + step(11.6, v) * step(v, 16.8); vec3 tar = ${SFO ? 'vec3(.175, .163, .143)' : 'vec3(.115, .115, .114)'} * (.68 + .3 * n + .4 * wide); tar *= 1. - .22 * bays * smoothstep(.45, .7, texture2D(uNoise, vWorld.xz / 2.3).r);
       diffuseColor.rgb = mix(tar, vec3(.52), .8 * bays * stripe(vSurf.x - .15, 2.7, 0., .11));`,
     emissive: 'if (uDark > .01) { vec2 q = mod(vSurf.xy, vec2(42., 34.)) - vec2(21., 17.); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .82, .58) * uDark * (1.3 * exp(-dot(q, q) / 130.) + .12); }',
   });

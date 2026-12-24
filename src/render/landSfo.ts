@@ -40,7 +40,7 @@ export const SFO_COLOR = /* glsl */ `
     // inside the freeway's loops and round the roads to the terminals: ground cover and dry grass, which the picture shows bleached; west of them, the yards of the workshops
     float loops = smoothstep(150., 260., p.x) * (1. - smoothstep(1240., 1300., p.x)) * smoothstep(0., 80., p.y - mix(380., 900., smoothstep(700., 740., p.x))) * (1. - smoothstep(1930., 2010., p.y));
     float yards = (1. - smoothstep(150., 260., p.x)) * smoothstep(-520., -420., p.x) * smoothstep(380., 420., p.y) * (1. - smoothstep(1050., 1120., p.y));
-    float bleached = smoothstep(.2, .36, dot(c, vec3(.3, .5, .2)) + n3 * .06); c = mix(c, vec3(.125, .125, .06) * (1. + n3 * .5 + n2 * .4), bleached * loops * .9); c = mix(c, c * .52, bleached * yards);
+    float bleached = smoothstep(.2, .36, dot(c, vec3(.3, .5, .2)) + n3 * .06); c = mix(c, vec3(.125, .125, .06) * (1. + n3 * .5 + n2 * .4), bleached * loops * .9); c = mix(c, c * .62, bleached * yards);
     float town = 1. - smoothstep(.7, 3., wide);
     if (town > 0.) { // the town from a plane: the blurred picture read as street, yard, slab or garden
       float ragged = n2 * .7 + n1 * .6, light = dot(c, vec3(.3, .5, .2)), clump = texture2D(uNoise, p / 2.6).r;
@@ -59,8 +59,8 @@ export const SFO_COLOR = /* glsl */ `
     if (pave < 1.) { // the infield: straw and bare earth, greener where water stands, as dark and pale as it was measured
       float shore = smoothstep(4., -10., sea), blot = texture2D(uNoise, p / 200. + .41).b * .6 + texture2D(uNoise, p.yx / 80. + .17).b * .4, dry = texture2D(uNoise, p / 170. + .63).b * .55 + texture2D(uNoise, p.yx / 70. + .11).b * .45, tuft = texture2D(uNoise, p / 2.7).r;
       float close = 1. - smoothstep(1.5, 9., wide), green = clamp((blot - .5) * 6., 0., 1.) * close, bare = clamp((dry - .56) * 6., 0., 1.) * (1. - green) * close, rust = clamp((.44 - blot) * 6., 0., 1.) * (1. - bare) * close;
-      vec3 grass = mix(vec3(.245, .205, .122), vec3(.182, .188, .09), green * .6); grass = mix(grass, vec3(.19, .14, .082), rust * .45); grass *= 1. + (blot - .5) * .55 * close; grass = mix(grass, vec3(.34, .3, .225), bare * .6);
-      grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3);
+      vec3 grass = mix(vec3(.225, .183, .108), vec3(.175, .175, .085), green * .6); grass = mix(grass, vec3(.19, .14, .082), rust * .45); grass *= 1. + (blot - .5) * .55 * close; grass = mix(grass, vec3(.4, .36, .29), bare * .75);
+      grass *= mix(1., clamp(tone, .45, 1.8), .75) * (.74 + .5 * tuft * mix(1., .6, smoothstep(1., 5., wide))) * mix(1., gGrain.b, .9) * (1. + n2 * .3) * vec3(1.02, .88, .72);
       grass *= 1. - .07 * stripe(p.y + n2 * 3., 11., 0., 5.5) * shown(4.); // mown in strips
       // the bay's edge is heaped with broken rock
       vec2 rk = p / 1.7 + n1 * .5, rc = floor(rk); float rock = hash12(rc), gap = min(min(fract(rk.x), 1. - fract(rk.x)), min(fract(rk.y), 1. - fract(rk.y)));
@@ -94,21 +94,22 @@ export const SFO_COLOR = /* glsl */ `
         vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
         asphalt *= 1. - step(.72, hash12(vec2(bit, cr.y + 40.))) * (1. - smoothstep(.02, .05 + fwidth(p.x), abs(cr.x - where))) * .38 * shown(.5);
         asphalt *= 1. - .22 * exp(-pow(taxi / 3., 2.));
-        if (leaf > 0.) { float scuff = texture2D(uNoise, p / 7.9).b * .6 + texture2D(uNoise, p / 1.3).r * .4; asphalt = mix(asphalt, mix(vec3(.105, .135, .078) * (1. + n2 * .3) * gGrain.r, asphalt, mix(smoothstep(.55, .85, scuff), .18, smoothstep(.1, .6, wide)) * .6), leaf); }
+        if (leaf > 0.) { float scuff = texture2D(uNoise, p / 7.9).b * .6 + texture2D(uNoise, p / 1.3).r * .4; asphalt = mix(asphalt, mix(vec3(.07, .168, .1) * (1. + n2 * .3) * gGrain.r, asphalt, mix(smoothstep(.55, .85, scuff), .18, smoothstep(.1, .6, wide)) * .6), leaf); }
       }
       vec3 k = mix(asphalt, concrete, ramp);
       if (runway > 0.) {
-        vec3 r = vec3(.138, .134, .127) * (1. + (hash12(vec2(floor((q.y + 200.) / 7.62), 3.)) - .5) * .16 + n2 * .2) * gGrain.r; r *= 1. - .12 * stripe(q.x, .038, 0., .007) * shown(.03);
+        vec3 r = mix(vec3(.18, .173, .16), vec3(.112, .108, .102), .85 * exp(-pow(q.y / 11., 2.)) * (.75 + .5 * texture2D(uNoise, vec2(q.x / 310., q.y / 9.)).r)) * (1. + (hash12(vec2(floor((q.y + 200.) / 7.62), 3.)) - .5) * .16 + n2 * .2) * gGrain.r; r *= 1. - .12 * stripe(q.x, .038, 0., .007) * shown(.03);
         k = mix(k, mix(r, vec3(.024), min(rubber(q, ends, used), 1.) * .8), runway);
       }
       c = mix(c, k, pave * inField); gPave = pave * inField; gGloss = (1. - ramp) * .12;
     }
   }
   } // not deep
+  c = mix(c, c * vec3(1.075, 1., .9), max(inMid, inField)); // the low sun of the bay, on ground that is a little brown to begin with
   gWater = smoothstep(-.8, .8, sea + n2 * 1.2) * (1. - gPave);
   if (gWater > 0.) { // the bay here is shallow: green-brown over the mud, grey-green further out
     float depth = smoothstep(0., 260., sea);
-    vec3 w = mix(vec3(.062, .083, .066), vec3(.018, .042, .046), depth); w = mix(w, c * .5, (1. - smoothstep(0., 14., sea)) * .6);
+    vec3 w = mix(vec3(.056, .076, .078), vec3(.02, .043, .056), depth); w = mix(w, c * .5, (1. - smoothstep(0., 14., sea)) * .6);
     c = mix(c, w, gWater);
   }
   diffuseColor.rgb = c;
