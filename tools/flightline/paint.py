@@ -1,11 +1,12 @@
 """public/world-sfo/paint.bin: every painted line of San Francisco's airfield, from the Flightline model, as flat shapes in tiles.
 Layout, gzipped: u32 tiles; for each i32 x, i32 z (its centre, metres), then u32 rings and u32 corners, close up and again from afar; then for all of them in turn:
 u8 colour of each ring, 128 added for a hole in the one before; u16 corners in each ring; steps between corners x, then z (1/32 m, zigzag, low bytes then high).
-Usage: FLIGHTLINE= GROUND= paint.py   (needs numpy, scipy, shapely)"""
-import collections, gzip, os, sys
+Usage: FLIGHTLINE= GROUND= paint.py   (needs numpy, shapely, mapbox_earcut)"""
+import collections, gzip, json, os, sys
 import numpy as np, shapely
+from mapbox_earcut import triangulate_float64 as earcut
 from concurrent.futures import ProcessPoolExecutor
-from ground import GAME, pieces
+from ground import DATA, GAME, ours, pieces
 TILE, FINE = 256, 32
 COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue']  # painted in this order
 
@@ -17,36 +18,72 @@ def shapes(name):
     for c in np.unique(cell, axis=0): parts += [(tuple(c), p) for p in shapely.get_parts(shapely.simplify(shapely.union_all(g[(cell == c).all(1)], grid_size=.004).buffer(0), .03)) if p.area > .03 and p.area / p.length > .02]
     return name, parts
 
+def cuts(p):
+    """Can ear clipping fill it, once its corners sit on the grid?"""
+    r = [np.array(x.coords[:-1]) for x in (p.exterior, *p.interiors)]; v = np.concatenate(r); v = v - v[0]; t = earcut(v, np.cumsum([len(x) for x in r]).astype(np.uint32)).reshape(-1, 3); a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+    return abs(np.abs((b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0]).sum() / 2 - p.area) < .01 + .005 * p.area
+
+def fit(p):
+    """Its pieces on the grid the file keeps, each one that ear clipping can fill."""
+    out = []
+    for q in shapely.get_parts(shapely.set_precision(p, 1 / FINE)):
+        if q.geom_type != 'Polygon' or q.area < .003: continue
+        if cuts(q): out.append(q); continue
+        for w in whole(q) if q.interiors else halves(q):
+            for g in shapely.get_parts(shapely.set_precision(w, 1 / FINE)):
+                if g.geom_type == 'Polygon' and g.area > .003: out += [g] if cuts(g) else fit(g) if g.area < .9 * p.area else [g]
+    return out
+
+def halves(q):
+    x0, z0, x1, z1 = q.bounds; a, b = ((x0, z0, (x0 + x1) / 2, z1), ((x0 + x1) / 2, z0, x1, z1)) if x1 - x0 > z1 - z0 else ((x0, z0, x1, (z0 + z1) / 2), (x0, (z0 + z1) / 2, x1, z1)); return [q.intersection(shapely.box(*a)), q.intersection(shapely.box(*b))]
+
+def whole(p):
+    """Cut across every hole, so that each piece is one plain ring: ear clipping loses its way among touching holes."""
+    todo, out = [p], []
+    while todo:
+        q = todo.pop()
+        if q.geom_type != 'Polygon': todo += [g for g in shapely.get_parts(q) if g.geom_type in ('Polygon', 'MultiPolygon', 'GeometryCollection')]; continue
+        if not q.interiors: out.append(q); continue
+        x0, z0, x1, z1 = q.bounds; h = q.interiors[0].bounds; side = x1 - x0 > z1 - z0; m = (h[0] + h[2]) / 2 if side else (h[1] + h[3]) / 2
+        todo += [q.intersection(shapely.box(x0 - 1, z0 - 1, m, z1 + 1) if side else shapely.box(x0 - 1, z0 - 1, x1 + 1, m)), q.intersection(shapely.box(m, z0 - 1, x1 + 1, z1 + 1) if side else shapely.box(x0 - 1, m, x1 + 1, z1 + 1))]
+    return [q for q in out if q.area > .002]
+
+def lead():
+    """The survey has no line of its own for the end of G6's lead-in: ours runs from where it leaves off to the stand."""
+    a, b = ours([[-1460.8, 23.6], [-1457.1, 21.6]]); g = json.load(open(DATA + '/network.json'))['stands']['G6']; stop, d = np.array(g['stop']), np.array([np.cos(g['heading']), np.sin(g['heading'])])
+    u = (a - b) / np.linalg.norm(a - b); k = np.linalg.solve(np.stack([u, d], 1), stop - a); corner = a + u * k[0]; n = min(k[0], 9); t = np.linspace(0, 1, 12)[:, None]
+    bend = (1 - t) ** 2 * (corner - u * n) + 2 * t * (1 - t) * corner + t ** 2 * (corner + d * n); return shapely.linestrings(np.concatenate([[a], bend, [stop]])), shapely.linestrings(ours([[-1460.8, 23.6], [-1466.3, 26.2], [-1491.9, 75.0]]))
+
 def landside():
     """Public roads and car parks: they have lines of their own in the game."""
     return shapely.STRtree(np.concatenate([shapely.polygons(np.concatenate([at[ix], at[ix][:, :1]], 1)) for m, at, _, ix, _ in pieces('pavement') if m in ('ground_street', 'ground_lot')]))
 
 if __name__ == '__main__':
-    town = landside(); tiles = collections.defaultdict(list); count = collections.Counter()
+    path, theirs = lead(); town = landside(); tiles = collections.defaultdict(list); count = collections.Counter()
     with ProcessPoolExecutor(4) as pool:
         for name, parts in pool.map(shapes, COLOURS):
+            if name in ('paint_yellow', 'paint_black'):
+                gone, new = theirs.buffer(.45), path.buffer(.075 if name == 'paint_yellow' else .15, cap_style='flat'); near = lambda p: p.intersects(gone)
+                parts = [(c, q) for c, p in parts for q in (shapely.get_parts(p.difference(gone)) if near(p) else [p]) if q.area > .03] + [(tuple(np.floor(np.array(new.centroid.coords[0]) / TILE).astype(int)), new)]
             mid = shapely.points([p.representative_point().coords[0] for _, p in parts]); out = np.zeros(len(parts), bool); out[town.query(mid, predicate='within')[0]] = True
             for (c, p), gone in zip(parts, out):
                 x, z = p.representative_point().coords[0]
                 if gone and not (name != 'paint_white' and p.area > 40): count['landside ' + name] += 1; continue
-                tiles[c].append((COLOURS.index(name), p)); count[name] += 1
+                tiles[c] += [(COLOURS.index(name), q) for q in fit(p)]; count[name] += 1
     def packed(v):  # small steps either way become small numbers, and the bytes that hardly change sit together
         d = np.diff(np.asarray(v, int), prepend=0); z = np.where(d < 0, -2 * d - 1, 2 * d); assert z.max(initial=0) < 65536; z = z.astype(np.uint16); return (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes()
     def rings(list_, cx, cz):
         kind, size, at = [], [], []
         for k, p in list_:
             for hole, r in enumerate((p.exterior, *p.interiors)):
-                q = np.round((np.array(r.coords[:-1]) - [cx, cz]) * FINE).astype(int); q = q[np.any(q != np.roll(q, 1, 0), 1)]
-                if len(q) < 3:
-                    if hole: continue
-                    break
+                q = np.round((np.array(r.coords[:-1]) - [cx, cz]) * FINE).astype(int)
                 kind.append(k + 128 * bool(hole)); size.append(len(q)); at.append(q)
         q = np.concatenate(at) if at else np.zeros((0, 2), int); assert len(q) < 65536 and np.abs(q).max(initial=0) < 32768; return kind, size, q
     def afar(list_):  # outlines and small marks fade from sight first; bends need fewer corners
         out = []
         for k, p in list_:
-            if k == 0 or p.area < 1 or p.area / (p.length / 2) < .1: continue
-            q = p.simplify(.12); out += [(k, r) for r in shapely.get_parts(q if q.is_valid and q.area > .8 * p.area else p)]
+            if k == 0 or p.area < .6 or p.area / (p.length / 2) < .1: continue
+            q = p.simplify(.12); out += [(k, r) for w in shapely.get_parts(q if q.is_valid and q.area > .8 * p.area else p) for r in fit(w)]
         return out
     order = lambda a: (a[0], int(a[1].bounds[0] // 16), a[1].bounds[1])
     heads, kinds, sizes, xs, zs, n = b'', [], [], [], [], np.zeros(4, int)

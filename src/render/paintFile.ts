@@ -7,7 +7,9 @@ export interface PaintTile { x: number; z: number; close: [number, number]; afar
 export interface PaintMesh { corners: Float32Array; index: Uint32Array; tiles: PaintTile[] }
 export const FINE = 32;
 
-export function unpackPaint(file: ArrayBuffer): PaintMesh {
+const area = (p: readonly number[], from: number, to: number): number => { let a = 0; for (let i = from, j = to - 1; i < to; j = i++) a += p[j * 2]! * p[i * 2 + 1]! - p[i * 2]! * p[j * 2 + 1]!; return Math.abs(a / 2); };
+/** `check`, for the tests, is told each shape's place, its area and that of its triangles. */
+export function unpackPaint(file: ArrayBuffer, check?: (x: number, z: number, want: number, got: number) => void): PaintMesh {
   const v = new DataView(file), n = v.getUint32(0, true), halves = Array.from({ length: n * 2 }, (_, i) => { const o = 4 + (i >> 1) * 24 + 8 + (i & 1) * 8; return { rings: v.getUint32(o, true), corners: v.getUint32(o + 4, true) }; });
   const rings = halves.reduce((s, h) => s + h.rings, 0), total = halves.reduce((s, h) => s + h.corners, 0); let o = 4 + n * 24;
   const kind = new Uint8Array(file, o, rings); o += rings + (rings % 2); const size = new Uint16Array(file, o, rings); o += rings * 2;
@@ -19,6 +21,7 @@ export function unpackPaint(file: ArrayBuffer): PaintMesh {
       const base = c, colour = kind[r]! & 127, holes: number[] = [], flat: number[] = [];
       do { if (c > base) holes.push(c - base); for (let k = size[r]!; k--; c++) { const px = xs[c]! / FINE, pz = zs[c]! / FINE; flat.push(px, pz); corners[c * 3] = x + px; corners[c * 3 + 1] = colour; corners[c * 3 + 2] = z + pz; } r++; } while (r < end && kind[r]! & 128);
       const t = Earcut.triangulate(flat, holes);
+      if (check) { const cuts = [0, ...holes, flat.length / 2]; let got = 0; for (let k = 0; k < t.length; k += 3) got += area([0, 1, 2].flatMap((j) => [flat[t[k + j]! * 2]!, flat[t[k + j]! * 2 + 1]!]), 0, 3); check(x + flat[0]!, z + flat[1]!, area(flat, 0, cuts[1]!) - holes.reduce((s, _, j) => s + area(flat, cuts[j + 1]!, cuts[j + 2]!), 0), got); }
       for (let k = 0; k < t.length; k += 3) { // all of them face up
         const [a, b, d] = [t[k]!, t[k + 1]!, t[k + 2]!], up = (flat[b * 2]! - flat[a * 2]!) * (flat[d * 2 + 1]! - flat[a * 2 + 1]!) - (flat[b * 2 + 1]! - flat[a * 2 + 1]!) * (flat[d * 2]! - flat[a * 2]!) < 0;
         index.push(base + a, base + (up ? b : d), base + (up ? d : b));

@@ -18,6 +18,7 @@ for m, at, y, ix, c in pieces('pavement'):
     t = (at[ix] - [X0, Z0]) * K; on = (t[..., 0].max(1) > 0) & (t[..., 0].min(1) < W * K) & (t[..., 1].max(1) > 0) & (t[..., 1].min(1) < H * K); k, light = KIND[m]; col = c[ix[on]].mean(1)
     if k == SOIL and m == 'ground_infield': v = 1 - .55 * col[:, 0] + .75 * col[:, 2]                     # dark soil, pale dust
     else: v = light * (1 + (col[:, 0] / .502 - 1) * .7)                                                # its darker and paler pieces, less stark
+    if k == SLAB: v = np.minimum(v, 1.15)                                                          # new slabs, not white ones
     all_.setdefault(m, []).append((t[on], k, np.clip(v * 128, 1, 255).astype(int)))
 for m in KIND:
     for t, k, v in all_.get(m, []):
