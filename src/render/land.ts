@@ -131,6 +131,11 @@ const COLOR = SFO ? SFO_COLOR : /* glsl */ `
       float green = smoothstep(.004, .016, c.g - max(c.r, c.b) + ragged * .014), earth = smoothstep(.095, .115, light + ragged * .05) * smoothstep(-.004, .02, c.r - c.b + ragged * .01), slab = smoothstep(.27, .3, light + ragged * .06);
       vec3 t = vec3(.088, .089, .09) * gGrain.r; t = mix(t, vec3(.27, .215, .145) * gGrain.b, earth); t = mix(t, vec3(.36, .345, .32) * gGrain.g * (1. - .3 * max(stripe(p.x + p.y * .2, 3.1, 0., .05), stripe(p.y - p.x * .2, 3.1, 0., .05)) * shown(.3)), slab);
       t = mix(t, mix(vec3(.05, .075, .03), vec3(.12, .15, .06), clump) * gGrain.b, green); t *= 1. + n2 * .25 + n3 * .3;
+      // nobody paves a hillside: what is dark there is scrub, what is pale dry earth
+      { vec3 up = inverseTransformDirection(normalize(vNormal), viewMatrix); float wild = smoothstep(.05, .13, length(up.xz) / max(up.y, .1) + n3 * .03);
+        vec2 at = (p - uStreetsR.xy) / uStreetsR.zw; if (all(greaterThan(at, vec2(.02))) && all(lessThan(at, vec2(.98)))) wild = max(wild, smoothstep(14., 28., vWorld.y) * (1. - smoothstep(.015, .05, textureLod(uStreets, at, 5.).r + n3 * .01))); // nor is there a street about, up on the mesas
+        if (wild > 0.) { float bush = smoothstep(.13, .06, light + ragged * .05 + (clump - .5) * .05); vec3 dry = mix(vec3(.21, .17, .1), vec3(.27, .22, .14), smoothstep(.08, .24, light)) * gGrain.b * (.82 + .36 * texture2D(uNoise, p / 7.3).b);
+          vec3 brush = mix(vec3(.05, .06, .028), vec3(.105, .11, .052), clump) * gGrain.b; t = mix(t, mix(dry, brush, max(bush * .85, green * .7)) * (1. + n2 * .3 + n3 * .3), wild); } }
       t = mix(t, floor_, bleached); c = mix(c, mix(t, mix(vec3(light), t, bleached), .22), town * .88); }
   }
   if (p.x > -206. && p.x < 155. && p.y > 630. && p.y < 780.) { // Terminal 2's car park, too coarse in the picture
