@@ -65,7 +65,7 @@ const COLOR = /* glsl */ `
   }
 `;
 const plot = (p: readonly [number, number][]): number => Math.abs(p.reduce((n, [x, z], i) => { const [a, b] = p[(i + 1) % p.length]!; return n + x * b - a * z; }, 0)) / 2;
-const TILES: readonly RGB[] = [[0.3, 0.13, 0.075], [0.2, 0.17, 0.145], [0.34, 0.17, 0.1], [0.26, 0.245, 0.23], [0.16, 0.15, 0.145]];
+const TILES: readonly RGB[] = SFO ? [[0.2, 0.185, 0.165], [0.145, 0.14, 0.135], [0.255, 0.24, 0.215], [0.17, 0.135, 0.11], [0.11, 0.108, 0.106], [0.225, 0.18, 0.145]] : [[0.3, 0.13, 0.075], [0.2, 0.17, 0.145], [0.34, 0.17, 0.1], [0.26, 0.245, 0.23], [0.16, 0.15, 0.145]];
 /** A tank rather than a house: nothing square about it. */
 const round = (p: readonly [number, number][], area: number): boolean => p.length > 7 && (4 * Math.PI * area) / p.reduce((n, q, i) => n + Math.hypot(q[0] - p[(i + 1) % p.length]![0], q[1] - p[(i + 1) % p.length]![1]), 0) ** 2 > 0.93;
 const within = (x: number, z: number, p: readonly [number, number][]): boolean => { let odd = false; p.forEach(([ax, az], i) => { const [bx, bz] = p[(i + 1) % p.length]!; if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd; }); return odd; };
