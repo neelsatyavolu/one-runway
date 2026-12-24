@@ -7,7 +7,7 @@ from PIL import Image
 from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__)); GAME = os.path.dirname(os.path.dirname(HERE)); sys.path[:0] = [os.path.dirname(HERE)]
 source = open(os.path.dirname(HERE) + '/build_scene.py').read(); exec(source[:source.index('step = sys.argv[2:]')].replace('os.path.abspath(__file__)', repr(os.path.dirname(HERE) + '/build_scene.py')))
-X, Z, WIDE, DEEP, HAZE, ACROSS = -340, -1040, 4060, 2960, .15, 11
+X, Z, WIDE, DEEP, HAZE, ACROSS = -340, -1120, 4060, 3040, .15, 11
 big, left, top, res = mosaic('near', 'rgb', 3); gx, gz = np.meshgrid(np.arange(WIDE) + X + .5, np.arange(DEEP) + Z + .5); mx, my, *_ = merc(gx, gz)
 rgb = np.stack([nd.map_coordinates(big[..., k], [(top - my) / res - .5, (mx - left) / res - .5], order=1, mode='nearest') for k in range(3)], -1).astype(np.float32); light = (rgb.mean(-1) / 255) ** 2.2 - HAZE
 field = np.array(Image.open(GAME + '/public/world-sfo/field.webp').convert('RGB')).astype(int).repeat(2, 0).repeat(2, 1); tar = (field[..., 0] > 128) & (field[..., 1] < 128) & (field[..., 2] < 128)

@@ -19,7 +19,7 @@ export const WORLD = SFO ? 'world-sfo' : 'world';
 type Rect = readonly [number, number, number, number];
 /** x, z, width, height of each picture; as in tools/areas.py. */
 export const PICTURES: Readonly<Record<'near' | 'mid' | 'far' | 'field', Rect>> = SFO
-  ? { near: [-700, -1480, 5120, 3840], mid: [-6392, -5744, 16384, 12288], far: [-28920, -30320, 61440, 61440], field: [-340, -1040, 4060, 2960] }
+  ? { near: [-700, -1480, 5120, 3840], mid: [-6392, -5744, 16384, 12288], far: [-28920, -30320, 61440, 61440], field: [-340, -1120, 4060, 3040] }
   : { near: [-1130, -1280, 5120, 2560], mid: [-6760, -6144, 16384, 12288], far: [-29290, -30720, 61440, 61440], field: [-260, -640, 3360, 1320] };
 /** The tower: its foot, and the eyes of whoever sits in the cab. */
 export const TOWER = SFO ? { x: 1411.5, y: 65.2, z: 866 } : { x: 1497, y: 47, z: -358 };

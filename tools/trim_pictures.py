@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '')
-P={'sfo':dict(near=[-700,-1480,5120,3840],mid=[-6392,-5744,16384,12288],field=[-340,-1040,4060,2960]),'san':dict(near=[-1130,-1280,5120,2560],mid=[-6760,-6144,16384,12288],field=[-260,-640,3360,1320])}
+P={'sfo':dict(near=[-700,-1480,5120,3840],mid=[-6392,-5744,16384,12288],field=[-340,-1120,4060,3040]),'san':dict(near=[-1130,-1280,5120,2560],mid=[-6760,-6144,16384,12288],field=[-260,-640,3360,1320])}
 for a in sys.argv[1:]:
     W=R+'public/world'+('-sfo' if a=='sfo' else '')+'/'; p=P[a]
     for n in ('near','mid'):

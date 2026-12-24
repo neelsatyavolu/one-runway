@@ -8,7 +8,7 @@ from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from ground import DATA, GAME, pieces
 source = open(os.path.dirname(HERE) + '/build_scene.py').read(); exec(source[:source.index('step = sys.argv[2:]')].replace('os.path.abspath(__file__)', repr(os.path.dirname(HERE) + '/build_scene.py')))
-X0, Z0, W, H = -340, -1040, 4060, 2960; WORLD = GAME + '/public/world-sfo'
+X0, Z0, W, H = -340, -1120, 4060, 3040; WORLD = GAME + '/public/world-sfo'
 box_ = dict(AREAS['near']); box_.update(x0=X0, z0=Z0, x1=X0 + W, z1=Z0 + H); X, Z = grid(box_, 1.0); mx, my, _, _ = merc(X, Z); big, x0, y1, res = mosaic('near', 'rgb', 3)
 at = [(y1 - my) / res - .5, (mx - x0) / res - .5]; rgb = np.stack([nd.map_coordinates(big[..., k], at, order=1, mode='nearest') for k in range(3)], -1).astype(float); light = rgb.mean(-1)
 # where to look: the cargo yards west of the terminals and round the big hangar in the north

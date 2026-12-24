@@ -85,6 +85,8 @@ export const MASTS: readonly V3[] = SFO ? (await import('../../data/ksfo/masts.j
 const taxiEdge = (x: number, z: number): boolean => (SFO ? LINES.every((l) => { const [s, t] = onLine(l, x, z); return Math.abs(t) > 36 || s < -62 || s > l.length + 62; }) && !(z > 395 && x < 1712) && !(z < -205 && x < 1690) : Math.abs(z) > 36 && z > -215 && z < 200);
 /** Rows of approach lights: runway end, how many bars 30 m apart, and how far out the flashers begin. */
 const APPROACH: Readonly<Record<string, number>> = { '28R': 24, '28L': 24, '19L': 14 };
+/** How far past the runway's end the water begins, and with it the walkway; and the end with red rows beside the last 300 metres, for landing in thick fog. */
+const SHORE: Readonly<Record<string, number>> = { '28R': 110, '28L': 110, '19L': 150 }, ROWS = '28R';
 /** Edge, centre, threshold and slope lamps of any runway, and the approach lights of those that have them. */
 function runwayLamps(s: Lamps, l: Line): void {
   const L = l.length, way = (k: number): V3 => [l.u[0] * k, 0.05, l.u[1] * k], put = (a: number, t: number, y: number): V3 => { const [x, z] = offLine(l, a, t); return [x, y, z]; };
@@ -95,17 +97,17 @@ function runwayLamps(s: Lamps, l: Line): void {
     const t0 = l.thresholds[end]!, bars = APPROACH[end] ?? 0;
     for (let t = -30; t <= 30; t += 3.2) { s.put(put(t0 + out, t, 0.3), GREEN, 0.42, 0, 0, way(out), 0.12); s.put(put(out > 0 ? L + 1 : -1, t, 0.3), RED, 0.42, 0, 0, way(-out), 0.12); }
     for (let i = 0; i < 4; i++) s.put(put(t0 - out * 330, out * (46 + i * 9), 1), WHITE, 1, 4, [2.7, 2.95, 3.25, 3.55][i]!, way(out), 0.7);
-    for (let k = 1; k <= bars; k++) { const a = t0 + out * k * 30.5, y = pierTop(l, a); for (let t = -2; t <= 2; t += 1) s.put(put(a, t * 1.1, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (k === 10) for (const t of [-14, -11, -8, 8, 11, 14]) s.put(put(a, t, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (k > 10) s.put(put(a, 0, y + 0.4), [10, 10, 11], 1.1, 2, -k * 0.012, way(out), 0.3); }
+    for (let k = 1; k <= bars; k++) { const a = t0 + out * k * 30.5, y = pierTop(l, a); for (let t = -2; t <= 2; t += 1) s.put(put(a, t * 1.1, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (k === 10) for (const t of [-14, -11, -8, 8, 11, 14]) s.put(put(a, t, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (end === ROWS && k < 10) for (const t of [-14, -12.5, -11, 11, 12.5, 14]) s.put(put(a, t, y), RED, 0.5, 0, 0, way(out), 0.13); if (k > 10) s.put(put(a, 0, y + 0.4), [10, 10, 11], 1.1, 2, -k * 0.012, way(out), 0.3); }
   }
 }
-const pierTop = (l: Line, a: number): number => (a > l.length + 20 ? 2 : 0.5);
+const pierTop = (l: Line, a: number): number => (a > l.length + (SHORE[l.high] ?? 20) ? 2 : 0.5);
 /** The walkways that carry the approach lights out over the bay. */
 function trestles(): Mesh {
   const b = new Builder(), wood: RGB = [0.33, 0.3, 0.26], steel: RGB = [0.5, 0.51, 0.51];
-  for (const l of LINES) { const bars = APPROACH[l.high]; if (!bars) continue; const h = Math.atan2(l.u[1], l.u[0]), from = l.length + 70, to = l.thresholds[l.high]! + bars * 30.5 + 6, mid = offLine(l, (from + to) / 2, 3);
+  for (const l of LINES) { const bars = APPROACH[l.high]; if (!bars) continue; const h = Math.atan2(l.u[1], l.u[0]), from = l.length + SHORE[l.high]!, rows = l.high === ROWS, to = l.thresholds[l.high]! + bars * 30.5 + 6, mid = offLine(l, (from + to) / 2, 3);
     b.box(mid[0], 0.7, mid[1], to - from, 0.3, 2.4, wood, h); for (const t of [1.9, 4.1]) { const q = offLine(l, (from + to) / 2, t); b.box(q[0], 1.9, q[1], to - from, 0.07, 0.07, steel, h); }
     for (let a = from; a < to; a += 15.25) for (const t of [2, 4]) { const q = offLine(l, a, t); b.tube(q[0], -12, q[1], 0.25, 13, wood, 0.22, 6); b.box(q[0], 1, q[1], 0.08, 0.95, 0.08, steel, h); }
-    for (let k = 1; k <= bars; k++) { const a = l.thresholds[l.high]! + k * 30.5; if (a < from) continue; const q = offLine(l, a, 0); b.box(q[0], 1.7, q[1], 0.2, 0.2, k === 10 ? 29 : 7, steel, h); for (const t of k === 10 ? [-12, -5, 5, 12] : [-2, 2]) { const w = offLine(l, a, t); b.tube(w[0], -12, w[1], 0.2, 13.7, wood, 0.2, 6); } } }
+    for (let k = 1; k <= bars; k++) { const a = l.thresholds[l.high]! + k * 30.5; if (a < from) continue; const q = offLine(l, a, 0); b.box(q[0], 1.7, q[1], 0.2, 0.2, k === 10 || (rows && k < 10) ? 30 : 7, steel, h); for (const t of k === 10 || (rows && k < 10) ? [-13, -5, 5, 13] : [-2, 2]) { const w = offLine(l, a, t); b.tube(w[0], -12, w[1], 0.2, 13.7, wood, 0.2, 6); } } }
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { key: 'frames' })); m.castShadow = true; return m;
 }
 

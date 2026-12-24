@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from banks import BANKS
 from ground import DATA, GAME, pieces
-X0, Z0, W, H = -340, -1040, 4060, 2960; K, STEP = 2, 2  # drawn at K to the metre, kept at STEP metres a pixel
+X0, Z0, W, H = -340, -1120, 4060, 3040; K, STEP = 2, 2  # drawn at K to the metre, kept at STEP metres a pixel
 OUT = GAME + '/public/world-sfo'
 NONE, SOIL, HARD, SLAB, LEAF, PLANT = 0, 1, 2, 3, 4, 5
 # class, how it is drawn, and its lightness against plain asphalt or concrete; later ones lie on top
@@ -54,7 +54,7 @@ pads = Image.new('1', (W * K, H * K), 0); dp = ImageDraw.Draw(pads)
 for r in json.load(open(DATA + '/network.json'))['runways']:
     o, u = np.array(r['origin'], float), np.array(r['u'], float); v = np.array([-u[1], u[0]])
     for s0, s1 in ((-190, -1), (r['length'] + 1, r['length'] + 190)): dp.polygon([tuple((o + u * s + v * c - [X0, Z0]) * K) for s, c in ((s0, -31), (s1, -31), (s1, 31), (s0, 31))], fill=1)
-pads = np.array(pads) & (kind == SLAB) & (seen > .5) & (seen < .9); tone[pads] = np.clip(tone[pads] * 1.4, 0, 215); print('pale pads', int(pads.sum() / K / K), 'm2')
+pads = nd.binary_dilation(nd.binary_closing(np.array(pads) & (kind == SLAB) & (seen > .5) & (seen < .9), iterations=4 * K), iterations=5 * K) & (kind == SLAB); tone[pads] = 180; print('pale pads', int(pads.sum() / K / K), 'm2')
 # under and beside the buildings nothing is drawn: whatever lies next to them goes on beneath
 from shapely.geometry import Polygon
 from shapely.ops import unary_union

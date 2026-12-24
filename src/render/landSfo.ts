@@ -92,7 +92,9 @@ export const SFO_COLOR = /* glsl */ `
         { float wash = texture2D(uNoise, p / 173.).g * .55 + texture2D(uNoise, p.yx / 71. + .3).r * .45; concrete *= 1. + (wash - .5) * .34; } // weathered in broad soft clouds, not slab by slab
         float scuff = texture2D(uNoise, p / 5.3).r * .6 + texture2D(uNoise, p.yx / 1.9).b * .5;
         concrete *= 1. - .3 * exp(-pow((gate - 2.85) / .5, 2.)) * smoothstep(.3, .75, scuff) - .16 * exp(-pow(gate / .35, 2.)) * smoothstep(.35, .7, scuff);
-        float drip = smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4));
+        // the crushable beds past the runway ends: pale blocks, with none of a ramp's oil and rubber
+        { float bed = smoothstep(1.3, 1.37, tone); vec2 b = p / 2.44; vec3 block = vec3(.41, .405, .385) * (1. + (hash12(floor(b)) - .5) * .07 * shown(3.) + n2 * .08) * mix(1., gGrain.g, .35) * (1. - .16 * max(stripe(p.x, 2.44, 0., .05), stripe(p.y, 2.44, 0., .05)) * shown(.6)); concrete = mix(concrete, block, bed); if (bed > .5) gate = 99.; }
+        float drip = (gate > 90. ? 0. : 1.) * smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4));
       }
       if (ramp < 1.) {
         asphalt = vec3(.186, .18, .167) * (1. + n2 * .2 + n3 * .3) * gGrain.r * mix(tone * sqrt(max(tone, 1.)), 1., runway);
