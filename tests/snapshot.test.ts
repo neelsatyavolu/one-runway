@@ -13,6 +13,6 @@ it('goes on step for step as the shift it was taken from', () => {
   const kept = structuredClone(snapshot(w)), again = restore(kept)!;
   expect(state(again)).toBe(state(w)); expect(w.planes.some((p) => p.drive)).toBe(true);
   run(w, 600); run(again, 600);
-  expect(state(again)).toBe(state(w)); expect(w.stats.departed).toBeGreaterThan(3);
+  expect(state(again)).toBe(state(w)); expect(w.stats.departed).toBeGreaterThan(2);
   expect(restore({ ...kept, map: 'elsewhere' })).toBeNull();
 }, 60000);

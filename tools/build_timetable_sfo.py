@@ -15,7 +15,7 @@ model = {'N' + r['N-NUMBER'].strip(): ref.get(r['MFR MDL CODE'].strip(), '') for
 CODE = {'WN': 'SWA', 'AS': 'ASA', 'OO': 'SKW', 'UA': 'UAL', 'DL': 'DAL', 'AA': 'AAL', 'F9': 'FFT', 'B6': 'JBU', 'HA': 'HAL', 'G4': 'AAY', 'NK': 'NKS'}
 index = json.loads((LIV / 'index.json').read_text())
 # the nearest type there is in that airline's colours
-NEAR = {'a321': ['a21n', 'a320'], 'a21n': ['a321'], 'a320': ['a20n', 'a319'], 'a20n': ['a320'], 'b38m': ['b738'], 'b738': ['b739', 'b38m'], 'e75l': [], 'b764': ['b763'], 'a332': ['a333'], 'e295': ['bcs3'], 'b77l': ['b77w']}
+NEAR = {'a321': ['a21n', 'a320'], 'a21n': ['a321'], 'a320': ['a20n', 'a319'], 'a20n': ['a320'], 'b38m': ['b738'], 'b738': ['b739', 'b38m'], 'e75l': [], 'b764': ['b763'], 'a332': ['a333'], 'e295': ['e290'], 'b77l': ['b77w']}
 def painted(paint, t):
     for q in [t, *NEAR.get(t, [])]:
         if paint in index.get(q, {}): return q
@@ -55,12 +55,14 @@ gates = collections.defaultdict(collections.Counter); abroad = 0
 for r in board:
     a, g, t = r['airline']['icao_code'], (r.get('gate') or {}).get('gate_number'), ((r.get('aircraft_transport_type') or {}).get('icao_code') or '').lower()
     if g: gates[a][g] += 1
-    if r['airport']['iata_code'] in us or r['flight_nature'] != 'PAX' or (r['airport'].get('icao_code') or 'K')[0] == 'K': continue
+    home = r['airport']['iata_code'] in us or (r['airport'].get('icao_code') or 'K')[0] == 'K'
+    if r['flight_nature'] != 'PAX' or home and a not in ('MXY', 'SCX'): continue  # Breeze and Sun Country do not report to the DOT either
     q = painted(a, 'e75l' if t == 'e175' else t); inn = r['flight_kind'] == 'Arrival'
     if not q: lost[(a, t)] += 1; continue
     place = r['airport'].get('airport_city') or r['airport']['airport_name']
     f = dict(id=number(r), paint=a, type=q, at=mins(r['scheduled_aod_time'][11:16]), arr=inn, city=CALLED.get(place, place.replace(' International', '').replace(' Airport', '').split('/')[0]), tail=named.get(r.get('linked_flight_id')) if inn else number(r))
     if (f['id'], inn) not in seen: seen.add((f['id'], inn)); flights.append(f); abroad += 1
+    elif (was := next(g for g in flights if g['id'] == f['id'] and g['arr'] == inn))['city'] != f['city']: print('number in use:', f['id'], f['city'], 'by', was['city'])
 flights.sort(key=lambda f: (f['at'], f['id'])); out = []
 for f in flights:
     then = next((g['id'] for g in flights if f['arr'] and not g['arr'] and g['tail'] == f['tail'] and g['at'] > f['at'] + 20), '')

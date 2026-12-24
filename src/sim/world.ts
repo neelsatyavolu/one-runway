@@ -4,7 +4,7 @@ import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
 import { BASE, flown, flyIn, outFrom, placeAt, wayIn, PATTERN_WIDTH } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
 import { climbOut } from './climb.ts';
-import { headOn } from './headon.ts';
+import { beforeRunway, headOn } from './headon.ts';
 import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
@@ -175,9 +175,9 @@ export class World {
       if (p.id === id || !p.exit || p.drive?.brakeFor === id) continue; // the one it has stopped behind goes first
       if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
       if (!this.landing(p)) continue;
-      // one that has had to stop there keeps the whole of its way: nobody new sets out across it
+      // one that has had to stop there keeps its way as far as the next runway: nobody new sets out across it
       const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null; if (asks?.phase === 'crossing' && !stuck) continue; // told to cross: it must be let off the runway
-      const { near, way } = stuck ? { near: claimOf(p).ahead, way: claimOf(p).ahead } : this.exitBlocks(p);
+      const { near, way } = stuck ? { near: beforeRunway(claimOf(p).ahead), way: claimOf(p).ahead } : this.exitBlocks(p);
       // whoever already stands on its way to the gate has to be let out first
       if (near.includes(block) && !inTheWayOf(this, p.id, way).has(id)) return p.id;
     }
@@ -365,8 +365,8 @@ export class World {
     const behind = d.spans.filter((b) => b.to > d.s - rear && b.from < at.s)
       .map((b) => ({ id: b.id, from: b.from - d.s, to: Math.min(L, b.to - d.s) }));
     // and its hold lines: a plane waiting to cross still waits, whatever its new route
-    const nodes = d.nodes.filter((n) => n.s > d.s + 1 && n.s < at.s - 1).map((n) => ({ id: n.id, u: n.s - d.s }));
-    const way = join({ ...before, spans: behind, nodes }, along(route), ...(p.arrival ? [this.standLead(p)] : []));
+    const nodes = d.nodes.filter((n) => n.s > d.s + 1 && (route.legs.length ? n.s < at.s - 1 : n.s <= at.s)).map((n) => ({ id: n.id, u: n.s - d.s }));
+    const way = join({ ...before, spans: behind, nodes }, ...(route.legs.length ? [along(route)] : []), ...(p.arrival ? [this.standLead(p)] : []));
     const speed = p.v, target = route.nodes.at(-1)!;
     if (!p.arrival && target.startsWith('H:')) p.rwy = this.endAt(target.slice(2));
     // still coming off the runway: the exit's own speed holds as far as its hold line

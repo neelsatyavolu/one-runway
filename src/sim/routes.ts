@@ -70,15 +70,14 @@ export function findRoute({ from, heading, to, span, prefer = {}, crossing = fal
   return null;
 }
 
-function describe(legs: readonly Leg[]): Route {
+function describe(legs: readonly Leg[], from = legs[0]!.from): Route {
   const via: string[] = [];
   for (const l of legs) {
     const v = EDGES[l.edge]!.via;
     if (via[via.length - 1] !== v) via.push(v);
   }
-  const first = legs[0]!;
   return {
-    legs, via, nodes: [first.from, ...legs.map((l) => other(EDGES[l.edge]!, l.from))],
+    legs, via, nodes: [from, ...legs.map((l) => other(EDGES[l.edge]!, l.from))],
     length: legs.reduce((s, l) => s + EDGES[l.edge]!.length, 0),
     crosses: legs.some((l) => isCrossing(EDGES[l.edge]!)),
   };
@@ -118,6 +117,8 @@ export interface Choice { id: string; label: string; route: Route; target: strin
 
 /** Up to `limit` clearly different routes to one place, shortest first. */
 export function choices(search: Omit<Search, 'prefer'>, label: string, limit = 3): Choice[] {
+  // the next junction is already the one wanted: straight in, not all the way round and back to it
+  if (search.from === search.to) return [{ id: search.to, label, route: describe([], search.to), target: search.to }];
   const found = new Map<string, Route>();
   for (const prefer of TASTES) {
     const r = findRoute({ ...search, prefer });

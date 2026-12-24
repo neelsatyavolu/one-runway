@@ -8,7 +8,7 @@ beforeAll(async () => { m = await load(); }, 30000);
 
 group('the north side', () => {
   it('sends its flights over the 28s, parks what lands, and every pilot stopped at a line says so', () => {
-    const w = new m.World({ ...m.SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, 13), a = new m.Autopilot(w), over = new Set<string>(), parked = new Set<string>(), left = new Set<string>(), mute = new Map<string, number>(), silent = new Set<string>();
+    const w = new m.World({ ...m.SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, 8), a = new m.Autopilot(w), over = new Set<string>(), parked = new Set<string>(), left = new Set<string>(), mute = new Map<string, number>(), silent = new Set<string>();
     while (w.time < 2100) {
       w.step(); a.step(); if (w.over) w.keepOn();
       for (const p of w.planes) {

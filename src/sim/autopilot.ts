@@ -25,8 +25,8 @@ export class Autopilot {
     }
     const crossed = new Set<Line>();
     for (const p of w.planes) if (can(w, p, 'cross') && p.v < 0.3) {
-      const line = lineNamed(CONNECTORS[farSide(p)!.slice(2)]!.line); if (crossed.has(line)) continue;
-      if (this.next(line).seconds > 38 && !w.occupants(undefined, line).length) { give(w, p, 'cross'); crossed.add(line); }
+      const line = lineNamed(CONNECTORS[farSide(p)!.slice(2)]!.line); // everyone who waits goes across together
+      if (crossed.has(line) || this.next(line).seconds > 38 && !w.occupants(undefined, line).length) { give(w, p, 'cross'); crossed.add(line); }
     }
     for (const end of new Set(w.flow.depart)) if (!crossed.has(lineOf(end))) this.sendOff(end);
   }

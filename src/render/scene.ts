@@ -17,6 +17,7 @@ import type { Scenario } from '../sim/scenario.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
+import { eyes } from '../sim/tow.ts';
 import { Fleet } from './fleet.ts';
 import { get } from './early.ts';
 import { Rest } from './rest.ts';
@@ -60,6 +61,8 @@ import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
+/** Nearer than this, a plane never comes to a gate or leaves it by itself in view: metres. */
+const SEEN_FROM = 700;
 const FIRST = SFO ? ['b739', 'b39m', 'b738', 'a320', 'a21n', 'e75l', 'b77w', 'b789'] : ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
 
 /** Ground of the new Terminal 1, where the picture still shows the old one. */
@@ -102,6 +105,7 @@ export class Airport implements View {
     stage.replaceChildren(r.domElement);
     this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
     this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !matchMedia('(pointer: coarse)').matches);
+    eyes.seen = (x, z) => { const p = new Vector3(x, 5, z), near = p.distanceTo(this.camera.position) < SEEN_FROM; p.project(this.camera); return near && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1; };
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }

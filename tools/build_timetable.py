@@ -12,8 +12,10 @@ from pathlib import Path
 D, DAY = Path(sys.argv[1]), '2026-09-24'
 ref = {r['CODE'].strip(): r['MODEL'].strip() for r in csv.DictReader(open(D / 'f/ACFTREF.txt', encoding='utf-8-sig'))}
 model = {'N' + r['N-NUMBER'].strip(): ref.get(r['MFR MDL CODE'].strip(), '') for r in csv.DictReader(open(D / 'f/MASTER.txt', encoding='utf-8-sig'))}
-CODE = {'WN': 'SWA', 'AS': 'ASA', 'OO': 'SKW', 'UA': 'UAL', 'DL': 'DAL', 'AA': 'AAL', 'F9': 'FFT', 'B6': 'JBU', 'JL': 'JAL', 'AC': 'ACA', 'MX': 'MXY', 'WS': 'WJA', 'LH': 'DLH', 'BA': 'BAW', 'HA': 'HAL', 'SY': 'SCX'}
-OTHERS = {'JL': 'b788', 'AC': 'b38m', 'MX': 'bcs3', 'WS': 'b38m', 'LH': 'a359', 'BA': 'b772', 'HA': 'a332', 'SY': 'b738'}
+CODE = {'WN': 'SWA', 'AS': 'ASA', 'OO': 'SKW', 'UA': 'UAL', 'DL': 'DAL', 'AA': 'AAL', 'F9': 'FFT', 'B6': 'JBU', 'JL': 'JAL', 'AC': 'ACA', 'MX': 'MXY', 'WS': 'WJA', 'LH': 'DLH', 'BA': 'BAW', 'HA': 'HAL', 'SY': 'SCX', 'CM': 'CMP'}
+OTHERS = {'JL': 'b788', 'AC': 'b38m', 'MX': 'bcs3', 'WS': 'b38m', 'LH': 'a359', 'BA': 'b772', 'HA': 'a332', 'SY': 'b738', 'CM': 'b39m'}
+# American airlines' flights abroad are not in the DOT's table, and the board does not say with what: these are their usual planes there
+ABROAD, USUAL = {'SJD', 'PVR', 'LTO'}, {'AS': 'b738', 'WN': 'b738'}
 # the nearest type the game has in that airline's colours
 SWAP = {('ASA', 'a21n'): 'b39m', ('DAL', 'b738'): 'b739', ('UAL', 'b38m'): 'b39m', ('AAL', 'b738'): 'b738', ('FFT', 'a321'): 'a21n'}
 def kind(m):
@@ -41,7 +43,10 @@ for name in ('arrivals', 'departures'):
         code = CODE.get(r['AIRLINE_CODE'])
         if not code: continue
         if r['GATE']: gates[code][r['GATE']] += 1
-        if r['AIRLINE_CODE'] in OTHERS: flights.append(dict(id=f"{code}{r['FLIGHT_NUMBER']}", paint=code, type=OTHERS[r['AIRLINE_CODE']], at=mins(r['SCHEDULED_TIME']), arr=name == 'arrivals', city=r['AIRPORT_CITY'], tail=code))
+        if r['AIRPORT_CODE'] in ABROAD and r['AIRLINE_CODE'] in USUAL:
+            n, regional = int(r['FLIGHT_NUMBER']), r['AIRLINE_CODE'] == 'AS' and 3000 <= int(r['FLIGHT_NUMBER']) < 3600  # those fly as SkyWest
+            flights.append(dict(id=f"{'SKW' if regional else code}{n}", paint=code, type='e75l' if regional else USUAL[r['AIRLINE_CODE']], at=mins(r['SCHEDULED_TIME']), arr=name == 'arrivals', city=r['AIRPORT_CITY'], tail=f"{code}{n}"))
+        if r['AIRLINE_CODE'] in OTHERS and not any(f['id'] == f"{code}{r['FLIGHT_NUMBER']}" and f['arr'] == (name == 'arrivals') for f in flights): flights.append(dict(id=f"{code}{r['FLIGHT_NUMBER']}", paint=code, type=OTHERS[r['AIRLINE_CODE']], at=mins(r['SCHEDULED_TIME']), arr=name == 'arrivals', city=r['AIRPORT_CITY'], tail=code))
 flights.sort(key=lambda f: (f['at'], f['id']))
 out = []
 for f in flights:
