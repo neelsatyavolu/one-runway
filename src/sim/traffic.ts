@@ -183,14 +183,16 @@ export class Traffic {
     if (!stand) return null;
     // they land on the runway next to their ramp
     const away = (e: RunwayEnd) => Math.abs(onLine(lineOf(e), ...STANDS[stand]!.stop)[1]); if (end && world.flow.arrive.some((e) => away(e) < away(end))) return null;
-    const p = world.newPlane(this.callsign(line.code), line.code, type, arrival, stand, world.time + (arrival ? LEAD : 0));
+    const id = this.callsign(line.code); if (!id) return null;
+    const p = world.newPlane(id, line.code, type, arrival, stand, world.time + (arrival ? LEAD : 0));
     if (!arrival) this.times.set(p.id, world.clock + world.random.between(0, 5400)); // some time in the next hour and a half, in among the others
     return p;
   }
 
-  /** Any callsign of an airline that is not in use, least recently used first. */
-  private callsign(code: string): string {
+  /** A callsign of an airline that is not in use, least recently used first; none when all of them are about. */
+  private callsign(code: string): string | undefined {
     const all = UNLISTED_IDS[code] ?? FLIGHTS.filter((f) => f.paint === code).map((f) => f.id), free = all.filter((id) => !this.world.plane(id));
+    if (!free.length) return undefined;
     const fresh = free.filter((id) => !this.names.has(id)), id = this.world.random.pick(fresh.length ? fresh : free);
     if (!fresh.length) for (const n of free) this.names.delete(n);
     this.names.add(id); return id;
@@ -211,8 +213,8 @@ export class Traffic {
     const then = this.onward.get(p.id), free = (f: Flight) => f.id === p.id || !this.world.plane(f.id);
     const f = (then && this.outbound.take(this.world.time, this.real, (q) => q.id === then && free(q))) || this.outbound.take(this.world.time, this.real, (q) => q.paint === p.airline && q.type === p.type.id && free(q));
     if (f) this.times.set(f.id, f.at); p.city = f?.city ?? '';
-    const id = f?.id ?? this.callsign(p.airline), block = `s:${p.stand}`;
-    this.world.blocks.release(block, p.id); this.world.blocks.take(block, id);
+    const id = f?.id ?? this.callsign(p.airline) ?? p.id, block = `s:${p.stand}`;
+    this.world.blocks.release(block, p.id); this.world.blocks.take(block, id); // held under its new name
     this.world.chosenIn.delete(p.id);
     return id;
   }

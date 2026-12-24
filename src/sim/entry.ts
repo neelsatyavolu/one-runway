@@ -36,6 +36,9 @@ function leaving(q: Plane): { in: number; s: number } {
   return { in: Math.max(0, u - 70) / Math.max(8, q.v * 0.6) + Math.min(u, 70) / 8, s: at[0] };
 }
 
+/** A landed plane that is rolling off freely, and will be clear within this many seconds: no reason to send the next one round yet. */
+export const offInTime = (q: Plane, seconds: number): boolean => q.phase === 'rollout' && q.v > 3 && !q.blockedBy && leaving(q).in < seconds;
+
 /** Who is in front of a takeoff and will still be there when it arrives? */
 export function inFront(p: Plane, planes: readonly Plane[], onRunway: (q: Plane) => boolean): string | null {
   const l = lineOf(p.rwy), way = direction(p.rwy), along = (q: Plane) => onLine(l, q.x, q.z)[0], from = along(p);

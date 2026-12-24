@@ -12,7 +12,7 @@ import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY,
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
-import { committed, holdFor, inFront } from './entry.ts';
+import { committed, holdFor, inFront, offInTime } from './entry.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
 import { type Drive, type Phase, type Plane, tailLength } from './plane.ts';
@@ -24,6 +24,8 @@ import { Traffic, tooLate } from './traffic.ts';
 export const STEP = 1 / 20;
 /** This near its stopping place a plane is there: one held by the runway's own ground stands a metre short of the line. */
 const AT_LINE = 1.5;
+/** Metres before the threshold at which the runway has to be clear, whoever is just leaving it: about 45 ft up. */
+const LAST_LOOK = 230;
 /** Seconds two planes stand nose to nose before one squeezes by. */
 const PATIENT = 25;
 /** A plane has left the runway once its tail is this far from the centreline. */
@@ -638,7 +640,7 @@ export class World {
     const close = this.planes.find((q) => q !== p && q.phase === 'final' && q.rwy === p.rwy && q.air!.threshold - q.air!.s < toGo && toGo - q.air!.threshold + q.air!.s < BREAK_OFF);
     if (close && toGo > 0.34 * NM) { this.goAround(p, `${p.id} broke off: too close to ${close.id}`, -60); return; }
     if (toGo < 0.34 * NM && toGo > 0) {
-      const block = this.occupants(p).find((q) => !(q.phase === 'roll' && lineOf(q.rwy) === lineOf(p.rwy) && this.ahead(q) > RUNWAY_GAP && q.v > 60)) ?? this.acrossFrom(p);
+      const block = this.occupants(p).find((q) => !(q.phase === 'roll' && lineOf(q.rwy) === lineOf(p.rwy) && this.ahead(q) > RUNWAY_GAP && q.v > 60) && !(toGo > LAST_LOOK && offInTime(q, toGo / p.v - 2))) ?? this.acrossFrom(p);
       if (block) { this.goAround(p, `${p.id} went around: ${block.id} on the runway`, -100); return; }
     }
     if (p.alt < 11) {

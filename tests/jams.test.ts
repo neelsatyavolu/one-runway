@@ -23,3 +23,11 @@ group('nobody stands still for good', () => {
     expect([...stuck]).toEqual([]); expect([...across]).toEqual([]); expect(joined).toBeGreaterThan(8);
   }, 60000);
 });
+
+group('callsigns', () => {
+  it('stay real when an airline has one flight a day and the plane at the gate already is it', async () => {
+    const { STANDS } = await import('../src/sim/network.ts'), w = new m.World(m.SCENARIOS[1]!, 3), used = new Set(w.planes.map((p) => p.stand)), stand = Object.values(STANDS).find((s) => s.span >= 61 && !used.has(s.id))!;
+    const p = w.newPlane('ANZ7', 'ANZ', 'b789', true, stand.id, 0); w.addAtGate(p);
+    for (let i = 0; i < 3; i++) { p.phase = 'parked'; p.since = -1e6; w.traffic.turnedAround(p); expect(p.id).toBe('ANZ7'); }
+  });
+});
