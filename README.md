@@ -13,9 +13,11 @@ A tower-control game that runs in the browser. Take San Diego's only runway, wit
 - Planes stop for each other on the taxiways by themselves. The runway is yours: 6,000 ft between planes, more behind a heavy jet.
 - Drag to move. Right-drag, or slide two fingers, to turn and tilt. Scroll or pinch to zoom, from the whole airport down to a single gate. O shows the whole airport. Click a plane and its options open beside it; the camera stays put. Follow, or clicking its row in the list, flies along with it, and Stop following, or clicking away, takes you back to the view you had.
 - Two minimaps: Approach shows each arrival's way in, Airport shows every taxi path. Click a plane to choose it, or the ground to go there. B folds them.
-- Flights are those of a real day at each airport: numbers, times, cities, types and gates.
+- Flights are those of a real day at each airport: numbers, times, cities, types and gates. Cargo and private flights are made up.
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; the card's advice is safe to follow, but beating it scores more.
-- Six shifts: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, the 23:30 curfew, and an open shift with your own traffic, sky and hour that lasts until your third close call.
+- San Diego: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, and the 23:30 curfew.
+- San Francisco: a lesson, a gentle start, the morning rush, fog that closes a runway, the midday heavies, and the last wave of the night.
+- Both have an open shift that follows the real day for as long as you like, and any shift can be kept going after it ends.
 
 Not affiliated with, or endorsed by, any airline, airport or the FAA. Not for navigation.
 
