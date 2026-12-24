@@ -4,7 +4,7 @@ import { isHeavy } from '../sim/aircraft.ts';
 import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
 import { STANDS, type Stand, airline } from '../sim/network.ts';
-import { PLAIN_BELOW, coarse } from './coarse.ts';
+import { CELL, PLAIN_BELOW, coarse } from './coarse.ts';
 import type { Sight } from './scatter.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -128,7 +128,7 @@ const REACH = 38; // what `Sight` calls tall: its ball is 0.6 of that, plus 2 m.
 type Part = 'hub' | 'near' | 'far' | 'cab' | 'posts' | 'bogie' | 'stair';
 export class JetBridges {
   readonly group = new Group();
-  private readonly list = plan(); private readonly parts: Record<Part, InstancedMesh>; private readonly plain: Record<Part, InstancedMesh>;
+  private readonly list = plan(); private readonly parts: Record<Part, InstancedMesh>; private readonly sets: { below: number; of: Record<Part, InstancedMesh>; n: number }[];
   private readonly m = new Matrix4(); private readonly q = new Quaternion(); private readonly tilt = new Quaternion(); private readonly one = new Vector3(1, 1, 1); private readonly up = new Vector3(0, 1, 0); private readonly ahead = new Vector3(0, 0, 1);
 
   constructor() {
@@ -138,7 +138,8 @@ export class JetBridges {
     this.parts = { hub: make(hub.build()), near: make(tunnel(2.95, 3.05, true)), far: make(tunnel(2.55, 2.6, true)), cab: make(cab()), posts: make(posts()), bogie: make(bogie()), stair: make(stair()) };
     // from far off, the same with every corner under a pixel gone; drawn long and tall first, as they will stand
     const LONG: Partial<Record<Part, [number, number]>> = { near: [14, 1], far: [14, 1], posts: [1, 3], stair: [1, 4] };
-    this.plain = Object.fromEntries((Object.keys(this.parts) as Part[]).map((k) => { const [x, y] = LONG[k] ?? [1, 1]; return [k, make(coarse(this.parts[k].geometry.clone().scale(x, y, 1)).scale(1 / x, 1 / y, 1))]; })) as unknown as Record<Part, InstancedMesh>;
+    const plainer = (cell: number) => Object.fromEntries((Object.keys(this.parts) as Part[]).map((k) => { const [x, y] = LONG[k] ?? [1, 1]; return [k, make(coarse(this.parts[k].geometry.clone().scale(x, y, 1), cell).scale(1 / x, 1 / y, 1))]; })) as unknown as Record<Part, InstancedMesh>;
+    this.sets = [{ below: (PLAIN_BELOW * CELL) / 0.9, of: plainer(0.9), n: 0 }, { below: PLAIN_BELOW, of: plainer(CELL), n: 0 }, { below: Infinity, of: this.parts, n: 0 }];
     const f = new Builder();
     for (const k of this.list) {
       const FLOOR = k.floor, facing = k.spare ? k.spare.face : STANDS[k.stand]!.heading;
@@ -158,8 +159,9 @@ export class JetBridges {
   update(world: World, dt: number, sees: Sight): void {
     const parked = new Map<string, Plane>();
     for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
-    let n = 0, far = 0; for (const k of this.list) { const plain = sees.pixels(k.root[0], k.root[1]) < PLAIN_BELOW; if (this.pose(k, plain ? this.plain : this.parts, plain ? far : n, parked.get(k.stand), dt, sees)) { if (plain) far++; else n++; } }
-    for (const [set, count] of [[this.parts, n], [this.plain, far]] as const) for (const m of Object.values(set)) { m.count = count; m.visible = count > 0; m.instanceMatrix.needsUpdate = count > 0; }
+    for (const s of this.sets) s.n = 0;
+    for (const k of this.list) { const size = sees.pixels(k.root[0], k.root[1]), s = this.sets.find((l) => size < l.below)!; if (this.pose(k, s.of, s.n, parked.get(k.stand), dt, sees)) s.n++; }
+    for (const { of, n } of this.sets) for (const m of Object.values(of)) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = n > 0; }
   }
   /** Moves it on, and draws it as number `i` when it is in view. */
   private pose(k: Bridge, P: Record<Part, InstancedMesh>, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
