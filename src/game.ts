@@ -126,8 +126,9 @@ export class Game {
       // two ways to the same place are told apart by the taxiway only one of them uses
       const same = all.filter((o) => o !== c && o.label === c.label), own = c.route.via.find((v) => same.length && same.every((o) => !o.route.via.includes(v)));
       const early = p.arrival && p.phase !== 'taxiIn';
+      const over = c.route.via.filter((v) => v.startsWith('cross')).length;
       return {
-        id: c.id, title: called(own ? `${c.label}, by ${own}` : c.label), detail: `${c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? `via ${readOut(c.route.via)}` : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? ', crosses the runway' : ''}`,
+        id: c.id, title: called(own ? `${c.label}, by ${own}` : c.label), detail: `${!p.arrival && w.mustUse(p) ? 'Heavy with fuel, needs the longest runway, ' : c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? `via ${readOut(c.route.via.filter((v) => !v.startsWith('cross')))}` : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? `, crosses ${over > 1 ? `${over} runways` : 'the runway'}` : ''}`,
         figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
       };
     });

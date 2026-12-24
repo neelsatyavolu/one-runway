@@ -21,6 +21,10 @@ const UNLISTED = 0.05;
 /** Their callsigns, a fixed set because each one is recorded. */
 export const UNLISTED_IDS: Readonly<Record<string, readonly string[]>> = { EJA: [212, 238, 265, 317, 344, 382, 409, 436, 471, 505, 528, 563, 591, 624, 657, 689, 712, 745, 778, 803, 836, 861, 894, 927].map((n) => `EJA${n}`), FDX: [343, 804, 821, 732, 1422, 1408, 612, 957].map((n) => `FDX${n}`) };
 const DAY = 86400;
+/** With this share of heavies or more, a shift is about the long flights. */
+const LONG_SHIFT = 0.35;
+/** Long flights on their way out at once: they all want 28L, between the landings. */
+const MOST_LONG = 3;
 /** A flight this many seconds overdue is given up. */
 const LATE = 900;
 /** Miles between arrivals as approach control hands them over, however close together the timetable has them. */
@@ -94,7 +98,7 @@ export class Traffic {
     const fits = (q: Flight) => { const wait = later(q.at); return wait > 2400 && wait < 10 * 3600 && !coming.has(q.id) && !world.plane(q.id) && this.free(airline(q.paint).area, typeOf(q.type).span).length > KEPT_FREE; };
     for (let f = this.outbound.take(world.time, null, fits); f; f = this.outbound.take(world.time, null, fits)) {
       const p = world.newPlane(f.id, f.paint, f.type, false, this.standFor(f.paint, airline(f.paint).area, typeOf(f.type).span)!, world.time);
-      p.city = f.city; this.times.set(f.id, f.at); world.addAtGate(p); p.due = 1e9;
+      p.city = f.city; p.rwy = world.mustUse(p) ?? p.rwy; this.times.set(f.id, f.at); world.addAtGate(p); p.due = 1e9;
     }
   }
 
@@ -106,7 +110,8 @@ export class Traffic {
     if (world.time >= this.nextReady) {
       // nobody starts out who could not be away before the curfew
       const waiting = tooLate(world) ? [] : world.planes.filter((p) => p.phase === 'gate' && p.due > 1e8);
-      const first = waiting.sort((p, q) => this.after(p) - this.after(q))[0]; // in the order of the timetable
+      waiting.sort((p, q) => this.after(p) - this.after(q)); // in the order of the timetable, but a shift about long flights brings theirs forward: it is a long way out to 28L
+      const far = this.real === null && scenario.heavies >= LONG_SHIFT && (world.time < 100 || random.chance(scenario.heavies)) && world.planes.filter((p) => ['push', 'ready', 'taxiOut', 'crossing', 'holding'].includes(p.phase) && world.mustUse(p)).length < MOST_LONG ? waiting.find((p) => world.mustUse(p)) : undefined, first = far ?? waiting[0];
       // by the timetable nobody leaves before their time
       if (first && (this.real === null || this.gap(false)! <= 40)) first.due = world.time;
       const [a, b] = scenario.departures;
@@ -172,7 +177,7 @@ export class Traffic {
       const f = queue.take(world.time, this.real === null ? null : this.real + (arrival ? LEAD : 0), (q) => !world.plane(q.id) && (!arrival || this.due(q, early)) && (!big || tries > 3 || typeOf(q.type).wake === 'heavy')); if (!f) return null;
       const stand = this.standFor(f.paint, airline(f.paint).area, typeOf(f.type).span); if (!stand) continue;
       const p = world.newPlane(f.id, f.paint, f.type, arrival, stand, world.time + (arrival ? LEAD : 0));
-      p.city = f.city; if (f.then) this.onward.set(f.id, f.then); if (!arrival) this.times.set(f.id, f.at);
+      p.city = f.city; p.rwy = world.mustUse(p) ?? p.rwy; if (f.then) this.onward.set(f.id, f.then); if (!arrival) this.times.set(f.id, f.at);
       return p;
     }
     return null;
@@ -212,7 +217,7 @@ export class Traffic {
   private rename(p: Plane): string {
     const then = this.onward.get(p.id), free = (f: Flight) => f.id === p.id || !this.world.plane(f.id);
     const f = (then && this.outbound.take(this.world.time, this.real, (q) => q.id === then && free(q))) || this.outbound.take(this.world.time, this.real, (q) => q.paint === p.airline && q.type === p.type.id && free(q));
-    if (f) this.times.set(f.id, f.at); p.city = f?.city ?? '';
+    if (f) this.times.set(f.id, f.at); p.city = f?.city ?? ''; p.rwy = this.world.mustUse(p) ?? this.world.flow.depart[0]!;
     const id = f?.id ?? this.callsign(p.airline) ?? p.id, block = `s:${p.stand}`;
     this.world.blocks.release(block, p.id); this.world.blocks.take(block, id); // held under its new name
     this.world.chosenIn.delete(p.id);

@@ -64,4 +64,22 @@ group('the day', () => {
     expect(at(3700, 100).water).toBeGreaterThan(5 * at(1411, 866).water); expect(at(400, 1550).road).toBeGreaterThan(5 * at(1411, 866).road); expect(at(1900, 0).field).toBeGreaterThan(at(400, 1900).field);
   });
   it('names a taxiway once, however many pieces the map cuts it into', () => { expect(m.net.readOut(['T.n', 'T.s', 'T', 'A', 'B', 'A'])).toBe('T, A, B, A'); });
+  it('sends big jets bound overseas to 28L and nowhere else, and keeps everyone lighter off it', async () => {
+    const { FLIGHTS } = await import('../src/sim/traffic.ts'), { typeOf } = await import('../src/sim/aircraft.ts'), { World } = await import('../src/sim/world.ts'), { SCENARIOS } = await import('../src/sim/scenario.ts');
+    const w = new World(SCENARIOS.find((s) => s.id === 'sfo-long-haul')!), ends = (type: string, city: string) => { const p = w.newPlane('UAL999', 'UAL', type, false, 'F11', 0); p.city = city; return [...new Set(w.departureChoices(p, STAND_NODE, 0).map((c) => w.endAt(c.target.slice(2))))].sort(); };
+    const STAND_NODE = m.net.STANDS['F11']!.node;
+    expect(ends('b77w', 'Hong Kong')).toEqual(['28L']); expect(ends('b789', 'London')).toEqual(['28L']);
+    expect(ends('b738', 'Denver')).not.toContain('28L'); expect(ends('b752', 'Newark')).not.toContain('28L');
+    for (const f of FLIGHTS.filter((q) => !q.arrival && typeOf(q.type).wake === 'heavy' && !w.mustUse({ type: typeOf(q.type), city: q.city, arrival: false } as never))) expect(ends(f.type, f.city), `${f.type} to ${f.city}`).toContain('01R'); // Hawaii and the mainland: light enough for the short ones
+    const far = FLIGHTS.filter((f) => !f.arrival && w.mustUse({ type: typeOf(f.type), city: f.city, arrival: false } as never)); expect(far.length).toBeGreaterThan(40);
+    const from = new World(SCENARIOS.find((s) => s.id === 'sfo-long-haul')!); for (const p of from.planes) if (from.mustUse(p)) expect(p.rwy, p.id).toBe('28L');
+  });
+  it('really sends long flights out in the shifts that are about them', async () => {
+    const { World } = await import('../src/sim/world.ts'), { SCENARIOS } = await import('../src/sim/scenario.ts'), { Autopilot } = await import('../src/sim/autopilot.ts');
+    for (const id of ['sfo-long-haul', 'sfo-red-eye']) {
+      const w = new World(SCENARIOS.find((s) => s.id === id)!), a = new Autopilot(w), gone = new Set<string>();
+      while (!w.over) { w.step(); a.step(); for (const p of w.planes) if (p.phase === 'roll' && w.mustUse(p)) { expect(p.rwy, p.id).toBe('28L'); gone.add(p.id); } }
+      expect(gone.size, id).toBeGreaterThan(1);
+    }
+  }, 30000);
 });

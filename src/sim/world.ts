@@ -14,6 +14,7 @@ import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './ex
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
 import { Lookout } from './lookout.ts';
 import { committed, holdFor, inFront, offInTime } from './entry.ts';
+import { longHaul } from './range.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
 import { type Drive, type Phase, type Plane, tailLength } from './plane.ts';
@@ -309,15 +310,17 @@ export class World {
     return this.departureChoices(p, at.node, at.heading);
   }
   departureChoices(p: Plane, from: string, heading: number): Choice[] {
-    const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, over = many && side < 0, out: Choice[] = []; // from the north side every way goes over the 28s
-    for (const [i, s] of this.flow.spots.filter((q) => (!q.from || q.from === side) && (!q.big || p.type.wake === 'heavy')).entries()) {
+    const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, over = many && side < 0, out: Choice[] = [], far = this.mustUse(p) !== null; // from the north side every way goes over the 28s
+    for (const [i, s] of this.flow.spots.filter((q) => (!q.from || q.from === side) && far === !!q.big).entries()) {
       const crossing = !!s.crossing;
       if (!crossing && !this.longEnough(p, s.at)) continue;
-      const label = crossing ? `${many ? `${s.end} at ` : ''}${s.at} · full length` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
+      const label = crossing ? `${many ? `${s.end} at ` : ''}${s.at} · ${far ? 'long haul' : 'full length'}` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
       out.push(...choices({ from, heading, to: holdNode(s.at), span: p.type.span, crossing: crossing || over }, label, crossing || i === 0 && !many ? 2 : 1));
     }
     return out.slice(0, 4);
   }
+  /** The one runway end a long flight may leave from, where the airport keeps one for them. */
+  mustUse(p: Plane): RunwayEnd | null { return longHaul(p) ? this.flow.spots.find((s) => s.big)?.end ?? null : null; }
   /** The end a departure leaves from when it joins here. */
   endAt(connector: string): RunwayEnd { return this.flow.spots.find((s) => s.at === connector)?.end ?? this.flow.depart[0]!; }
   runwayLeft(connector: string): number {

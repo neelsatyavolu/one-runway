@@ -16,7 +16,9 @@ export function secondsOut(p: Plane): number {
   return toGo > 5000 ? 5000 / (v + 2) + (toGo - 5000) / Math.max(v, (p.v + v) / 2) : toGo / Math.max(v * 0.95, (p.v + v) / 2);
 }
 const LANDING = 48;
-const ROLL = 44;
+/** From the clearance to off the ground, and what a big jet needs beyond that, to turn on and to roll (see tools/rolls.ts). */
+const ROLL = 44, TURN_ON = 8;
+const rollOf = (p: Plane): number => ROLL + (p.type.wake === 'heavy' ? 12 : 0);
 /** An arrival breaks off this long before the runway if someone is still on it, and nobody times a call to the second. */
 const CLEAR = 16;
 
@@ -45,9 +47,9 @@ export function slots(world: World, end: RunwayEnd = world.end): Slot[] {
     else if (p.phase === 'flare') out.push({ plane: p.id, kind: 'land', from: 0, to: LANDING - 4, heavy });
     else if (p.phase === 'rollout') out.push({ plane: p.id, kind: 'land', from: 0, to: p.v < 1 ? 60 : Math.max(6, LANDING - 8 - t), heavy });
     else if (p.phase === 'crossing') out.push({ plane: p.id, kind: 'cross', from: 0, to: Math.max(4, 26 - t), heavy: false });
-    else if (p.phase === 'entering') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(10, 20 - t) + ROLL, heavy, waiting: !p.takeoff });
-    else if (p.phase === 'lined') out.push({ plane: p.id, kind: 'depart', from: 0, to: ROLL + 3, heavy, waiting: !p.takeoff });
-    else if (p.phase === 'roll') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(4, ROLL - t), heavy });
+    else if (p.phase === 'entering') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(10, 20 - t) + rollOf(p), heavy, waiting: !p.takeoff });
+    else if (p.phase === 'lined') out.push({ plane: p.id, kind: 'depart', from: 0, to: rollOf(p) + 3, heavy, waiting: !p.takeoff });
+    else if (p.phase === 'roll') out.push({ plane: p.id, kind: 'depart', from: 0, to: Math.max(4, rollOf(p) - t), heavy });
   }
   return out.sort((a, b) => a.from - b.from);
 }
@@ -58,10 +60,10 @@ export const advised = (f: Fit | null): 'takeoff' | 'lineup' | 'immediate' | nul
 export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   if (p.phase !== 'holding' && p.phase !== 'lined' && p.phase !== 'entering') return null;
   const all = slots(world, p.rwy).filter((s) => s.plane !== p.id);
-  const getOn = p.phase === 'holding' ? (hurry ? 16 : 22) : p.phase === 'lined' ? 3 : 10;
+  const getOn = p.phase === 'holding' ? (hurry ? 16 : 22) + (p.type.wake === 'heavy' ? TURN_ON : 0) : p.phase === 'lined' ? 3 : 10;
   const free = Math.max(0, ...all.filter((s) => s.from <= 0).map((s) => s.to));
   const wake = Math.max(0, ...world.rolls(p).map((last) => wakeSeconds(last.plane.type.wake, p.type.wake) - (world.time - last.at) - Math.min(getOn, p.phase === 'holding' ? 22 : p.phase === 'lined' ? 1 : 5)));
-  const from = 0, roll = ROLL + (p.type.wake === 'heavy' ? 12 : 0), to = getOn + roll + CLEAR - (hurry ? 5 : 0);
+  const from = 0, roll = rollOf(p), to = getOn + roll + CLEAR - (hurry ? 5 : 0);
   const next = all.find((s) => s.from > 0);
   const spare = (next?.from ?? 999) - to;
   const first = all.find((s) => s.waiting);
@@ -69,7 +71,7 @@ export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   // behind a landing plane it can already line up, unless another departure is on its way to the same spot
   const landed = !all.some((s) => s.from <= 0 && s.kind === 'depart' && !s.over) && all.find((s) => s.from <= 0 && s.kind === 'land' && world.plane(s.plane)?.phase === 'rollout');
   const after = (next?.from ?? 999) - free - roll - CLEAR - 3; // the time left when the one that landed is off and this one has gone
-  if (free > getOn + 2 && landed && p.phase === 'holding' && after < 10) return { from, to, ok: false, spare: after, reason: `Wait: ${next!.plane} is too close behind ${landed.plane}` };
+  if (free > getOn + 2 && landed && p.phase === 'holding' && after - Math.max(0, wake - free) < (p.type.wake === 'heavy' ? 28 : 10)) return { from, to, ok: false, spare: after, reason: `Wait: ${next!.plane} is too close behind ${landed.plane}` };
   if (free > getOn + 2 && landed && p.phase === 'holding') return { from, to, ok: false, spare: -(free - getOn), reason: `Line up now, go when ${landed.plane} is off`, lineUp: true };
   if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
   // one that has its clearance on the runway beside this one, but is not rolling yet
