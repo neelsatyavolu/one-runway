@@ -3,6 +3,7 @@
 import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
 import { STANDS, airline } from '../sim/network.ts';
+import type { Sight } from './scatter.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { patch } from './shared.ts';
@@ -92,6 +93,8 @@ function signs(list: readonly Bridge[]): Mesh {
   return new Mesh(b.build(), patch(new MeshStandardMaterial({ map: t, side: 2, roughness: 0.5 }), { key: 'gate-signs', emissive: 'totalEmissiveRadiance += diffuseColor.rgb * uDark * 1.1;' }));
 }
 
+/** Metres from its root to the far end, stretched out. */
+const REACH = 38;
 type Part = 'hub' | 'near' | 'far' | 'cab' | 'posts' | 'bogie' | 'stair';
 export class JetBridges {
   readonly group = new Group();
@@ -118,15 +121,17 @@ export class JetBridges {
     this.q.setFromAxisAngle(this.up, Math.atan2(-d.z, d.x)).multiply(this.tilt.setFromAxisAngle(this.ahead, Math.asin(d.y)));
     mesh.setMatrixAt(i, this.m.compose(a.clone().add(b).multiplyScalar(0.5), this.q, new Vector3(L, 1, 1)));
   }
-  update(world: World, dt: number): void {
+  update(world: World, dt: number, sees: Sight): void {
     const parked = new Map<string, Plane>();
     for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
-    this.list.forEach((k, i) => this.pose(k, i, parked.get(k.stand), dt));
-    for (const m of Object.values(this.parts)) m.instanceMatrix.needsUpdate = true;
+    let n = 0; for (const k of this.list) if (this.pose(k, n, parked.get(k.stand), dt, sees)) n++;
+    for (const m of Object.values(this.parts)) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = n > 0; }
   }
-  private pose(k: Bridge, i: number, p: Plane | undefined, dt: number): void {
+  /** Moves it on, and draws it as number `i` when it is in view. */
+  private pose(k: Bridge, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
     const s = STANDS[k.stand]!, d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], P = this.parts, at = (x: number, y: number, z: number) => new Vector3(x, y, z);
     k.out = clamp(k.out + (p ? dt / 14 : -dt / 10), 0, 1); if (p) k.door = doorOf(p);
+    if (!sees(k.root[0], k.root[1], REACH)) return false;
     const t = k.out * k.out * (3 - 2 * k.out), g = k.door, reach = g.side + 2.35;
     const root = at(k.root[0], FLOOR + 1.5, k.root[1]), tip = at(lerp(k.rest[0], s.stop[0] - d[0] * g.back + d[1] * reach, t), lerp(4.6, g.sill + 1.6, t), lerp(k.rest[1], s.stop[1] - d[1] * g.back - d[0] * reach, t));
     const L = root.distanceTo(tip), yaw = Math.atan2(root.z - tip.z, tip.x - root.x);
@@ -137,6 +142,6 @@ export class JetBridges {
     P.posts.setMatrixAt(i, this.m.compose(at(foot.x, 0.9, foot.z), this.q, at(1, under - 0.9 + 1.4, 1))); P.bogie.setMatrixAt(i, this.m.compose(at(foot.x, 0, foot.z), this.q, this.one));
     // the stair hangs on the tunnel's side away from the plane's wing
     const e = root.clone().lerp(tip, 0.93), out = at(Math.sin(yaw), 0, Math.cos(yaw)), far = d[0] * out.x + d[1] * out.z > 0 ? 1 : -1;
-    P.stair.setMatrixAt(i, this.m.compose(at(e.x + out.x * far * 1.9, 0, e.z + out.z * far * 1.9), this.q, at(1, tip.y - 1.6, 1)));
+    P.stair.setMatrixAt(i, this.m.compose(at(e.x + out.x * far * 1.9, 0, e.z + out.z * far * 1.9), this.q, at(1, tip.y - 1.6, 1))); return true;
   }
 }

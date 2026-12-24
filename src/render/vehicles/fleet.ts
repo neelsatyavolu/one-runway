@@ -31,6 +31,8 @@ export class Set3 {
   /** Where its dark patch on the ground goes, and how far it reaches past the shape. */
   private under: { on: Contacts; x: number; z: number; along: number; across: number; solid: number } | null = null;
   over(on: Contacts, more = 0.35, solid = 1): this { const g = this.mesh.geometry; g.computeBoundingBox(); const { min, max } = g.boundingBox!; this.under = { on, x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, along: (max.x - min.x) / 2 + more, across: (max.z - min.z) / 2 + more, solid }; return this; }
+  /** Leaves out what is not worth drawing. */
+  sight: ((x: number, z: number) => boolean) | null = null;
   get full(): boolean { return this.n >= this.most; }
   get roomy(): boolean { return this.n < this.most * 0.8; }
   clear(): void { this.n = 0; }
@@ -42,7 +44,7 @@ export class Set3 {
     m[i + 8] = rx * size; m[i + 9] = 0; m[i + 10] = rz * size; m[i + 11] = 0; m[i + 12] = x; m[i + 13] = y; m[i + 14] = z; m[i + 15] = 1; t[j] = colour[0]!; t[j + 1] = colour[1]!; t[j + 2] = colour[2]!;
   }
   put(x: number, z: number, heading: number, colour?: readonly number[], y = 0, size = 1): void {
-    const c = Math.cos(heading), s = Math.sin(heading), u = this.under; this.aim(x, y, z, c, 0, s, colour, size);
+    if (this.sight && !this.sight(x, z)) return; const c = Math.cos(heading), s = Math.sin(heading), u = this.under; this.aim(x, y, z, c, 0, s, colour, size);
     if (u) u.on.put(x + c * u.x - s * u.z, z + s * u.x + c * u.z, heading, u.along, u.across, 0.62, u.solid);
   }
   done(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) { send(this.mesh.instanceMatrix, this.n); send(this.t, this.n); } }

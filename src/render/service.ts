@@ -7,6 +7,7 @@ import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { SERVICE_ROADS } from './apron.ts';
 import { Contacts } from './contact.ts';
+import type { Sight } from './scatter.ts';
 import { STORED } from './stored.ts';
 import { airsideBus, beltLoader, cateringTruck, fuelTruck } from './vehicles/airfieldModels.ts';
 import { Set3, tint } from './vehicles/fleet.ts';
@@ -35,9 +36,11 @@ export class Service {
   private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35, ROUND.has(k) ? 0 : 1)])) as Record<Kind, Set3>;
   private readonly homeward = new Map<string, Homeward>(); // by stand
   private readonly here = new Map<string, number>(); private time = 0;
-  constructor() { for (const s of Object.values(this.sets)) this.group.add(s.mesh); this.group.add(this.under.mesh); }
+  private sees: Sight = () => true;
+  constructor() { for (const s of Object.values(this.sets)) { const b = s.mesh.geometry.boundingBox!, size = Math.max(b.max.y, (b.max.x - b.min.x) * 0.6); s.sight = (x, z) => this.sees(x, z, size); this.group.add(s.mesh); } this.group.add(this.under.mesh); }
 
-  update(world: World, dt: number, drawn: (type: string) => boolean): void {
+  update(world: World, dt: number, drawn: (type: string) => boolean, sees: Sight): void {
+    this.sees = sees;
     this.time += dt; this.under.clear(); for (const s of Object.values(this.sets)) s.clear();
     const live = new Set(world.planes.map((p) => p.id)); for (const id of this.here.keys()) if (!live.has(id)) this.here.delete(id);
     const taken = new Set<string>();

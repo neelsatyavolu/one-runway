@@ -22,6 +22,9 @@ export interface Cast { x: number; z: number }
 const NONE: Cast = { x: 0, z: 0 };
 /** Is any of a ball, or of the way it is swept along (x, z), in view? */
 export const swept = (planes: readonly number[][], x: number, y: number, z: number, r: number, sx: number, sz: number): boolean => { for (const p of planes) { const d = p[0]! * x + p[1]! * y + p[2]! * z + p[3]!; if (Math.max(d, d + p[0]! * sx + p[2]! * sz) < -r) return false; } return true; };
+/** Is a thing this tall, standing at (x, z), worth drawing: big enough on the screen, and it or its shadow in view? */
+export type Sight = (x: number, z: number, tall: number) => boolean;
+export const sight = (planes: readonly number[][], eye: { x: number; y: number; z: number }, pixels: number, cast: Cast = NONE): Sight => (x, z, tall) => (tall * pixels) / Math.hypot(x - eye.x, eye.y, z - eye.z) > 1.6 && swept(planes, x, tall / 2, z, tall * 0.6 + 2, cast.x * tall, cast.z * tall);
 export class Scatter {
   readonly group = new Group();
   private readonly meshes: (InstancedMesh | null)[]; private readonly tints: (InstancedBufferAttribute | null)[] = []; private readonly tiles: Tile[] = []; private readonly things: Things; private was = '';
