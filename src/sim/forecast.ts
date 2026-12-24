@@ -1,6 +1,6 @@
 // When the runway will be in use, as far as anyone can tell now.
 import { wakeSeconds } from './aircraft.ts';
-import { crossings, lineOf, type RunwayEnd } from './network.ts';
+import { beside, crossings, lineOf, type RunwayEnd } from './network.ts';
 import { toCrossing, willCross } from './crossing.ts';
 import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
@@ -72,6 +72,9 @@ export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   if (free > getOn + 2 && landed && p.phase === 'holding' && after < 10) return { from, to, ok: false, spare: after, reason: `Wait: ${next!.plane} is too close behind ${landed.plane}` };
   if (free > getOn + 2 && landed && p.phase === 'holding') return { from, to, ok: false, spare: -(free - getOn), reason: `Line up now, go when ${landed.plane} is off`, lineUp: true };
   if (free > getOn + 2) return { from, to, ok: false, spare: -(free - getOn), reason: `Runway busy for ${Math.round(free)} s` };
+  // one that has its clearance on the runway beside this one, but is not rolling yet
+  const pair = world.planes.find((q) => q !== p && q.takeoff && (q.phase === 'lined' || q.phase === 'entering') && beside(lineOf(p.rwy), lineOf(q.rwy)) && (wakeSeconds(q.type.wake, p.type.wake) || wakeSeconds(p.type.wake, q.type.wake)));
+  if (pair) return { from, to, ok: false, spare: -1, reason: `Wait: ${pair.id} goes first, and wake drifts across` };
   if (wake > 1) return { from, to, ok: false, spare: -wake, reason: `Wake: wait ${Math.round(wake)} s` };
   if (spare < 0 && !hurry && !(p.type.wake === 'heavy' && p.phase === 'holding') && fitNow(world, p, true)?.ok) return { from, to, ok: false, spare, reason: 'Only an immediate takeoff fits', quick: true };
   if (spare < 0) return { from, to, ok: false, spare, reason: `Gap too small: ${Math.round(next!.from)} s, needs ${Math.round(to)} s` };

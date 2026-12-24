@@ -46,4 +46,12 @@ group('the day', () => {
     for (let i = 0; i < 9 * 60 * 20 && seen.size < 2; i++) { g.world.step(); pilot.step(); const p = g.world.planes.find((q) => q.phase === 'final' && !seen.has(q.rwy)); if (!p) continue; g.select(p.id); g.run('exit'); expect(g.menu?.items.length ?? 1).toBeGreaterThan(0); seen.add(p.rwy); }
     expect([...seen].sort()).toEqual(['28L', '28R']);
   }, 30000);
+  it('never advises a takeoff into the wake of one just cleared on the runway beside it', () => {
+    const w = new m.World(m.SCENARIOS.find((s) => s.id === 'open-shift')!, 1); w.planes.length = 0;
+    const at = (id: string, type: string, rwy: '01L' | '01R', phase: string) => { const p = w.newPlane(id, 'UAL', type, false, 'F11', 0); Object.assign(p, { rwy, phase, since: w.time }); w.planes.push(p); return p; };
+    const heavy = at('UAL1', 'b77w', '01L', 'lined'), small = at('UAL2', 'b738', '01R', 'lined');
+    expect(m.fitNow(w, small)?.ok).toBe(true); expect(m.fitNow(w, heavy)?.ok).toBe(true);
+    heavy.takeoff = true; expect(m.fitNow(w, small)?.reason).toMatch(/UAL1 goes first/);
+    heavy.takeoff = false; small.takeoff = true; expect(m.fitNow(w, heavy)?.ok).toBe(false);
+  });
 });
