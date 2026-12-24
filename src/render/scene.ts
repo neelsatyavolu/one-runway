@@ -183,12 +183,12 @@ export class Airport implements View {
     MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
-    this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail);
+    c.updateMatrixWorld(); const planes = sides(c), cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     const moved = game.paused ? 0 : dt * game.speed;
     this.smoke.update(w, moved, pixels); this.sailing?.update(moved); 
-    c.updateMatrixWorld(); const planes = sides(c), detail = pixels * STEPS[this.rung]!.detail; const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; const sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
+    const detail = pixels * STEPS[this.rung]!.detail, sees = sight(planes, c.position, detail, cast); this.bridges.update(w, moved, sees); this.service.update(w, moved, (t) => this.fleet.has(t), sees);
     const from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(); if (from !== this.from) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
-    this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio());
+    this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * this.renderer.getPixelRatio(), planes, cast ?? { x: 0, z: 0 });
     this.cars?.update(moved, c.position, pixels, this.renderer.getPixelRatio(), planes);
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());

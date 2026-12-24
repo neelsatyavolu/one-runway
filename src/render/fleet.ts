@@ -3,6 +3,7 @@ import { stamped } from '../stamp.ts';
 import { BufferGeometry, Color, Group, Mesh, NoColorSpace, type Scene, SRGBColorSpace, type Texture, Vector3, DataTexture } from 'three';
 import type { Plane } from '../sim/plane.ts';
 import { Reversers } from './reversers.ts';
+import { type Cast, swept } from './scatter.ts';
 import { STORED } from './stored.ts';
 import type { World } from '../sim/world.ts';
 import { type SkinPlace, loadModel } from './modelFile.ts';
@@ -107,7 +108,7 @@ export class Fleet {
   /** Is there anything to draw for this type yet? */
   has(type: string): boolean { return this.ready.has(type); }
 
-  update(world: World, camera: Vector3, pixels: number, tick: number, quality: number): void {
+  update(world: World, camera: Vector3, pixels: number, tick: number, quality: number, planes: readonly number[][], cast: Cast): void {
     this.now = tick; this.settle();
     for (const p of [...world.planes, ...STORED]) {
       const m = this.ready.get(p.type.id);
@@ -126,6 +127,8 @@ export class Fleet {
       c.engines = !(p.phase === 'gate' || p.phase === 'parked' && world.time - p.since > 20 || p.phase === 'push' && world.time - p.since < 15);
       c.paint.state.set(p.born % 61, p.gear, c.engines ? 1 : 0, 1);
       const away = g.position.distanceTo(camera), size = (p.type.length / away) * pixels;
+      // a plane whose shadow falls where nobody looks throws none
+      const tall = p.alt + p.type.length * 0.4; c.mesh.castShadow = swept(planes, g.position.x, g.position.y, g.position.z, p.type.length * 1.15, cast.x * tall, cast.z * tall); if (c.surfaces) c.surfaces.mesh.castShadow = c.mesh.castShadow;
       this.dress(c, p, m, size * quality);
       c.surfaces?.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60);
       c.reversers.update(p, Math.max(0, Math.min(1, world.time - this.time)), size > 60); g.moved(c.reversers.group.visible);
