@@ -28,6 +28,20 @@ export async function keep(w: World): Promise<boolean> {
     await store('readwrite', (o) => o.put({ at: a.at, s }, CODE)); localStorage.setItem(KEY, words); return true;
   } catch (e) { console.warn('The shift could not be saved', e); return false; }
 }
+// The graphics card can be taken from a page, most of all from one a phone has put away; its pictures and meshes go with it. The shift
+// in hand, of any kind, is then set aside and the page begun afresh, which takes it up again. Remembered for this tab alone.
+const LOST = `one-runway:lost:${CODE}`, SOON = 120_000;
+interface Aside { at: number; paused: boolean; times: number }
+const setAside = (): Aside | null => { try { return JSON.parse(sessionStorage.getItem(LOST) ?? 'null') as Aside | null; } catch { return null; } };
+export async function aside(w: World | null, paused: boolean): Promise<void> {
+  const before = setAside(), at = Date.now(), times = before && at - Math.abs(before.at) < SOON ? before.times + 1 : 1;
+  try { if (w) await store('readwrite', (o) => o.put({ at, s: snapshot(w) }, `${CODE}:lost`)); sessionStorage.setItem(LOST, JSON.stringify({ at: w ? at : -at, paused, times } satisfies Aside)); } catch (e) { console.warn('The shift could not be set aside', e); }
+}
+/** The shift set aside a moment ago, once; `times` is how often in a row it came to that. */
+export async function fromAside(): Promise<{ world: World; paused: boolean; times: number } | null> {
+  const a = setAside(); if (!a || a.at < 0 || Date.now() - a.at > SOON) return null;
+  try { sessionStorage.setItem(LOST, JSON.stringify({ ...a, at: -a.at })); const k = (await store('readonly', (o) => o.get(`${CODE}:lost`))) as { at: number; s: Snapshot } | undefined, world = k?.at === a.at ? restore(k.s) : null; return world && { world, paused: a.paused, times: a.times }; } catch { return null; }
+}
 export async function forget(): Promise<void> { try { localStorage.removeItem(KEY); await store('readwrite', (o) => o.delete(CODE)); } catch { /* nothing kept, nothing to forget */ } }
 /** The very same moment, or null when only the hour and the score can be had back. */
 export async function wake(a: About): Promise<World | null> {

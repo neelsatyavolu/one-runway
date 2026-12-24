@@ -158,18 +158,26 @@ function frame(now: number): void {
   if (now - savedAt > SAVE_EVERY && !game.paused) void save();
 }
 let noCard = false;
+/** The graphics card was taken away: the page begins again, and the shift goes on from the same moment. */
+let going = false;
+function startOver(): void {
+  if (going) return; going = true; const live = game && !game.demo && !ended ? game.world : null;
+  const seen = document.hidden ? new Promise<void>((yes) => document.addEventListener('visibilitychange', () => yes(), { once: true })) : Promise.resolve();
+  void saved.aside(live, !!live && game.paused).then(() => seen).then(() => location.reload());
+}
 async function open(): Promise<void> {
   const asked = query.get('shift');
-  const q = query.get('quality') ?? store.settings().quality;
+  const back = await saved.fromAside(), gentle = back && back.times > 1 ? 'low' : null; // lost twice running: ask less of it
+  const q = gentle ?? query.get('quality') ?? store.settings().quality;
   noCard = !hasCard(); if (query.has('flat') || (q === 'auto' && noCard)) view = new MapView(stage);
   else {
-    const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked) screens.loading(done, what); };
-    if (asked) tell(...progress); else menu();
-    stage.style.opacity = '0'; const demo = asked ? null : Game.ahead(helped(evening(), true), DEMO_SEED);
-    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality((query.get('quality') ?? store.settings().quality) as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked || back) screens.loading(done, what); };
+    if (asked || back) tell(...progress); else menu();
+    stage.style.opacity = '0'; const demo = asked || back ? null : Game.ahead(helped(evening(), true), DEMO_SEED);
+    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality(q as 'auto'); (view as Airport).renderer.domElement.addEventListener('webglcontextlost', startOver); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
     if (!wanted) await demo; stage.style.opacity = '';
   }
-  if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();
+  if (back) { begin(back.world.scenario, false, back.world); if (back.paused) pause(); } else if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();
   soundSoon();
   last = performance.now();
   requestAnimationFrame(frame);

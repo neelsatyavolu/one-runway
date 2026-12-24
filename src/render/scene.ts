@@ -44,6 +44,7 @@ import { Pace, ratioAt, STEPS } from './pace.ts';
 import { Pourer } from './pour.ts';
 import { portalMesh, portals } from './portals.ts';
 import { type Scatter, sides, sight } from './scatter.ts';
+import { shed } from './shed.ts';
 import { stores } from './stores.ts';
 import { grove } from './grove.ts';
 import { beds, hedges, trees } from './trees.ts';
@@ -137,6 +138,7 @@ export class Airport implements View {
     for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
+    for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) shed(o);
     progress(1, 'Ready');
     return a;
   }
