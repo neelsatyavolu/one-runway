@@ -123,3 +123,6 @@ f = WORLD + '/lots.json'; lots = json.load(open(f)); print(int(k.sum()), 'bays',
 json.dump(lots, open(f, 'w'), separators=(',', ':'))
 masts = np.array(json.load(open(BUILT + '/instances.json'))['mast_light'], float); q = there(masts[:, :3]); k = near(q) & (TALL[np.clip((q[:, 2] - AREA[1]).astype(int), 0, TALL.shape[0] - 1), np.clip((q[:, 0] - AREA[0]).astype(int), 0, TALL.shape[1] - 1)] < 30)
 json.dump([[round(x, 1), round(h, 1), round(z, 1)] for (x, _, z), h in zip(q[k].tolist(), masts[k, 3])], open(DATA + '/masts.json', 'w'), separators=(',', ':')); print(int(k.sum()), 'masts', np.percentile(masts[k, 3], [0, 25, 50, 75, 100]));
+
+jets = json.load(open(BUILT + '/vectors.json'))['jet_bridges']; hub, cab = there([j['pivot'] for j in jets]), there([j['cab'] for j in jets]); face = np.array([j['facing'] for j in jets]) @ TURN.T
+json.dump([{'gate': j['gate'], 'hub': np.round(hub[i], 1).tolist(), 'cab': np.round(cab[i], 1).tolist(), 'face': round(float(np.arctan2(face[i, 1], face[i, 0])), 2)} for i, j in enumerate(jets) if hub[i, 0] > AREA[0]], open(DATA + '/bridges.json', 'w'), separators=(',', ':'))

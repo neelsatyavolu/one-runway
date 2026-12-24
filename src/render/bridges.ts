@@ -3,39 +3,65 @@
 import { isHeavy } from '../sim/aircraft.ts';
 import { type BufferGeometry, CanvasTexture, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
-import { STANDS, airline } from '../sim/network.ts';
+import { STANDS, type Stand, airline } from '../sim/network.ts';
 import type { Sight } from './scatter.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { patch } from './shared.ts';
+import { SFO } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 import { TERMINALS } from './terminals.ts';
 
 interface Door { back: number; side: number; sill: number }
-interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; out: number; door: Door }
+/** `spare` ones belong to no gate of ours, and stay where they were surveyed. */
+interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; floor: number; out: number; door: Door; spare?: { sill: number; face: number } }
+/** San Francisco's hubs, from the survey: tools/flightline/structures.py. */
+interface Surveyed { gate: string; hub: [number, number, number]; cab: [number, number, number]; face: number }
+const REAL: readonly Surveyed[] = SFO ? (await import('../../data/ksfo/bridges.json', { with: { type: 'json' } })).default as unknown as Surveyed[] : [];
 const FLOOR = 4.6, SHELL: RGB = [0.62, 0.62, 0.6], DARK: RGB = [0.05, 0.053, 0.058], STEEL: RGB = [0.3, 0.31, 0.32], YELLOW: RGB = [0.75, 0.48, 0.05];
 /** Metres from the nose gear back to the front door, and the door sill's height, by size. */
 const doorOf = (p: Plane, aft: boolean): Door => {
+  if (aft && p.type.wake !== 'super') return { back: 14.5, side: 2.95, sill: 4.6 };
   if (p.type.wake === 'super') return aft ? { back: 15, side: 3.6, sill: 4.7 } : { back: 4.6, side: 3.3, sill: 4.7 };
   const big = isHeavy(p.type.wake), small = p.type.id === 'e75l' || p.type.id.startsWith('bcs');
   return { back: big ? 3.5 : small ? 0.6 : 0.9, side: big ? 2.9 : small ? 1.5 : 1.95, sill: big ? 4.6 : small ? 2.6 : 3.1 };
 };
 
+const START: Door = { back: 0.9, side: 1.95, sill: 3.1 };
+const nearestWall = (want: P2, within: number): P2 | null => {
+  let wall: P2 | null = null, near = within;
+  for (const t of TERMINALS) for (let i = 0; i < t.p.length; i++) {
+    const a = t.p[i]!, b = t.p[(i + 1) % t.p.length]!, far = pointToSegment(want, a, b); if (far >= near) continue;
+    const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, k = clamp(((want[0] - a[0]) * (b[0] - a[0]) + (want[1] - a[1]) * (b[1] - a[1])) / (L2 || 1), 0, 1);
+    near = far; wall = [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+  }
+  return wall;
+};
+/** Where the front door comes to rest at a stand, or the second one of a big jet. */
+const doorAt = (s: Stand, aft: boolean): P2 => { const c = Math.cos(s.heading), n = Math.sin(s.heading), back = aft ? 14.5 : 1.5, side = 5; return [s.stop[0] - c * back + n * side, s.stop[1] - n * back - c * side]; };
+/** The surveyed hubs: up to two serve each gate of ours, the one further forward the front door. */
+function surveyed(): Bridge[] {
+  const out: Bridge[] = [], used = new Map<string, Surveyed[]>(), far = (r: Surveyed, s: Stand) => Math.hypot(r.hub[0] - s.stop[0], r.hub[2] - s.stop[1]);
+  for (const r of REAL) { const s = STANDS[r.gate]; if (s && far(r, s) < 48) used.set(r.gate, [...(used.get(r.gate) ?? []), r]); }
+  for (const r of REAL) {
+    const root: P2 = [r.hub[0], r.hub[2]], floor = clamp(r.hub[1], 3.2, 6.5), wall = nearestWall(root, 40) ?? root, s = STANDS[r.gate], ahead = (q: Surveyed) => q.cab[0] * Math.cos(s!.heading) + q.cab[2] * Math.sin(s!.heading);
+    const place = s ? [...(used.get(r.gate) ?? [])].sort((a, b) => ahead(b) - ahead(a)).indexOf(r) : -1;
+    if (!s || place < 0 || place > 1) { out.push({ stand: '', aft: false, wall, root, rest: [r.cab[0], r.cab[2]], floor, out: 0, door: START, spare: { sill: clamp(r.cab[1], 2.4, 5), face: r.face } }); continue; }
+    // drawn in, a tunnel is still some ten metres long
+    const to = doorAt(s, place === 1), L = Math.hypot(to[0] - root[0], to[1] - root[1]) || 1, k = clamp(L - 9, 9, 16) / L;
+    out.push({ stand: s.id, aft: place === 1, wall, root, rest: [lerp(root[0], to[0], k), lerp(root[1], to[1], k)], floor, out: 0, door: START });
+  }
+  return out;
+}
 /** Finds the nearest wall to each stand and sets its hub a little off it, clear of the wing. */
 function plan(): Bridge[] {
-  const out: Bridge[] = [];
+  const out = surveyed(), have = new Set(out.map((k) => k.stand));
   for (const s of Object.values(STANDS)) for (const aft of s.span > 70 ? [false, true] : [false]) { // an A380 is met at two doors
-    if (!airline(s)) continue;
+    if (!airline(s) || have.has(s.id)) continue;
     const d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], left: P2 = [d[1], -d[0]], side = aft ? 31 : 21, want: P2 = [s.stop[0] + d[0] * 6 + left[0] * side, s.stop[1] + d[1] * 6 + left[1] * side], rest = aft ? [-7, 24] as const : [-1, 12.5] as const;
-    let wall: P2 | null = null, near = 60;
-    for (const t of TERMINALS) for (let i = 0; i < t.p.length; i++) {
-      const a = t.p[i]!, b = t.p[(i + 1) % t.p.length]!, far = pointToSegment(want, a, b); if (far >= near) continue;
-      const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, k = clamp(((want[0] - a[0]) * (b[0] - a[0]) + (want[1] - a[1]) * (b[1] - a[1])) / (L2 || 1), 0, 1);
-      near = far; wall = [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
-    }
-    if (!wall) continue;
+    const wall = nearestWall(want, 60); if (!wall) continue;
     const L = Math.hypot(want[0] - wall[0], want[1] - wall[1]) || 1, off = Math.min(L * 0.5, 7);
-    out.push({ stand: s.id, aft, wall, root: [wall[0] + ((want[0] - wall[0]) / L) * off, wall[1] + ((want[1] - wall[1]) / L) * off], rest: [s.stop[0] + d[0] * rest[0] + left[0] * rest[1], s.stop[1] + d[1] * rest[0] + left[1] * rest[1]], out: 0, door: { back: 0.9, side: 1.95, sill: 3.1 } });
+    out.push({ stand: s.id, aft, wall, root: [wall[0] + ((want[0] - wall[0]) / L) * off, wall[1] + ((want[1] - wall[1]) / L) * off], rest: [s.stop[0] + d[0] * rest[0] + left[0] * rest[1], s.stop[1] + d[1] * rest[0] + left[1] * rest[1]], floor: FLOOR, out: 0, door: START });
   }
   return out;
 }
@@ -81,13 +107,14 @@ function stair(): BufferGeometry {
 }
 /** Every gate's number on one picture, and a plate for each showing its own. */
 function signs(list: readonly Bridge[]): Mesh {
-  const n = list.length > 64 ? 10 : 8, size = 128, canvas = document.createElement('canvas'); canvas.width = canvas.height = n * size;
+  const n = list.length > 100 ? 12 : list.length > 64 ? 10 : 8, size = 128, canvas = document.createElement('canvas'); canvas.width = canvas.height = n * size;
   const c = canvas.getContext('2d')!; c.fillStyle = '#10201f'; c.fillRect(0, 0, n * size, n * size); c.fillStyle = '#ffd24a'; c.textAlign = 'center'; c.textBaseline = 'middle';
   const b = new Builder();
   list.forEach((k, i) => {
+    if (k.spare || k.aft) return;
     const id = k.stand.replace(/\D/g, '') || k.stand, u = i % n, v = Math.floor(i / n); c.font = `600 ${id.length > 2 ? 62 : 78}px Barlow, Arial, sans-serif`; c.fillText(id, (u + 0.5) * size, (v + 0.54) * size);
     const s = STANDS[k.stand]!, h = s.heading, along = new Vector3(-Math.sin(h), 0, Math.cos(h)), n2 = new Vector3(-Math.cos(h), 0, -Math.sin(h));
-    const mid = new Vector3(k.root[0], FLOOR + 5.3, k.root[1]).addScaledVector(n2, 0.4), up = new Vector3(0, 1, 0), at = (a: number, y: number) => mid.clone().addScaledVector(along, a).addScaledVector(up, y);
+    const mid = new Vector3(k.root[0], k.floor + 5.3, k.root[1]).addScaledVector(n2, 0.4), up = new Vector3(0, 1, 0), at = (a: number, y: number) => mid.clone().addScaledVector(along, a).addScaledVector(up, y);
     const g = [u / n, 1 - (v + 1) / n, u / n, 1 - v / n, (u + 1) / n, 1 - v / n, (u + 1) / n, 1 - (v + 1) / n];
     b.quad(at(-1.1, -1.1), at(-1.1, 1.1), at(1.1, 1.1), at(1.1, -1.1), n2, [1, 1, 1], g);
   });
@@ -110,10 +137,11 @@ export class JetBridges {
     this.parts = { hub: make(hub.build()), near: make(tunnel(2.95, 3.05, true)), far: make(tunnel(2.55, 2.6, true)), cab: make(cab()), posts: make(posts()), bogie: make(bogie()), stair: make(stair()) };
     const f = new Builder();
     for (const k of this.list) {
+      const FLOOR = k.floor, facing = k.spare ? k.spare.face : STANDS[k.stand]!.heading;
       const dx = k.root[0] - k.wall[0], dz = k.root[1] - k.wall[1], L = Math.hypot(dx, dz), h = Math.atan2(dz, dx), x = k.wall[0] + dx / 2, z = k.wall[1] + dz / 2;
       f.box(x, FLOOR - 0.05, z, L + 0.6, 3, 3, SHELL, h); f.box(x, FLOOR + 1.2, z, L, 0.75, 3.06, DARK, h); f.box(x, FLOOR - 0.35, z, L + 0.6, 0.3, 3.1, STEEL, h); f.box(x, FLOOR + 2.95, z, L + 0.6, 0.14, 3.2, STEEL, h);
       f.tube(k.root[0], 0, k.root[1], 0.6, FLOOR - 0.35, STEEL, 0.6, 12); f.tube(k.root[0], 0, k.root[1], 1.1, 0.5, [0.5, 0.49, 0.46], 1, 12);
-      f.box(k.root[0], FLOOR + 3.4, k.root[1], 0.2, 0.9, 0.2, STEEL); f.box(k.root[0], FLOOR + 4.1, k.root[1], 0.2, 2.4, 2.4, DARK, STANDS[k.stand]!.heading);
+      f.box(k.root[0], FLOOR + 3.4, k.root[1], 0.2, 0.9, 0.2, STEEL); f.box(k.root[0], FLOOR + 4.1, k.root[1], 0.2, 2.4, 2.4, DARK, facing);
       for (const s of [-1, 1]) { const px = k.root[0] - Math.sin(h) * s * 3.2, pz = k.root[1] + Math.cos(h) * s * 3.2; f.tube(px, 0, pz, 0.16, 1.1, YELLOW, 0.16, 8); }
     }
     const fixed = new Mesh(f.build(), m); fixed.castShadow = fixed.receiveShadow = true; this.group.add(fixed, signs(this.list));
@@ -131,16 +159,16 @@ export class JetBridges {
   }
   /** Moves it on, and draws it as number `i` when it is in view. */
   private pose(k: Bridge, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
-    const s = STANDS[k.stand]!, d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], P = this.parts, at = (x: number, y: number, z: number) => new Vector3(x, y, z);
-    const meets = p && (!k.aft || p.type.wake === 'super');
+    const stop = k.spare ? k.rest : STANDS[k.stand]!.stop, heading = k.spare ? k.spare.face : STANDS[k.stand]!.heading, d: P2 = [Math.cos(heading), Math.sin(heading)], P = this.parts, at = (x: number, y: number, z: number) => new Vector3(x, y, z);
+    const meets = p && (!k.aft || isHeavy(p.type.wake));
     k.out = clamp(k.out + (meets ? dt / 14 : -dt / 10), 0, 1); if (meets) k.door = doorOf(p, k.aft);
-    if (!sees((k.root[0] + s.stop[0]) / 2, (k.root[1] + s.stop[1]) / 2, REACH + Math.hypot(k.root[0] - s.stop[0], k.root[1] - s.stop[1]))) return false;
+    if (!sees((k.root[0] + stop[0]) / 2, (k.root[1] + stop[1]) / 2, REACH + Math.hypot(k.root[0] - stop[0], k.root[1] - stop[1]))) return false;
     const t = k.out * k.out * (3 - 2 * k.out), g = k.door, reach = g.side + 2.35;
-    const root = at(k.root[0], FLOOR + 1.5, k.root[1]), tip = at(lerp(k.rest[0], s.stop[0] - d[0] * g.back + d[1] * reach, t), lerp(4.6, g.sill + 1.6, t), lerp(k.rest[1], s.stop[1] - d[1] * g.back - d[0] * reach, t));
+    const root = at(k.root[0], k.floor + 1.5, k.root[1]), tip = at(lerp(k.rest[0], stop[0] - d[0] * g.back + d[1] * reach, t), lerp(k.spare ? k.spare.sill + 1.6 : 4.6, g.sill + 1.6, t), lerp(k.rest[1], stop[1] - d[1] * g.back - d[0] * reach, t));
     const L = root.distanceTo(tip), yaw = Math.atan2(root.z - tip.z, tip.x - root.x);
     P.hub.setMatrixAt(i, this.m.compose(root, this.q.identity(), this.one));
     this.bar(P.near, i, root, root.clone().lerp(tip, Math.min(0.62, 14 / L + 0.2))); this.bar(P.far, i, root.clone().lerp(tip, 0.3), tip);
-    P.cab.setMatrixAt(i, this.m.compose(tip, this.q.setFromAxisAngle(this.up, -s.heading), this.one));
+    P.cab.setMatrixAt(i, this.m.compose(tip, this.q.setFromAxisAngle(this.up, -heading), this.one));
     const foot = root.clone().lerp(tip, 0.76), under = foot.y - 1.5; this.q.setFromAxisAngle(this.up, yaw);
     P.posts.setMatrixAt(i, this.m.compose(at(foot.x, 0.9, foot.z), this.q, at(1, under - 0.9 + 1.4, 1))); P.bogie.setMatrixAt(i, this.m.compose(at(foot.x, 0, foot.z), this.q, this.one));
     // the stair hangs on the tunnel's side away from the plane's wing
