@@ -95,7 +95,7 @@ if (uLampGain > .001) {
   if (lampAt.x > 0. && lampAt.y > 0. && lampAt.x < 1. && lampAt.y < 1.) {
     vec3 pool = texture2D(uLamps, lampAt).rgb;
     float up = clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.);
-    float reach = 1. - smoothstep(9., 26., vLampAt.y); reach *= 1. - .8 * smoothstep(.6, .95, up) * smoothstep(8.5, 11., vLampAt.y); // roofs stand above most lamps
+    float reach = 1. - smoothstep(9., 26., vLampAt.y); reach *= 1. - .8 * smoothstep(.6, .95, up) * smoothstep(8.5, 11., vLampAt.y); reach = max(reach, gHigh); // roofs stand above most lamps, but for a deck with posts of its own
     // the pools brighten towards their lamps, so their slope says where the light comes from
     vec3 facing = inverseTransformDirection(normal, viewMatrix); vec2 st = vec2(9.) / uLampRect.zw, side = facing.xz;
     vec2 slope = vec2(texture2D(uLamps, lampAt + vec2(st.x, 0.)).g - texture2D(uLamps, lampAt - vec2(st.x, 0.)).g, texture2D(uLamps, lampAt + vec2(0., st.y)).g - texture2D(uLamps, lampAt - vec2(0., st.y)).g);
@@ -131,7 +131,7 @@ export function lampLit<T extends Material>(material: T): T {
         lw = instanceMatrix * lw;
       #endif
       vLampAt = (modelMatrix * lw).xyz; }`);
-    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour;'), 'emissivemap_fragment', LAMP)
+    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; float gHigh = 0.; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour;'), 'emissivemap_fragment', LAMP)
       .replace('#include <opaque_fragment>', `${AIR}\n#include <opaque_fragment>`);
   };
   return material;

@@ -2,6 +2,7 @@
 // Glass shows a lit hall behind it, worked out from the eye's direction, with the sky and ramp reflected over it.
 import { MeshStandardMaterial, ShapeUtils, Vector2, Vector3 } from 'three';
 import { patch } from './shared.ts';
+import { SFO } from './site.ts';
 import { type Builder, type RGB, outset } from './solids.ts';
 
 export type Outline = readonly (readonly [number, number])[];
@@ -155,7 +156,7 @@ const COLOR = /* glsl */ `
     } else { gRough = .5; if (vWorld.y > 10.5 && vWorld.y < 10.9) diffuseColor.rgb *= .6; }
     diffuseColor.rgb *= 1. - .2 * (1. - smoothstep(0., 2., vWorld.y)) - .14 * grime; }
   else if (kind == 14) { vec2 p = vWorld.xz / vec2(1.2, .6); vec2 id = floor(vec2(p.x + .5 * mod(floor(p.y), 2.), p.y)); diffuseColor.rgb *= (.86 + .2 * hash12(id) * shown(1.)) * (1. - .3 * max(stripe(vWorld.z, .6, 0., .02), stripe(vWorld.x + .6 * mod(id.y, 2.), 1.2, 0., .02))); diffuseColor.rgb *= .8 + .3 * grime; gRough = .85; }
-  else if (kind == 13) { vec2 p = vWorld.xz; // the garage roof: rows of bays every 17 m, tyre lanes between them, oil where engines stand, slab joints and patches
+  else if (kind == 13) { gHigh = 1.; vec2 p = vWorld.xz${SFO ? ' - vec2(277.5, 273.3)' : ''}; // the garage roof: rows of bays every 17 m, tyre lanes between them, oil where engines stand, slab joints and patches
     float row = mod(p.y - 515. + 8.5, 17.) - 8.5, inBay = 1. - step(2.7, abs(row)), mid = texture2D(uNoise, p / 13.).b, fine = texture2D(uNoise, p / 2.3).r, bay = mod(p.x - 884., 2.7) - 1.35, which = hash12(vec2(floor((p.x - 884.) / 2.7), floor((p.y - 506.5) / 17.)));
     diffuseColor.rgb *= .72 + .34 * texture2D(uNoise, p / 61.).g + .22 * mid; diffuseColor.rgb *= mix(1., .82 + .34 * fine, shown(.3));
     diffuseColor.rgb *= 1. - .3 * (1. - inBay) * (exp(-pow((abs(abs(row) - 6.) - .85) / .32, 2.)) * .8 + .4) * (.45 + mid);
