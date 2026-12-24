@@ -27,6 +27,21 @@ group('the day', () => {
     expect(m.FLIGHTS.length).toBeGreaterThan(1000);
     expect(m.FLIGHTS.filter((f) => /^(UAL|SKW)/.test(f.id)).length / m.FLIGHTS.length).toBeGreaterThan(0.5);
   });
+  it('has overseas flights right through the morning, coming and going', () => {
+    const far = m.FLIGHTS.filter((f) => /^(Tokyo|Seoul|Singapore|Sydney|Shanghai|Hong Kong|Taipei|Beijing|Osaka|London|Auckland)$/.test(f.city));
+    for (const h of [8, 9, 10, 11]) expect(far.filter((f) => Math.floor(f.at / 3600) === h).length, `${h}:00`).toBeGreaterThan(1);
+    for (const id of ['SIA32', 'ANA8', 'KAL23', 'CPA870', 'JAL2', 'CES589']) expect(m.FLIGHTS.find((f) => f.id === id)?.arrival, id).toBe(true);
+    expect(m.FLIGHTS.find((f) => f.id === 'CPA870')).toMatchObject({ type: 'a359', then: 'CPA879' });
+    expect(new Set(m.FLIGHTS.map((f) => `${f.id}/${f.arrival}`)).size).toBe(m.FLIGHTS.length);
+  });
+  it('brings nobody in at the wrong end of the day', async () => {
+    const { Autopilot } = await import('../src/sim/autopilot.ts'), w = new m.World({ ...m.SCENARIOS.find((q) => q.id === 'open-shift')!, start: 6.5 * 3600, lives: Infinity, asScheduled: true }, 1), a = new Autopilot(w), at = new Map(m.FLIGHTS.filter((f) => f.arrival).map((f) => [f.id, f.at])), seen = new Set<string>();
+    while (w.time < 3000) {
+      w.step(); a.step(); if (w.over) w.keepOn();
+      for (const p of w.planes) if (p.air && p.arrival && at.has(p.id) && !seen.has(p.id)) { seen.add(p.id); expect(Math.abs(w.clock - at.get(p.id)!), p.id).toBeLessThan(3900); }
+    }
+    expect(seen.size).toBeGreaterThan(8);
+  }, 60000);
   it('plays every shift without two planes touching, and says nothing nobody recorded', () => {
     const { bank, pieces } = m.words;
     for (const s of m.SCENARIOS) {

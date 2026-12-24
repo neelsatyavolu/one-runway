@@ -27,6 +27,8 @@ const LONG_SHIFT = 0.35;
 const MOST_LONG = 3;
 /** A flight this many seconds overdue is given up. */
 const LATE = 900;
+/** Arrivals held up by a busy hour still come, this much late at most. Nothing from before the shift does. */
+const lateBy = (time: number): number => Math.min(3600, LATE + time);
 /** Miles between arrivals as approach control hands them over, however close together the timetable has them. */
 const SPACED = 4.5;
 /** With more departures than this waiting for a runway, approach control leaves wider gaps for them. */
@@ -36,8 +38,8 @@ const LEAD = 420;
 
 /** The day's flights one way, from a time of day on and round to it again. */
 export class Queue {
-  private readonly list: readonly Flight[]; private readonly gone = new Map<Flight, number>();
-  constructor(arrivals: boolean, from: number) { const all = FLIGHTS.filter((f) => f.arrival === arrivals); this.list = [...all.filter((f) => f.at >= from), ...all.filter((f) => f.at < from)]; }
+  private readonly list: readonly Flight[]; private readonly arrivals: boolean; private readonly gone = new Map<Flight, number>();
+  constructor(arrivals: boolean, from: number) { this.arrivals = arrivals; const all = FLIGHTS.filter((f) => f.arrival === arrivals); this.list = [...all.filter((f) => f.at >= from), ...all.filter((f) => f.at < from)]; }
   /** The next one that fits, and takes it off the list. */
   take(time: number, clock: number | null, fits: (f: Flight) => boolean = () => true): Flight | null {
     const f = this.ahead(time, clock).find(fits) ?? null; if (f) this.gone.set(f, time); return f;
@@ -45,9 +47,9 @@ export class Queue {
   /** Those still to come. With a clock, from that time of day on; either way they are back a day later. */
   private ahead(time: number, clock: number | null): Flight[] {
     const left = this.list.filter((q) => time - (this.gone.get(q) ?? -Infinity) > 72000); if (clock === null) return left;
-    const wait = (f: Flight) => (((f.at - clock + LATE) % DAY) + DAY) % DAY; return left.sort((a, b) => wait(a) - wait(b));
+    const late = this.arrivals ? lateBy(time) : LATE, wait = (f: Flight) => (((f.at - clock + late) % DAY) + DAY) % DAY; return left.sort((a, b) => wait(a) - wait(b));
   }
-  next(time: number, clock: number | null): Flight | null { return this.ahead(time, clock)[0] ?? null; }
+  next(time: number, clock: number | null, fits: (f: Flight) => boolean = () => true): Flight | null { return this.ahead(time, clock).find(fits) ?? null; }
 }
 
 /** Gates of an airline's kind left empty at the start. */
@@ -132,7 +134,7 @@ export class Traffic {
       const [a, b] = scenario.arrivals;
       // on parallel runways they come in side by side, with a gap behind each pair for the departures that cross
       const other = pairs && !this.second && p ? arrive.find((e) => e !== end)! : null; if (p || this.second) this.second = other;
-      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, pairs ? 150 : 105) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) : this.gap(true, 8) ?? 8);
+      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, pairs ? 180 : 105) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) : this.gap(true, 8) ?? 8);
     }
   }
 
@@ -153,17 +155,19 @@ export class Traffic {
     const w = this.world; if (!w.scenario.asScheduled) return null;
     if (arrival) least *= 1 + clamp(this.waiting - FEW, 0, 6) * 0.12;
     const p = arrival ? null : w.planes.filter((q) => q.phase === 'gate' && q.due > 1e8).sort((a, b) => this.after(a) - this.after(b))[0];
-    const at = arrival ? this.inbound.next(w.time, w.clock + LEAD)?.at : p && this.times.get(p.id); if (!arrival && p && at === undefined) return 40; // no flight of its own to wait for
+    const at = arrival ? this.inbound.next(w.time, w.clock + LEAD, (f) => !this.stranded(f))?.at : p && this.times.get(p.id); if (!arrival && p && at === undefined) return 40; // no flight of its own to wait for
     if (at === undefined || at === null) return 60;
     const wait = (((at - (arrival ? LEAD : 0) - w.clock + DAY / 2) % DAY) + DAY) % DAY - DAY / 2;
     return clamp(wait, least, DAY / 2);
   }
 
   private free(area: Area, span: number) { const areas = area.split('/'), used = new Set(this.world.planes.map((p) => p.stand)); return Object.values(STANDS).filter((s) => areas.includes(s.area) && s.span >= span - 0.5 && !used.has(s.id) && (span > 70 || s.span < 70)); } // the A380 gates wait for A380s
+  /** Overdue, and still nowhere to park: not the one to wait for. */
+  private stranded(f: Flight): boolean { return (((f.at - LEAD - this.real! + DAY / 2) % DAY) + DAY) % DAY < DAY / 2 && (!!this.world.plane(f.id) || !this.free(airline(f.paint).area, typeOf(f.type).span).length); }
   /** By the timetable, nobody joins before their time, or without a gate to go to. */
   private due(f: Flight, early = 60): boolean {
     if (this.real === null) return true;
-    const wait = (((f.at - LEAD - this.real + DAY / 2) % DAY) + DAY) % DAY - DAY / 2; return wait < early && this.free(airline(f.paint).area, typeOf(f.type).span).length > 0;
+    const wait = (((f.at - LEAD - this.real + DAY / 2) % DAY) + DAY) % DAY - DAY / 2; return wait < early && wait > -lateBy(this.world.time) && this.free(airline(f.paint).area, typeOf(f.type).span).length > 0;
   }
   private standFor(code: string, area: Area, span: number): string | null {
     const { world } = this, own = GATES[code] ?? [], free = this.free(area, span); if (!free.length) return null;

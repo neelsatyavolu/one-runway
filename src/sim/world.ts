@@ -172,7 +172,7 @@ export class World {
   kept = (block: string, id: string): string | undefined => {
     const asks = this.plane(id), down = asks?.phase === 'rollout' ? asks.touchdown ?? 0 : null;
     for (const p of this.planes) {
-      if (p.id === id || !p.exit) continue;
+      if (p.id === id || !p.exit || p.drive?.brakeFor === id) continue; // the one it has stopped behind goes first
       if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
       if (!this.landing(p)) continue;
       // one that has had to stop there keeps the whole of its way: nobody new sets out across it

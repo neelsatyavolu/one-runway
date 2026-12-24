@@ -1,10 +1,11 @@
 """Builds data/ksfo/timetable.json, one day at San Francisco.
 
-  python3 -I tools/build_timetable_sfo.py <folder> <board.json> ...
+  python3 -I tools/build_timetable_sfo.py <folder> <board.json>[@11:40] ...
 
 The folder is the one build_timetable.py reads, with sfo.csv (the SFO rows of the DOT's on-time table for the day) in it;
 board.json is the airport's own flight board (flysfo.com/flysfo/api/flight-status): international flights, which do not
-report to the DOT, and the gates each airline uses.
+report to the DOT, and the gates each airline uses. With @ and a time, only what that board has before it: two days then make one,
+and no hour is counted twice.
 """
 import csv, json, sys, collections, os
 from pathlib import Path
@@ -27,7 +28,12 @@ def kind(m):
     if m.startswith('A321'): return 'a21n' if 'N' in m else 'a321'
 mins = lambda t: (int(t[:2]) * 60 + int(t[-2:])) % 1440
 # the board only looks about sixteen hours ahead: boards read at different hours of the day make the whole one
-board = [r for f in sys.argv[2:] for r in json.load(open(f))['data'] if not r.get('is_code_share') and not r.get('original_flight')]
+number = lambda r: f"{r['airline']['icao_code']}{int(''.join(c for c in r['flight_number'] if c.isdigit()))}"
+board, named = [], {}
+for f in sys.argv[2:]:
+    path, _, until = f.partition('@'); rows = [r for r in json.load(open(path))['data'] if not r.get('is_code_share') and not r.get('original_flight')]
+    named.update({r['flight_id']: number(r) for r in rows}); board += [r for r in rows if not until or r['scheduled_aod_time'][11:16] < until]
+CALLED = {'San Jose/Los Cabos': 'Los Cabos', 'Sapporo Chitose': 'Sapporo', 'Tahiti-Faaa International Airport': 'Papeete'}
 flights, lost, seen = [], collections.Counter(), set()
 # who a regional airline flies for, from the board: SkyWest's planes wear the colours of United, Alaska, Delta or American
 wears = {}
@@ -52,7 +58,8 @@ for r in board:
     if r['airport']['iata_code'] in us or r['flight_nature'] != 'PAX' or (r['airport'].get('icao_code') or 'K')[0] == 'K': continue
     q = painted(a, 'e75l' if t == 'e175' else t); inn = r['flight_kind'] == 'Arrival'
     if not q: lost[(a, t)] += 1; continue
-    f = dict(id=f"{a}{int(''.join(c for c in r['flight_number'] if c.isdigit()))}", paint=a, type=q, at=mins(r['scheduled_aod_time'][11:16]), arr=inn, city=(r['airport'].get('airport_city') or r['airport']['airport_name'].replace(' International', '').replace(' Airport', '')).split('/')[0], tail=r.get('linked_flight_id') if inn else r['flight_id'])
+    place = r['airport'].get('airport_city') or r['airport']['airport_name']
+    f = dict(id=number(r), paint=a, type=q, at=mins(r['scheduled_aod_time'][11:16]), arr=inn, city=CALLED.get(place, place.replace(' International', '').replace(' Airport', '').split('/')[0]), tail=named.get(r.get('linked_flight_id')) if inn else number(r))
     if (f['id'], inn) not in seen: seen.add((f['id'], inn)); flights.append(f); abroad += 1
 flights.sort(key=lambda f: (f['at'], f['id'])); out = []
 for f in flights:

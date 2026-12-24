@@ -13,7 +13,7 @@ Close-up grain of asphalt, concrete, grass and soil: Poly Haven photographs (asp
 
 AIRCRAFT
 Most models are converted from the FlightGear project's aircraft, GNU General Public License version 2 or later. The Embraer Phenom 300 is by ryan_cd, Creative Commons Attribution 4.0. The Citation Latitude is our own. Each model's authors, source and changes are listed in licences/aircraft/SOURCES.txt, next to the licence texts and conversion scripts.
-Paint shading and ground vehicles are adapted from Airports 3D too.
+Airline paint, paint shading and ground vehicles are adapted from Airports 3D too. The photographers whose pictures the paint was drawn from, on Wikimedia Commons under Creative Commons licences, are listed in licences/aircraft/LIVERY-PHOTOS.md.
 
 LETTERING
 Barlow by Jeremy Tribby and Martian Mono by Evil Martians, SIL Open Font License 1.1.
