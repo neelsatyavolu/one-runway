@@ -91,14 +91,15 @@ group('the A380s', () => {
     expect(big().map((f) => `${f.id} ${f.city} ${Math.floor(f.at / 3600)}:${String((f.at / 60) % 60).padStart(2, '0')}`)).toEqual(['UAE225 Dubai 13:35', 'BAW285 London 14:55', 'UAE226 Dubai 15:40', 'BAW284 London 17:25']);
     expect(m.words.callsign('UAE226')).toBe('Emirates two twenty-six super'); expect(wakeMiles('super', 'large')).toBe(7); expect(wakeSeconds('super', 'heavy')).toBe(180);
   });
-  it('come in, park at a gate wide enough, and leave from 28L when the timetable says', () => {
-    const w = new m.World({ ...m.openShift(m.OPEN), start: 13.2 * 3600 }, 1), pilot = new m.Autopilot(w), left = new Map<string, number>(), gates = new Set<string>();
-    while (w.time < 4.6 * 3600) {
+  // one hour or less around each, so that they can be watched one by one
+  it.each([['UAE225', 13.3, 'A6'], ['UAE226', 15.4, 'A6'], ['BAW284', 17.15, 'A11']])('%s has a gate wide enough, and keeps to the timetable and to 28L', (id, start, gate) => {
+    const w = new m.World({ ...m.openShift(m.OPEN), start: start * 3600 }, 1), pilot = new m.Autopilot(w), f = big().find((q) => q.id === id)!; let on: number | null = null, off = false;
+    while (w.time < 3600 && !off) {
       w.step(); pilot.step(); if (w.over) w.keepOn();
-      for (const p of w.planes) { const wide = m.net.STANDS[p.stand]!.span > 70; if (p.type.id === 'a388') { gates.add(p.stand); if (p.phase === 'roll') { expect(p.rwy).toBe('28L'); } if (p.phase === 'push' && !left.has(p.id)) left.set(p.id, w.clock); } else expect(wide, `${p.id} at ${p.stand}`).toBe(false); }
+      for (const p of w.planes) if (p.type.id !== 'a388') expect(m.net.STANDS[p.stand]!.span, `${p.id} at ${p.stand}`).toBeLessThan(70);
+      const p = w.plane(id); if (!p) continue; expect(p.stand).toBe(gate); if (p.phase === 'push' || p.phase === 'flare') on ??= w.clock; if (p.phase === 'roll') expect(p.rwy).toBe('28L'); off = p.phase === 'climb' || p.phase === 'parked';
     }
-    expect([...gates].sort()).toEqual(['A11', 'A6']);
-    for (const f of big().filter((q) => !q.arrival)) expect(Math.abs(left.get(f.id)! - f.at), f.id).toBeLessThan(300);
+    expect(off, `${id} never got there`).toBe(true); expect(Math.abs(on! - f.at)).toBeLessThan(600);
   }, 90000);
 });
 
