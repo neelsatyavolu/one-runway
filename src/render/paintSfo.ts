@@ -1,6 +1,7 @@
 // Every line painted on San Francisco's airfield, where it really lies: one mesh, of which only the tiles in view are drawn.
 import { BufferAttribute, BufferGeometry, type Material, Mesh, MeshStandardMaterial } from 'three';
 import { type PaintMesh, type PaintTile, REACH } from './paintFile.ts';
+import { unpacked } from './early.ts';
 import { RUBBER } from './land.ts';
 import { SFO_RUBBER } from './landSfo.ts';
 import { inside } from './scatter.ts';
@@ -10,11 +11,8 @@ const CLOSE = 760; // how far off outlines and small marks still show
 const BRIDGE = 9000; // corners out of view worth drawing to save starting a new run
 
 export function fetchPaint(url: string): Promise<PaintMesh> {
-  return new Promise((done, fail) => {
-    const w = new Worker(new URL('./paint.worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (m: MessageEvent<PaintMesh | string>) => { w.terminate(); if (typeof m.data === 'string') fail(new Error(m.data)); else done(m.data); };
-    w.onerror = (e) => { w.terminate(); fail(new Error(e.message)); }; w.postMessage(new URL(url, location.href).href);
-  });
+  const w = new Worker(new URL('./paint.worker.ts', import.meta.url), { type: 'module' });
+  return unpacked<PaintMesh>(w, url);
 }
 
 function material(): Material {

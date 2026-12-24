@@ -35,11 +35,13 @@ sound.set(store.settings().volume, store.settings().voice);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 const soundSoon = () => setTimeout(() => sound.open(), 1500); // while the title is up
 
+const helped = (s: Scenario, demo: boolean): Scenario => ({ ...s, assist: s.assist || store.settings().autoTaxi || demo });
+const DEMO_SEED = 7;
 function begin(scenario: Scenario, demo = false, from?: World): void {
   playing = scenario; // as chosen, before the settings are applied
-  const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
+  const seed = Number(query.get('seed')) || (demo ? DEMO_SEED : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
   if (from) from.scenario = { ...from.scenario, assist: store.settings().autoTaxi };
-  game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed, from); savedAt = performance.now();
+  game = new Game(helped(scenario, demo), demo, seed, from); savedAt = performance.now();
   ended = false; reach(true); document.body.classList.remove('ended');
   hud = new Hud(game, view, { pause, sound: () => sound.toggle(), muted: sound.muted });
   view.setRoutes(null, []);
@@ -66,7 +68,8 @@ const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov
 function title(): void {
   behind(); menu();
 }
-function behind(): void { begin({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 }, true); view.recall?.(TITLE_VIEW); }
+const evening = (): Scenario => ({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 });
+function behind(): void { begin(evening(), true); view.recall?.(TITLE_VIEW); }
 /** The menu can be read, and a shift chosen, before the airport is there. */
 let wanted: (() => void | Promise<void>) | null = null, progress: [number, string] = [0, 'Opening the tower'];
 function menu(): void {
@@ -162,9 +165,9 @@ async function open(): Promise<void> {
   else {
     const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked) screens.loading(done, what); };
     if (asked) tell(...progress); else menu();
-    stage.style.opacity = '0';
+    stage.style.opacity = '0'; const demo = asked ? null : Game.ahead(helped(evening(), true), DEMO_SEED);
     try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality((query.get('quality') ?? store.settings().quality) as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
-    stage.style.opacity = '';
+    if (!wanted) await demo; stage.style.opacity = '';
   }
   if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();
   soundSoon();

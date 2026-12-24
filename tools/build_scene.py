@@ -84,7 +84,7 @@ CLEAR = [[25, 50, 92, 117, 141, 178, 198], [47, 63, 95, 118, 139, 175, 199], [28
 
 step = sys.argv[2:] or ['pictures', 'land', 'things', 'field', 'terminals']
 if 'pictures' in step:
-    for n, q in (('near', 74), ('mid', 70), ('far', 72)): save(n, tidy(picture(n)), q)
+    for n, q in (('near', 74), ('mid', 70), ('far', 72)): save(n, tidy(picture(n)), int(os.environ.get('QUALITY', q)))
     save('mid.small', np.asarray(Image.fromarray(tidy(picture('mid'))).resize((2048, 1536), Image.LANCZOS)), 74)  # for phones
 if 'land' in step:
     M = 8.0; wm = water('mid', M, False); a = AREAS['mid']

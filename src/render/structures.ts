@@ -1,5 +1,6 @@
 // San Francisco's terminals, hangars, garages, tower and people mover, as the Flightline model has them.
 import { BufferAttribute, BufferGeometry, Group, type Material, Mesh, Sphere, type Texture, Vector3 } from 'three';
+import { unpacked } from './early.ts';
 import type { StructureTile } from './structuresFile.ts';
 import { plainLook, roofLook, wallLook } from './structuresLook.ts';
 
@@ -7,11 +8,8 @@ import { plainLook, roofLook, wallLook } from './structuresLook.ts';
 const ACROSS = [Infinity, 1.4, 0.5, 0.14];
 
 export function fetchStructures(url: string): Promise<StructureTile[]> {
-  return new Promise((done, fail) => {
-    const w = new Worker(new URL('./structures.worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (m: MessageEvent<StructureTile[] | string>) => { w.terminate(); if (typeof m.data === 'string') fail(new Error(m.data)); else done(m.data); };
-    w.onerror = (e) => { w.terminate(); fail(new Error(e.message)); }; w.postMessage(new URL(url, location.href).href);
-  });
+  const w = new Worker(new URL('./structures.worker.ts', import.meta.url), { type: 'module' });
+  return unpacked<StructureTile[]>(w, url);
 }
 
 export class Structures {

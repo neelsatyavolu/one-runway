@@ -162,7 +162,9 @@ export const CONFLICTS: ReadonlyMap<string, readonly string[]> = (() => {
     });
   });
   const list = [...shapes], found = new Map<string, string[]>();
+  const boxes = list.map(([, s]) => { const x = s.points.map((p) => p[0]), z = s.points.map((p) => p[1]); return [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)] as const; });
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const m = boxes[i]!, n = boxes[j]!; if (m[0] - n[2] >= CLEARANCE || n[0] - m[2] >= CLEARANCE || m[1] - n[3] >= CLEARANCE || n[1] - m[3] >= CLEARANCE) continue; // nowhere near each other
     const [ia, a] = list[i]!, [ib, b] = list[j]!;
     const corner = WING.some((w) => w.includes(ia) && w.includes(ib));
     if (!corner && [...a.edges].some((e) => b.edges.has(e))) continue; // follow each other on one taxiway

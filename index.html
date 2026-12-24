@@ -20,7 +20,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <!-- The world is fetched beside the script, not after it. Preload links would do, but Safari then fetches everything twice. -->
 <script>world = (function () { var kept = null; try { kept = localStorage.getItem('one-runway:airport'); } catch (e) {} return /^k?sfo$/i.test(new URLSearchParams(location.search).get('airport') || kept || '') ? 'world-sfo' : 'world'; })();
-early = Object.fromEntries(['near.webp', matchMedia('(pointer: coarse)').matches ? 'mid.small.webp' : 'mid.webp', 'far.webp', 'land.bin', 'things.json', 'homes.json', 'lots.json'].map(function (n) { var u = '/' + world + '/' + n, r = fetch(u, { priority: /webp/.test(n) ? 'low' : 'auto' }); r.catch(function () {}); return [u, r]; }));
+early = Object.fromEntries(['near.webp', matchMedia('(pointer: coarse)').matches ? 'mid.small.webp' : 'mid.webp', 'far.webp', 'land.bin', 'things.json', 'homes.json', 'lots.json'].concat(world === 'world-sfo' ? ['buildings.bin', 'paint.bin'] : []).map(function (n) { var u = '/' + world + '/' + n, r = fetch(u, { priority: /webp/.test(n) ? 'low' : 'auto' }); r.catch(function () {}); return [u, r]; }));
 ({}/* chunks */[world] || []).forEach(function (u) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = '/' + u; document.head.append(l); });</script>
 <script type="module" src="/src/main.ts"></script>
 </head>

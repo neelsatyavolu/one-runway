@@ -43,11 +43,26 @@ export class Game {
 
   /** The last controller worked the first minutes, so the shift opens with planes on the move. */
   private static running(scenario: Scenario, seed: number): World {
+    if (Game.waiting?.key === JSON.stringify([scenario, seed])) { const { world } = Game.waiting; Game.waiting = null; return world; }
+    const work = Game.handover(scenario, seed); for (;;) { const next = work.next(); if (next.done) return next.value; }
+  }
+  private static *handover(scenario: Scenario, seed: number): Generator<void, World> {
     for (let k = 0; ; k++) {
       const w = new World(scenario, seed + k * 1009), before = new Autopilot(w); w.opened = HANDOVER;
-      for (let i = 0; i < HANDOVER / STEP && !w.over; i++) { w.step(); before.step(); }
+      for (let i = 0; i < HANDOVER / STEP && !w.over; i++) { w.step(); before.step(); if (i % 10 === 9) yield; }
       if (w.over && k < 9) continue; // never hand over a wreck
       w.handOver(); return w;
+    }
+  }
+  private static waiting: { key: string; world: World } | null = null;
+  /** Plays those first minutes a little at a time while the page loads, for the shift that is sure to come first. */
+  static async ahead(scenario: Scenario, seed: number): Promise<void> {
+    if (CODE === 'ksan' && scenario.assist) return; // begins at once
+    const work = Game.handover(scenario, seed);
+    for (;;) {
+      const until = performance.now() + 6; let next = work.next(); while (!next.done && performance.now() < until) next = work.next();
+      if (next.done) { Game.waiting = { key: JSON.stringify([scenario, seed]), world: next.value }; return; }
+      await new Promise((go) => { setTimeout(go); });
     }
   }
   /** Running ahead through hours in which nothing flies. */

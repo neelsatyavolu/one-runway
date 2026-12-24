@@ -115,10 +115,11 @@ export class AirfieldLights {
     const s = this.still; s.begin();
     if (SFO) for (const l of LINES) runwayLamps(s, l); else this.oneRunway(s);
     // blue along every edge of the taxiways, not on the ramps, not where two mapped pieces of pavement meet
-    const blue: [number, number][] = [];
+    const blue: [number, number][] = [], cells = new Map<string, [number, number][]>(), cell = (x: number, z: number) => `${Math.floor(x / 10)} ${Math.floor(z / 10)}`;
+    const crowded = (x: number, z: number) => [-10, 0, 10].some((u) => [-10, 0, 10].some((v) => cells.get(cell(x + u, z + v))?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)));
     for (const poly of RINGS) { let run = 0; for (let i = 0; i < poly.length; i++) {
       const a = poly[i]!, b = poly[(i + 1) % poly.length]!, len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); if (len < 0.01) continue; const nx = (-(b[1]! - a[1]!) / len) * 3, nz = ((b[0]! - a[0]!) / len) * 3;
-      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (taxiEdge(x, z) && ![1, 0.12].some((k) => paved(x + nx * k, z + nz * k) && paved(x - nx * k, z - nz * k)) && !blue.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)) { blue.push([x, z]); s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); } }
+      for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (taxiEdge(x, z) && ![1, 0.12].some((k) => paved(x + nx * k, z + nz * k) && paved(x - nx * k, z - nz * k)) && !crowded(x, z)) { blue.push([x, z]); cells.set(cell(x, z), [...(cells.get(cell(x, z)) ?? []), [x, z]]); s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); } }
       run = (run + len) % 26;
     } }
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) { const n = outward(c); s.put([c.hold[0] - n[1] * side * (15 + k), 0.7, c.hold[1] + n[0] * side * (15 + k)], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5); }
