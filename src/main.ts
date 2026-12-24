@@ -26,7 +26,7 @@ import { Airport } from './render/scene.ts';
 
 const stage = document.getElementById('stage')!;
 const query = new URLSearchParams(location.search);
-let view: View;
+let view: View; // not there yet while the airport loads
 let game: Game, hud: Hud, playing: Scenario, ended = false, best = false, coach: Coach | null = null, replay: Replay | null = null;
 const sound = new Sound();
 const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
@@ -52,9 +52,14 @@ function begin(scenario: Scenario, demo = false): void {
 /** Behind the title: Terminal 1's gates just after sunset. */
 const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };
 function title(): void {
-  begin({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 }, true);
-  view.recall?.(TITLE_VIEW);
-  screens.title(store.settings(), change, (s) => begin(s), () => screens.sheet('Credits and licences', CREDITS, title), noCard);
+  behind(); menu();
+}
+function behind(): void { begin({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 }, true); view.recall?.(TITLE_VIEW); }
+/** The menu can be read, and a shift chosen, before the airport is there. */
+let wanted: Scenario | null = null, progress: [number, string] = [0, 'Opening the tower'];
+function menu(): void {
+  const start = (s: Scenario) => { if (view) { begin(s); return; } wanted = s; screens.clearScreen(); screens.loading(...progress); };
+  screens.title(store.settings(), change, start, () => screens.sheet('Credits and licences', CREDITS, () => (view ? title() : menu())), noCard);
 }
 /** While a sheet is up, the keyboard stays out of the controls behind it. */
 function reach(on: boolean): void { for (const id of ['hud', 'labels']) { const e = document.getElementById(id); if (e) e.inert = !on; } }
@@ -135,15 +140,17 @@ function frame(now: number): void {
 }
 let noCard = false;
 async function open(): Promise<void> {
+  const asked = query.get('shift');
   const q = query.get('quality') ?? store.settings().quality;
   noCard = !hasCard(); if (query.has('flat') || (q === 'auto' && noCard)) view = new MapView(stage);
   else {
-    screens.loading(0, 'Opening the tower');
-    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), screens.loading); (view as Airport).setQuality(q as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
-    screens.clearScreen();
+    const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked) screens.loading(done, what); };
+    if (asked) tell(...progress); else menu();
+    stage.style.opacity = '0';
+    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality(q as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    stage.style.opacity = '';
   }
-  const asked = query.get('shift');
-  if (asked) begin(scenarioOf(asked)); else title();
+  if (asked) begin(scenarioOf(asked)); else if (wanted) begin(wanted); else if (document.querySelector('.title, .sheet')) behind(); else title();
   soundSoon();
   last = performance.now();
   requestAnimationFrame(frame);
