@@ -37,6 +37,8 @@ export class KeptGround {
     this.ground.material = this.held; const two = r.compileAsync(this.ground, camera, scene); this.ground.material = this.live;
     void Promise.all([one, two]).then(() => { this.ready = true; });
   }
+  /** The ground itself has changed: it is worked out again. */
+  forget(): void { this.seen = []; }
   /** Before each frame, once the camera is where it will be. */
   update(r: WebGLRenderer, camera: Camera): void {
     r.getDrawingBufferSize(this.size); const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, this.size.x, this.size.y];

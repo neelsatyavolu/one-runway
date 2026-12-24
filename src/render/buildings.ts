@@ -1,5 +1,5 @@
 // The city around the airport: every mapped building with its photographed roof, and a wall pattern by kind.
-import { Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
+import { type IUniform, Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { openRoof } from './landside.ts';
 import { MIDDLE, PICTURES, SFO, SHAPES, TOWER } from './site.ts';
 import { patch } from './shared.ts';
@@ -104,7 +104,7 @@ export function seated(t: Things, height: (x: number, z: number) => number): Thi
   const buildings = t.buildings.map((b) => { let y = 0; for (let k = 0; k < b.p.length; k += 2) y += height(b.p[k]!, b.p[k + 1]!); return { ...b, y: b.pier ? DECK : (y * 2) / b.p.length }; });
   return { ...t, buildings, trees: t.trees.map((v, i) => (i % 3 === 1 ? height(t.trees[i - 1]!, t.trees[i + 1]!) : v)) };
 }
-export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
+export function cityMesh(things: Things, near: Texture, mid: IUniform<Texture>): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
     if (t.d) return;
@@ -127,7 +127,7 @@ export function cityMesh(things: Things, near: Texture, mid: Texture): Mesh {
   });
   const g = b.build();
   const material = patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.8 }), {
-    key: 'city', uniforms: { uNear: { value: near }, uMid: { value: mid } }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.; vec2 gRoom = vec2(0.);', color: COLOR,
+    key: 'city', uniforms: { uNear: { value: near }, uMid: mid }, pars: 'uniform sampler2D uNear, uMid; float gPane = 0.; vec2 gRoom = vec2(0.);', color: COLOR,
     surface: 'float sharpAt = 1. - smoothstep(900., 2600., length(vWorld - cameraPosition)); roughnessFactor = mix(roughnessFactor, mix(.55, .12, sharpAt), gPane); metalnessFactor = gPane * .35 * sharpAt;',
     emissive: `if (uDark > .01 && vSurf.x > -.5) { float r = hash12(gRoom + 11.);
       // floors are let and cleaned as a whole: most dark, a few lit from end to end, the rest here and there

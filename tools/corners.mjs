@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const sfo = /sfo/.test(process.env.AIRPORT ?? ''), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
-await p.route('**/src/render/scene.ts*', async (r) => { const a = await r.fetch(), t = await a.text(), u = t.replace(/shed\(o\);/, '{ globalThis.count(o); shed(o); }'); if (u === t) console.log('nothing to hold on to'); await r.fulfill({ response: a, body: u }); });
+await p.route('**/src/render/scene.ts*', async (r) => { const a = await r.fetch(), t = await a.text(), u = t.replace(/\(o\) => shed\(o\)\);/, '(o) => { globalThis.count(o); shed(o); });'); if (u === t) console.log('nothing to hold on to'); await r.fulfill({ response: a, body: u }); });
 await p.addInitScript(() => {
   globalThis.rows = [];
   // a card keeps the last few corners it worked out: 32 of them here

@@ -1,6 +1,7 @@
 """public/world-sfo/paint.bin: every painted line of San Francisco's airfield, from the Flightline model, as flat shapes in tiles.
-Layout, gzipped: u32 tiles; for each i32 x, i32 z (its centre, metres), then u32 rings and u32 corners, close up and again from afar; then for all of them in turn:
-u8 colour of each ring, 128 added for a hole in the one before; u16 corners in each ring; steps between corners x, then z (1/32 m, zigzag, low bytes then high).
+Layout, gzipped: u32 tiles; for each i32 x, i32 z (its centre, metres), then u32 rings and u32 corners; then for all of them in turn:
+u8 colour of each ring, 128 added for a hole in the one before, and 32 if it is drawn from afar as it is, 64 if with fewer corners; u16 corners in each ring;
+steps between corners x, then z (1/32 m, zigzag, low bytes then high); a bit for each corner of the rings with fewer, set if it stays.
 Usage: FLIGHTLINE= GROUND= paint.py   (needs numpy, shapely, mapbox_earcut)"""
 import collections, gzip, json, os, sys
 import numpy as np, shapely
@@ -100,12 +101,34 @@ if __name__ == '__main__':
             if k in (0, 5) or p.area < .6 or p.area / (p.length / 2) < .1: continue
             q = p.simplify(.12); out += [(k, r) for w in shapely.get_parts(q if q.is_valid and q.area > .8 * p.area else p) for r in fit(w)]
         return out
+    def kept(close, far):
+        """Every ring drawn from afar is one drawn close up with some of its corners left out: which one, and which corners."""
+        def split(h): return np.split(h[2], np.cumsum(h[1])[:-1]) if h[1] else []
+        near, where = [list(map(tuple, r.tolist())) for r in split(close)], collections.defaultdict(list); keep, bits, last = [0] * len(near), {}, -1
+        for j, r in enumerate(near):
+            for p in set(r): where[p].append(j)
+        for k, r in zip(far[0], split(far)):
+            r = list(map(tuple, r.tolist())); found = None
+            for j in where[r[0]]:
+                q = near[j]
+                if j <= last or close[0][j] != k or len(q) < len(r): continue
+                at, on = q.index(r[0]), {q.index(r[0])}; step = 0; ok = True
+                for p in r[1:]:
+                    step += 1
+                    while step < len(q) and q[(at + step) % len(q)] != p: step += 1
+                    if step >= len(q): ok = False; break
+                    on.add((at + step) % len(q))
+                if ok: found = j; break
+            assert found is not None, 'a shape from afar that is none of those close up'
+            last = found; whole = len(on) == len(near[found]); keep[found] = 1 if whole else 2
+            if not whole: bits[found] = [i in on for i in range(len(near[found]))]
+        return keep, [b for j in sorted(bits) for b in bits[j]]
     order = lambda a: (a[0], int(a[1].bounds[0] // 16), a[1].bounds[1])
-    heads, kinds, sizes, xs, zs, n = b'', [], [], [], [], np.zeros(4, int)
+    heads, kinds, sizes, xs, zs, stay, n = b'', [], [], [], [], [], np.zeros(4, int)
     for (i, j), list_ in sorted(tiles.items()):
         cx, cz = i * TILE + TILE // 2, j * TILE + TILE // 2; list_ = sorted(list_, key=order); heads += np.int32([cx, cz]).tobytes()
-        for m, half in enumerate((list_, afar(list_))):
-            k, size, q = rings(half, cx, cz); heads += np.uint32([len(k), len(q)]).tobytes(); kinds += k; sizes += size; xs.append(q[:, 0]); zs.append(q[:, 1]); n[2 * m:2 * m + 2] += [len(k), len(q)]
-    raw = np.uint32(len(tiles)).tobytes() + heads + np.uint8(kinds).tobytes() + (b'\0' if len(kinds) % 2 else b'') + np.uint16(sizes).tobytes() + packed(np.concatenate(xs)) + packed(np.concatenate(zs))
+        close, far = rings(list_, cx, cz), rings(afar(list_), cx, cz); keep, bits = kept(close, far); k, size, q = close; stay += bits
+        heads += np.uint32([len(k), len(q)]).tobytes(); kinds += [a + 32 * b for a, b in zip(k, keep)]; sizes += size; xs.append(q[:, 0]); zs.append(q[:, 1]); n += [len(k), len(q), len(far[0]), len(far[2])]
+    raw = np.uint32(len(tiles)).tobytes() + heads + np.uint8(kinds).tobytes() + (b'\0' if len(kinds) % 2 else b'') + np.uint16(sizes).tobytes() + packed(np.concatenate(xs)) + packed(np.concatenate(zs)) + np.packbits(np.array(stay, bool), bitorder='little').tobytes()
     out = gzip.compress(raw, 9, mtime=0); open(GAME + '/public/world-sfo/paint.bin', 'wb').write(out)
     print(dict(count)); print(len(tiles), 'tiles; close', n[0], 'rings', n[1], 'corners; afar', n[2], n[3], ';', len(raw) // 1000, 'KB raw', len(out) // 1000, 'KB')

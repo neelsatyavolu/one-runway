@@ -1,6 +1,7 @@
 // A mesh that covers the whole map, drawn only where the camera looks: its triangles are put in order patch by patch, along a
 // line that winds through all of them (Hilbert's), so what is in view comes out as a few runs.
 import { BufferAttribute, type Material, type Mesh } from 'three';
+import { bounds } from './shed.ts';
 import { type Cast, swept } from './scatter.ts';
 
 const SIDE = 16, CELLS = SIDE * SIDE, WORTH = 20000; // patches each way; fewer corners than this are not worth the trouble
@@ -23,14 +24,15 @@ export class Parcel {
   /** With `most` over 1 the mesh gets a list of materials; one that has its material changed from outside wants 1. */
   private constructor(mesh: Mesh, most: number) {
     this.mesh = mesh; this.most = most; const g = mesh.geometry, at = g.getAttribute('position'), n = g.index?.count ?? at.count, m = mesh.matrixWorld.elements;
-    g.computeBoundingBox(); const b = g.boundingBox!, w = (b.max.x - b.min.x) / SIDE || 1, d = (b.max.z - b.min.z) / SIDE || 1, corner = (i: number) => g.index?.getX(i) ?? i, cell = new Uint16Array(n / 3), sums = new Uint32Array(CELLS + 1);
+    bounds(g); const b = g.boundingBox!, w = (b.max.x - b.min.x) / SIDE || 1, d = (b.max.z - b.min.z) / SIDE || 1, cell = new Uint16Array(n / 3), sums = new Uint32Array(CELLS + 1);
+    const own = at instanceof BufferAttribute && !at.normalized, a = own ? at.array : Float32Array.from({ length: at.count * 3 }, (_, i) => at.getComponent(Math.floor(i / 3), i % 3)), wide = own ? at.itemSize : 3, list = g.index?.array, third = 1 / 3;
     const slot = (v: number, low: number, step: number) => Math.min(SIDE - 1, Math.max(0, Math.floor((v - low) / step)));
-    for (let t = 0; t < n / 3; t++) { let x = 0, z = 0; for (let k = 0; k < 3; k++) { const i = corner(t * 3 + k); x += at.getX(i) / 3; z += at.getZ(i) / 3; } const c = winding(slot(x, b.min.x, w), slot(z, b.min.z, d)); cell[t] = c; sums[c + 1]!++; }
+    for (let t = 0; t < n / 3; t++) { let x = 0, z = 0; for (let k = t * 3; k < t * 3 + 3; k++) { const i = (list ? list[k]! : k) * wide; x += a[i]! * third; z += a[i + 2]! * third; } const c = winding(slot(x, b.min.x, w), slot(z, b.min.z, d)); cell[t] = c; sums[c + 1]!++; }
     for (let c = 0; c < CELLS; c++) sums[c + 1]! += sums[c]!;
     const next = sums.slice(), index = at.count > 65535 ? new Uint32Array(n) : new Uint16Array(n), low = new Float32Array(CELLS * 3).fill(Infinity), high = new Float32Array(CELLS * 3).fill(-Infinity);
     for (let t = 0; t < n / 3; t++) {
       const c = cell[t]!, to = next[c]!++ * 3;
-      for (let k = 0; k < 3; k++) { const i = corner(t * 3 + k); index[to + k] = i; const p = [at.getX(i), at.getY(i), at.getZ(i)]; for (let a = 0; a < 3; a++) { low[c * 3 + a] = Math.min(low[c * 3 + a]!, p[a]!); high[c * 3 + a] = Math.max(high[c * 3 + a]!, p[a]!); } }
+      for (let k = 0; k < 3; k++) { const i = list ? list[t * 3 + k]! : t * 3 + k; index[to + k] = i; for (let q = 0; q < 3; q++) { const v = a[i * wide + q]!, j = c * 3 + q; if (v < low[j]!) low[j] = v; if (v > high[j]!) high[j] = v; } }
     }
     g.setIndex(new BufferAttribute(index, 1));
     for (let c = 0; c < CELLS; c++) {
