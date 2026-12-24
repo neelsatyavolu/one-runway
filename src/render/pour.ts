@@ -1,6 +1,6 @@
 // Large pictures reach the graphics card in strips, one a frame: a whole one takes long enough to show as a stumble.
 import { whole as patiently } from '../patient.ts';
-import { Box2, DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace, Texture, Vector2, type WebGLRenderer } from 'three';
+import { Box2, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace, Texture, Vector2, type WebGLRenderer } from 'three';
 import type { Packer } from './compress.ts';
 
 const HOW: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }, STRIP = 256;
@@ -20,6 +20,7 @@ export class Pourer {
     const whole = await createImageBitmap(await reply.blob(), HOW), { width, height } = whole;
     const to = new DataTexture(null, width, height); to.source.dataReady = false; // room for it, still empty
     to.colorSpace = colourSpace; to.anisotropy = anisotropy; to.magFilter = LinearFilter; to.minFilter = LinearMipmapLinearFilter; to.generateMipmaps = true; to.needsUpdate = true;
+    if (url.endsWith('/detail.webp')) to.wrapS = to.wrapT = RepeatWrapping;
     to.userData.size = { width, height }; return new Promise((then) => { this.jobs.push({ to, from: new Texture(whole), whole, row: 0, then }); });
   }
   /** One strip further, and a frame of its own to pack the whole. */

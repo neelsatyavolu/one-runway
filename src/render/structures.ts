@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, Group, type Material, Mesh, type Ortho
 import { unpacked } from './early.ts';
 import type { StructureTile } from './structuresFile.ts';
 import { type Cast, swept } from './scatter.ts';
-import { plainLook, roofLook, wallLook } from './structuresLook.ts';
+import { onSheet, plainLook, roofLook, wallLook } from './structuresLook.ts';
 
 /** Metres across the parts of each run at the least: a run is left out once its parts are thinner than about a pixel. */
 const ACROSS = [Infinity, 1.4, 0.5, 0.14], GRAINS = 2048;
@@ -16,8 +16,11 @@ export function fetchStructures(url: string): Promise<StructureTile[]> {
 export class Structures {
   readonly group = new Group(); readonly tower = new Group();
   private readonly tiles: { mesh: Mesh; ends: number[]; low: Vector3; high: Vector3; mid: Vector3 }[];
+  /** The roofs' pictures, all on one sheet; a sharper one can take its place. */
+  readonly sheet: { value: Texture };
   constructor(tiles: readonly StructureTile[], roofs: Texture) {
-    const looks: Material[] = [plainLook(), wallLook(), roofLook(roofs)];
+    const roof = roofLook(roofs), looks: Material[] = [plainLook(), wallLook(), roof];
+    this.sheet = { get value() { return roof.map!; }, set value(t) { onSheet(t); roof.map = t; } };
     this.tiles = tiles.map((t) => {
       const g = new BufferGeometry(), position = new BufferAttribute(t.position, 4), low = new Vector3(...(t.low as [number, number, number])), high = new Vector3(...(t.high as [number, number, number]));
       g.setAttribute('position', position); g.setAttribute('made', position); g.setAttribute('normal', new BufferAttribute(t.normal, 4, true)); g.setIndex(new BufferAttribute(t.index, 1));

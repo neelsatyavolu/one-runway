@@ -68,6 +68,7 @@ Its files are made in this order, with `AIRPORT=ksfo`, `FLIGHTLINE`, `GROUND` an
 - **Taxiways and paving:** `tools/build_network_sfo.py`, then in `tools/flightline`: `snap.py`, `airfield.py`, then `tools/lines.ts`, `laid.py`, `surfaces.py`, and `tools/masts.ts`.
 - **Buildings and railways** (`tools/flightline`): `rails.py`, `structures.py`, `pack.mjs`, then `tools/masts.ts`.
 - **Around the terminals** (`tools/flightline`): `planting.py`, `surfaces.py`, then `tools/build_lots.py`, `yards.py`, `paint.py`.
+- **Ground pictures:** `tools/build_scene.py pictures` with `QUALITY=100`, `tools/trim_pictures.py`, then `tools/small_pictures.py` for the half-size copies an airport opens on (also after `structures.py` and `surfaces.py`).
 - **Shore:** `tools/build_scene.py land`, then `tools/flightline/shore.py`.
 
 To see where time and memory go: `tools/bench.mjs`, `tools/cpu.mjs`, `tools/memory.mjs` and `tools/triangles.mjs`.

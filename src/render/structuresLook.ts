@@ -18,8 +18,10 @@ export function plainLook(): Material {
   });
 }
 
-export function roofLook(sheet: Texture): Material {
-  sheet.repeat.set(0.5, 0.5); sheet.offset.set(0.5, 0.5); // its places are kept as -1..1
+/** Places on the roofs' sheet are kept as -1..1. */
+export function onSheet(sheet: Texture): void { sheet.repeat.set(0.5, 0.5); sheet.offset.set(0.5, 0.5); }
+export function roofLook(sheet: Texture): MeshStandardMaterial {
+  onSheet(sheet);
   return patch(new MeshStandardMaterial({ map: sheet, roughness: 0.86, envMapIntensity: 0.8 }), {
     key: 'sfo-roof', vertexPars: VERTEX, vertex: KIND, pars: 'varying float vKind;',
     color: `vec2 p = vWorld.xz; float stain = texture2D(uNoise, p / 19.).b - .5, broad = texture2D(uNoise, p.yx / 67. + .37).g - .5;

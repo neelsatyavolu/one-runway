@@ -355,7 +355,7 @@ const EMISSIVE = /* glsl */ `
   }
 `;
 
-export interface LandTextures { near: IUniform<Texture>; mid: IUniform<Texture>; far: Texture; mask: Texture; maskFar: Texture; field: Texture; wear?: Texture; detail: Texture }
+export interface LandTextures { near: IUniform<Texture>; mid: IUniform<Texture>; far: IUniform<Texture>; mask: Texture; maskFar: Texture; field: IUniform<Texture>; wear?: IUniform<Texture> | undefined; detail: IUniform<Texture> }
 
 export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; kept: KeptGround; height(x: number, z: number): number } {
   const [nx, nz] = new Int32Array(file, 0, 2) as unknown as [number, number];
@@ -367,7 +367,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; kept
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(position, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setIndex(new BufferAttribute(index, 1));
   g.computeVertexNormals();
-  const uniforms = { uNear: t.near, uMid: t.mid, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uWear: { value: t.wear ?? null }, uDetail: { value: t.detail }, uWaves: { value: waves() }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field };
+  const uniforms = { uNear: t.near, uMid: t.mid, uFar: t.far, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: t.field, uWear: t.wear ?? { value: null }, uDetail: t.detail, uWaves: { value: waves() }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field };
   const ground = (key: string, pars: string, color: string, more: Record<string, IUniform>) => patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
     key, pars, color, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
     shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it

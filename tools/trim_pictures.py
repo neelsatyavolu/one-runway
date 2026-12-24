@@ -1,7 +1,7 @@
 """Smooths over what the ground's pictures show where they are never seen: under pavement the game draws itself, under the
 bay, and in the wide picture under the close one. The files get smaller; nothing on screen changes. Run
 straight after build_scene.py's pictures, saved at quality 100 so nothing is packed twice (QUALITY=100):
-trim_pictures.py sfo (numpy, pillow, scipy, cwebp)."""
+small_pictures.py comes after it. Usage: trim_pictures.py sfo (numpy, pillow, scipy, cwebp)."""
 import os, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
@@ -27,7 +27,6 @@ for a in sys.argv[1:]:
             k=nd.uniform_filter(keep.astype(np.float32),s); f=np.stack([nd.uniform_filter(im[...,c]*keep,s) for c in range(3)],-1); ok=left&(k>.02); out[ok]=(f[ok]/k[ok][:,None]); left&=~ok
         out[left]=im[keep].mean(0); soft=np.stack([nd.uniform_filter(out[...,c],24) for c in range(3)],-1); deepin=nd.binary_erosion(free,iterations=6); out[deepin]=soft[deepin]
         done = Image.fromarray(out.clip(0, 255).astype(np.uint8))
-        for name, pic in ((n, done), (n + '.small', done.resize((done.width // 2, done.height // 2), Image.LANCZOS))):
-            with tempfile.NamedTemporaryFile(suffix='.png') as t:
-                was = os.path.getsize(W + name + '.webp') if os.path.exists(W + name + '.webp') else 0; pic.save(t.name); subprocess.run(['cwebp', '-quiet', '-q', '74', '-m', '6', t.name, '-o', W + name + '.webp'], check=True)
-            print(a, name, f'{free.mean():.0%} unseen,', was // 1000, '->', os.path.getsize(W + name + '.webp') // 1000, 'KB')
+        with tempfile.NamedTemporaryFile(suffix='.png') as t:
+            was = os.path.getsize(W + n + '.webp'); done.save(t.name); subprocess.run(['cwebp', '-quiet', '-q', '74', '-m', '6', t.name, '-o', W + n + '.webp'], check=True)
+        print(a, n, f'{free.mean():.0%} unseen,', was // 1000, '->', os.path.getsize(W + n + '.webp') // 1000, 'KB')
