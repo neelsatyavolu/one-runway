@@ -121,7 +121,7 @@ export class Airport implements View {
       SFO ? step(get(`${base}${WORLD}/rails.json`).then((r) => found<Rails>(r)).catch(() => null)) : null,
     ]);
     // built in slices, so the page stays alive and the bar keeps moving
-    let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
+    let slices = 0; const door = new MessageChannel(), rest = (): Promise<void> => { progress(1 - 0.08 * Math.exp(-++slices / 16), 'Setting up the field'); return new Promise((go) => { door.port1.onmessage = () => { go(); }; door.port2.postMessage(0); }); }; // a timer would wait 4 ms each time
     const share = (low: number, high: number) => (quality === 'low' ? low : high);
     const close = { value: near }, wide = { value: mid }, beyond = { value: far }, grain = { value: detail }, kinds = { value: field }, worn = wear && { value: wear }; // begun with small pictures, so the airport opens sooner; the sharp ones take their place below
     await rest(); const { mesh, height, kept } = landMesh(land, { near: close, mid: wide, far: beyond, mask, maskFar, field: kinds, wear: worn, detail: grain });
@@ -150,7 +150,7 @@ export class Airport implements View {
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
-    a.ground.prepare(a.renderer, a.scene, a.camera); progress(1, 'Ready');
+    a.ground.prepare(a.renderer, a.scene, a.camera); door.port1.close(); progress(1, 'Ready');
     const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
     void sharpen('field', kinds, false).then(() => (worn ? sharpen('wear', worn, false) : undefined)).then(() => sharpen('near', close)).then(() => sharpen('detail', grain, false)).then(() => sharpen('far', beyond)).then(() => (a.built ? sharpen('roofs', a.built.sheet) : undefined)).then(() => (matchMedia('(pointer: coarse)').matches ? undefined : sharpen('mid', wide)));
     return a;
