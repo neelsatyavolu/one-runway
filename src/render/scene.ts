@@ -2,14 +2,14 @@
 import { freeze } from './quiet.ts';
 import { FieldPaint, fetchPaint } from './paintSfo.ts';
 import { Trains } from './trains.ts';
-import { type Rails, viaducts } from './viaducts.ts';
+import { viaducts } from './viaducts.ts';
 import { repeating, share as joinCorners } from './share.ts';
 import { bulky, slim } from './slim.ts';
 import { Structures, fetchStructures } from './structures.ts';
-import { type CarParks, carParks } from './carParks.ts';
+import { carParks } from './carParks.ts';
 import { boulders } from './bank.ts';
 import { streets } from './sideStreets.ts';
-import { homes, type Homes, yardTrees } from './homes.ts';
+import { homes, yardTrees } from './homes.ts';
 import { type Mesh, type Object3D, ACESFilmicToneMapping, PCFShadowMap, NoColorSpace, PerspectiveCamera, SRGBColorSpace, Scene, type Texture, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
@@ -30,6 +30,7 @@ import { dryGround, harbour } from './harbour.ts';
 import { Sailing } from './sailing.ts';
 import { Service } from './service.ts';
 import { Smoke } from './smoke.ts';
+import { fetchTown } from './town.ts';
 import { shared } from './shared.ts';
 import { Cars, type Lot, park } from './cars.ts';
 import { cargo, storage } from './cargo.ts';
@@ -37,9 +38,9 @@ import { clearOfWings, paved } from './clear.ts';
 import { PLAZA_OUTLINE, PLAZA_STAIRS, PLAZA_TOP, VERGE, plaza, plazaCars, plazaLamps, verge } from './plaza.ts';
 import { YARD_LOTS, YARD_ROADS, yard, TOWER_BEDS, towerBed } from './yard.ts';
 import { PALMS, landside, underRoofs } from './landside.ts';
-import { type Road, newRoads, offRoads } from './roads.ts';
+import { newRoads, offRoads } from './roads.ts';
 import { LAMP_HEIGHT, lampPosts, lightStreets, streetLamps } from './streets.ts';
-import { type Things, cityMesh, seated } from './buildings.ts';
+import { cityMesh, seated } from './buildings.ts';
 import { MIDDLE, SFO, TOWER, WORLD } from './site.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
@@ -73,7 +74,6 @@ const LOTS: readonly Lot[] = [...YARD_LOTS, { x: 884, z: 515, y: 13.4, bays: 152
 /** Lit by masts of its own. */
 const apronOrKerb = (x: number, z: number): boolean => SFO ? x > 420 && x < 3700 && z > -700 && z < 900 && !(x > 930 && x < 1420 && z > 720) : x > -60 && x < 2930 && z > -200 && z < (x < 1560 ? 505 : 200);
 /** A missing file must fail here, where there is something to fall back on. */
-const found = <T>(r: Response): Promise<T> => { if (!r.ok) throw new Error(`${r.url}: ${r.status}`); return r.json() as Promise<T>; };
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -109,16 +109,11 @@ export class Airport implements View {
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     const movers = new Set(a.scene.children); // the sun, the sky and the smoke
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 21.7 : 16.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 15.7 : 11.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean, grey = false) => step(picture(`${base}${n.startsWith('detail') ? 'world' : WORLD}/${n}.webp`, colour, max, grey));
-    const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , mapped, roads, estate, lanes, bushes, lots, rails] = await Promise.all([
+    const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , { things: mapped, roads, homes: estate, streets: lanes, hedges: bushes = [], lots, rails = null }] = await Promise.all([
       SFO ? step(fetchPaint(`${base}${WORLD}/paint.small.bin`)) : null, SFO ? pic('wear.small', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs.small', true) : null,
-      step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near.small', true), pic('mid.small', true), pic('far.small', true), pic('mask', false, !SFO), pic('mask-far', false, true), pic('field.small', false), pic('detail.small', false), step(a.fleet.load(FIRST, () => {})), step(get(`${base}${WORLD}/things.json`).then((r) => r.json() as Promise<Things>)), step(get(`${base}${WORLD}/roads.json`).then((r) => found<Road[]>(r)).catch((): Road[] => [])),
-      step(get(`${base}${WORLD}/homes.json`).then((r) => found<Homes>(r)).catch((): Homes => ({ homes: [], blocks: [], trees: [] }))),
-      step(get(`${base}${WORLD}/streets.json`).then((r) => found<number[][]>(r)).catch((): number[][] => [])),
-      step(SFO ? Promise.resolve([] as number[]) : get(`${base}world/hedges.json`).then((r) => found<number[]>(r)).catch((): number[] => [])),
-      step(get(`${base}${WORLD}/lots.json`).then((r) => found<CarParks>(r)).catch((): CarParks => ({ lots: [], cars: [] }))),
-      SFO ? step(get(`${base}${WORLD}/rails.json`).then((r) => found<Rails>(r)).catch(() => null)) : null,
+      step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near.small', true), pic('mid.small', true), pic('far.small', true), pic('mask', false, !SFO), pic('mask-far', false, true), pic('field.small', false), pic('detail.small', false), step(a.fleet.load(FIRST, () => {})), step(fetchTown(`${base}${WORLD}/town.bin`)),
     ]);
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const door = new MessageChannel(), rest = (): Promise<void> => { progress(1 - 0.08 * Math.exp(-++slices / 16), 'Setting up the field'); return new Promise((go) => { door.port1.onmessage = () => { go(); }; door.port2.postMessage(0); }); }; // a timer would wait 4 ms each time
