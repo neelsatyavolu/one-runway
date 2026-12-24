@@ -10,7 +10,7 @@ import { carParks } from './carParks.ts';
 import { boulders } from './bank.ts';
 import { streets } from './sideStreets.ts';
 import { homes, yardTrees } from './homes.ts';
-import { type Mesh, type Object3D, ACESFilmicToneMapping, PCFShadowMap, NoColorSpace, PerspectiveCamera, SRGBColorSpace, Scene, type Texture, Vector3, WebGLRenderer } from 'three';
+import { type Mesh, type Object3D, CustomToneMapping, PCFShadowMap, NoColorSpace, PerspectiveCamera, SRGBColorSpace, Scene, type Texture, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { SCENARIOS } from '../sim/scenario.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -18,6 +18,8 @@ import type { World } from '../sim/world.ts';
 import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
 import { eyes } from '../sim/tow.ts';
+import { useCurve } from './curve.ts';
+import { Finish } from './finish.ts';
 import { Fleet } from './fleet.ts';
 import { get } from './early.ts';
 import { Rest } from './rest.ts';
@@ -84,6 +86,8 @@ export class Airport implements View {
   readonly cameras: Cameras;
   readonly fleet: Fleet;
   readonly weather: Weather;
+  /** Where the scene is drawn first when the picture gets its finish; null when it goes straight to the screen. */
+  private readonly finish: Finish | null = null;
   private height: (x: number, z: number) => number = () => 0;
   private readonly bridges = new JetBridges();
   private tower: Object3D | null = null; private built: Structures | null = null;
@@ -99,9 +103,11 @@ export class Airport implements View {
 
   private constructor(stage: HTMLElement, quality: Quality) {
     this.rung = quality === 'low' ? 3 : quality === 'medium' ? 1 : 0;
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', reversedDepthBuffer: true });
+    const rich = quality !== 'low' && !matchMedia('(pointer: coarse)').matches; useCurve();
+    this.renderer = new WebGLRenderer({ antialias: !rich, powerPreference: 'high-performance', reversedDepthBuffer: true });
     const r = this.renderer; this.packer = new Packer(r); this.pour = new Pourer(r, this.packer);
-    r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = ACESFilmicToneMapping;
+    r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = CustomToneMapping;
+    if (rich) this.finish = new Finish(r.state.buffers.depth.getReversed());
     stage.replaceChildren(r.domElement);
     this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
     this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !matchMedia('(pointer: coarse)').matches);
@@ -147,9 +153,9 @@ export class Airport implements View {
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
     for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
-    const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
+    const cool = a.fleet.warm(a.scene); a.finish?.begin(a.renderer); await a.renderer.compileAsync(a.scene, a.camera); a.renderer.setRenderTarget(null); cool(); await a.finish?.prepare(a.renderer, a.camera);
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
-    a.ground.prepare(a.renderer, a.scene, a.camera); door.port1.close(); progress(1, 'Ready');
+    a.ground.prepare(a.renderer, a.scene, a.camera, a.finish?.scene ?? null); door.port1.close(); progress(1, 'Ready');
     const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
     const late = (e: unknown): void => console.warn('the finest parts stay away', e), frame = (): Promise<unknown> => new Promise(requestAnimationFrame), { paint: lines, built: buildings } = a;
     // the thin parts of the buildings and the small marks on the ground, a little in each frame
@@ -209,7 +215,8 @@ export class Airport implements View {
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     this.placeSpots(w, pixels);
-    this.ground?.update(this.renderer, c); this.shade(); this.renderer.render(this.scene, c);
+    this.ground?.update(this.renderer, c); this.shade();
+    this.finish?.begin(this.renderer); this.renderer.render(this.scene, c); this.finish?.end(this.renderer, c, { corner: this.rung > 1 ? 0 : 1, ...this.weather.finish });
   }
   private from = '';
   private placeSpots(w: World, pixels: number): void {
@@ -256,5 +263,5 @@ export class Airport implements View {
     const e = this.camera.matrixWorld.elements, p = this.camera.position;
     return { x: p.x, y: p.y, z: p.z, rx: e[0]!, rz: e[2]!, inside: this.cameras.inCab };
   }
-  dispose(): void { this.fleet.dispose(); this.renderer.dispose(); }
+  dispose(): void { this.fleet.dispose(); this.finish?.dispose(); this.renderer.dispose(); }
 }

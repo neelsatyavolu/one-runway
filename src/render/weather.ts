@@ -76,6 +76,7 @@ export class Weather {
   update(clock: number, dt: number, focus: Vector3, reach: number, camera: PerspectiveCamera): void {
     if (Math.abs(sunAt(clock).elevation - this.lastElevation) > 0.12) { this.sky.set(this.look(clock), true); this.apply(); }
     this.sky.work();
+    shared.uShade.value.x -= dt * 7; shared.uShade.value.y += dt * 3; // with the wind off the ocean
     this.sky.drift.x += dt * 0.0006; this.sky.drift.y += dt * 0.0003;
     // the shadow map lies over the ground in view, finer near by
     const k = this.key.shadow, c = camera, e = c.matrixWorld.elements, x = -e[8]! + e[4]!, z = -e[10]! + e[6]!, l = Math.hypot(x, z) || 1, eye = c.position; // ahead, or up the screen when looking straight down
@@ -85,6 +86,8 @@ export class Weather {
     this.key.position.copy(this.keyWay).multiplyScalar(3000); this.key.target.position.set(0, 0, 0); k.camera.position.copy(this.key.position); k.camera.lookAt(0, 0, 0); k.camera.updateMatrixWorld();
     k.camera.projectionMatrix.set(...(fit.to as Parameters<Matrix4['set']>)).multiply(k.camera.matrixWorld);
   }
+  /** How the finished picture is made: see finish.ts. */
+  get finish(): { glow: number; over: number; rim: number } { const l = this.lighting; return { glow: l.bloom.intensity, over: l.bloom.threshold, rim: 0.32 + 0.2 * l.dark }; }
   /** What stands where its shadow could fall on the map; nothing when there is none. */
   get shade(): Shade { return this.key.shadow.intensity < 0.01 ? () => false : this.fit?.shade ?? (() => true); }
   private apply(): void {
@@ -97,6 +100,7 @@ export class Weather {
     f.uDark.value = l.dark; f.uWindows.value = l.windows; f.uLampGain.value = l.flood;
     f.uFogColour.value.copy(new Color().setRGB(...l.air.fogColour));
     const thick = this.scenario.fog, { cloud } = this.scenario;
+    const c = this.conditions(), low = Math.min(1, Math.max(0, (this.lastElevation - 4) / 14)); f.uShade.value.z = 0.3 + 0.3 * c.cumulus; f.uShade.value.w = c.overcast > 0.6 || thick > 0.5 ? 0 : 0.5 * low * Math.min(1, c.cumulus / 0.2);
     f.uVeil.value = thick > 0.5 || cloud > 0.8 ? 1 : cloud > 0.55 ? 0.5 : 0; // no sparkle on the water from a sun nobody can see
     f.uFog.value.set(thick > 0.5 ? 0.0021 * thick : 0, 75);
     f.uHaze.value = (SFO ? 4.2e-5 : 2.6e-5) + this.scenario.cloud * 1.8e-5; // the Bay is hazier than San Diego's shore

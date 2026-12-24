@@ -2,7 +2,7 @@
 // and the pools of light under the apron masts.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { paved } from './clear.ts';
-import { CONNECTORS, LINES, type Line, RUNWAY, STANDS, offLine, onLine, outward } from '../sim/network.ts';
+import { CONNECTORS, EDGES, LINES, type Line, RUNWAY, STANDS, offLine, onLine, outward } from '../sim/network.ts';
 import { RINGS, SFO, TERMINALS } from './site.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -36,7 +36,7 @@ void main() {
   float light = mix(look.w, 1., uDark) * facing;
   float depth = uFog.x * away * (abs(cameraPosition.y - position.y) > .5 ? uFog.y * abs(exp(-max(cameraPosition.y, 0.) / uFog.y) - exp(-max(position.y, 0.) / uFog.y)) / abs(cameraPosition.y - position.y) : 1.);
   float px = look.x * uPixels / max(1., away);
-  float size = clamp(px * (2.2 + 2.6 * glare), mix(1.7, 2.6, uDark) + 4. * glare, 46.);
+  float size = clamp(px * (2.2 + 2.6 * glare), mix(1.7, 3.3, uDark) + 4. * glare, 46.);
   vBig = smoothstep(7., 20., size); // near enough to show a glow rather than a point
   // through fog a lamp loses its edge and grows a glow
   float murk = 1. - exp(-depth); size *= 1. + 1.6 * murk;
@@ -73,7 +73,9 @@ class Lamps {
   end(): void { (this.points.geometry as BufferGeometry).setDrawRange(0, this.n); for (const a of this.a) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } }
 }
 
-const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [0.3, 4.2, 1.2], RED: RGB = [4.8, 0.25, 0.12], BLUE: RGB = [0.18, 0.5, 4.6];
+const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [0.3, 4.2, 1.2], RED: RGB = [4.8, 0.25, 0.12], BLUE: RGB = [0.03, 0.2, 3.4], LEAD: RGB = [0.02, 2.1, 0.42];
+/** Metres between the green lamps along a taxiway. */
+const TAXI_GAP = 18;
 /** Mast places: x, z, height. */
 export const MASTS: readonly V3[] = SFO ? (await import('../../data/ksfo/masts.json', { with: { type: 'json' } })).default as unknown as readonly V3[] : [
   ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1368, 1450, 1540].map((x): V3 => [x, 24, 376]),
@@ -100,6 +102,16 @@ function runwayLamps(s: Lamps, l: Line): void {
     for (let k = 1; k <= bars; k++) { const a = t0 + out * k * 30.5, y = pierTop(l, a); for (let t = -2; t <= 2; t += 1) s.put(put(a, t * 1.1, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (k === 10) for (const t of [-14, -11, -8, 8, 11, 14]) s.put(put(a, t, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (end === ROWS && k < 10) for (const t of [-14, -12.5, -11, 11, 12.5, 14]) s.put(put(a, t, y), RED, 0.5, 0, 0, way(out), 0.13); if (k > 10) s.put(put(a, 0, y + 0.4), [10, 10, 11], 1.1, 2, -k * 0.012, way(out), 0.3); }
   }
 }
+/** Green along the middle of San Francisco's lettered taxiways, there to be followed in fog; none between the piers. */
+function taxiLamps(s: Lamps): void {
+  const onRunway = (x: number, z: number) => LINES.some((l) => { const [a, t] = onLine(l, x, z); return Math.abs(t) < 31 && a > -5 && a < l.length + 5; });
+  for (const e of EDGES) {
+    if (!/^[A-L]\d?$/.test(e.via)) continue; let left = TAXI_GAP / 2;
+    for (let i = 1; i < e.points.length; i++) { const [ax, az] = e.points[i - 1]!, [bx, bz] = e.points[i]!, far = Math.hypot(bx - ax, bz - az); let at = left;
+      for (; at < far; at += TAXI_GAP) { const x = ax + ((bx - ax) * at) / far, z = az + ((bz - az) * at) / far; if (!onRunway(x, z)) s.put([x, 0.08, z], LEAD, 0.26, 0, 0, undefined, 0); }
+      left = at - far; }
+  }
+}
 const pierTop = (l: Line, a: number): number => (a > l.length + (SHORE[l.high] ?? 20) ? 2 : 0.5);
 /** The walkways that carry the approach lights out over the bay. */
 function trestles(): Mesh {
@@ -112,10 +124,10 @@ function trestles(): Mesh {
 }
 
 export class AirfieldLights {
-  private readonly still = new Lamps(SFO ? 7600 : 4200); private readonly moving = new Lamps(1400);
+  private readonly still = new Lamps(SFO ? 9600 : 4200); private readonly moving = new Lamps(1400);
   constructor(scene: Scene, streets: readonly StreetLamp[], decks: readonly V3[], masts: readonly { x: number; y: number; z: number }[]) {
     const s = this.still; s.begin();
-    if (SFO) for (const l of LINES) runwayLamps(s, l); else this.oneRunway(s);
+    if (SFO) { for (const l of LINES) runwayLamps(s, l); taxiLamps(s); } else this.oneRunway(s);
     // blue along every edge of the taxiways, not on the ramps, not where two mapped pieces of pavement meet
     const blue: [number, number][] = [], cells = new Map<string, [number, number][]>(), cell = (x: number, z: number) => `${Math.floor(x / 10)} ${Math.floor(z / 10)}`;
     const crowded = (x: number, z: number) => [-10, 0, 10].some((u) => [-10, 0, 10].some((v) => cells.get(cell(x + u, z + v))?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)));

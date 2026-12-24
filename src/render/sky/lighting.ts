@@ -41,24 +41,25 @@ export interface Moment {
 
 // sun elevation, colour r g b, intensity
 const SUN = [
-  [-1, 1.0, 0.34, 0.12, 0], [0, 1.0, 0.40, 0.15, 0.6], [3, 1.0, 0.52, 0.23, 2.4], [8, 1.0, 0.66, 0.38, 4.5],
-  [15, 1.0, 0.80, 0.60, 4.6], [22, 1.0, 0.865, 0.70, 4.8], [35, 1.0, 0.92, 0.82, 4.9], [75, 1.0, 0.96, 0.92, 5.0],
+  [-1, 1.0, 0.34, 0.12, 0], [0, 1.0, 0.42, 0.16, 1.4], [3, 1.0, 0.56, 0.26, 5.2], [8, 1.0, 0.70, 0.42, 6.6],
+  [15, 1.0, 0.82, 0.62, 6.0], [22, 1.0, 0.885, 0.74, 5.7], [35, 1.0, 0.94, 0.86, 5.6], [75, 1.0, 0.97, 0.93, 5.6],
 ];
 // sun elevation, sky r g b, ground r g b, intensity
 const FILL = [
   // civil twilight is lit by a bright blue sky: the field stays readable after the sun has gone,
   // yet never brighter than it was while the sun was still up
-  [-12, 0.34, 0.41, 0.60, 0.40, 0.32, 0.26, 0.62], [-8, 0.35, 0.44, 0.72, 0.38, 0.31, 0.30, 0.78],
+  [-12, 0.27, 0.40, 0.72, 0.34, 0.32, 0.34, 0.66], [-8, 0.35, 0.44, 0.72, 0.38, 0.31, 0.30, 0.78],
   [-4.5, 0.44, 0.56, 0.92, 0.44, 0.36, 0.34, 0.88], [-3, 0.48, 0.60, 0.94, 0.48, 0.38, 0.34, 0.94],
-  [0, 0.64, 0.58, 0.76, 0.62, 0.40, 0.30, 1.06], [3, 0.84, 0.62, 0.62, 0.78, 0.46, 0.28, 1.04],
-  [8, 0.82, 0.68, 0.68, 0.78, 0.50, 0.30, 0.82], [15, 0.64, 0.70, 0.87, 0.67, 0.51, 0.35, 0.60],
-  [22, 0.62, 0.71, 0.88, 0.66, 0.52, 0.36, 0.48],
+  // the shadows of a low sun are blue: only the sun itself is gold
+  [0, 0.56, 0.58, 0.84, 0.56, 0.42, 0.36, 0.98], [3, 0.58, 0.62, 0.86, 0.62, 0.46, 0.36, 0.78],
+  [8, 0.58, 0.67, 0.90, 0.64, 0.50, 0.38, 0.56], [15, 0.57, 0.69, 0.92, 0.62, 0.51, 0.39, 0.42],
+  [22, 0.56, 0.70, 0.94, 0.62, 0.53, 0.41, 0.36],
 ];
 // sun elevation, exposure, sky gain: the camera opens as the sun sinks, and the sky's gain is
 // held down by as much so that it keeps its colour
 const EXPOSURE = [
-  [-18, 1.18, 3], [-9, 1.26, 3.5], [-4, 1.46, 2.4], [0, 1.58, 1.22], [5, 1.54, 0.74], [10, 1.36, 0.76],
-  [15, 1.20, 0.86], [22, 1.06, 1], [45, 0.98, 1], [75, 0.90, 1], [45, 0.98, 1], [75, 0.90, 1],
+  [-18, 1.18, 3], [-9, 1.28, 3.4], [-4, 1.62, 2.1], [0, 1.95, 0.95], [5, 1.90, 0.60], [10, 1.60, 0.66],
+  [15, 1.30, 0.80], [22, 1.04, 0.95], [45, 0.90, 1], [75, 0.84, 1],
 ];
 // sun elevation, brightness of cloud lit by the sky and sun: it stays grey well into twilight
 const CLOUD_LEVEL = [[-10, 0], [-6, 0.09], [-3, 0.2], [0, 0.32], [6, 0.46], [12, 0.68], [25, 1]];
@@ -68,10 +69,10 @@ const CLOUD_LEVEL = [[-10, 0], [-6, 0.09], [-3, 0.2], [0, 0.32], [6, 0.46], [12,
 const CLOUD_VEIL = [[-18, 0.34], [-9, 0.45], [-5, 0.42], [-1, 0.15], [2, 0]];
 // sun elevation, share of the floodlights that tells against what is left of the sky
 const FLOOD = [[-10, 1], [-8, 0.8], [-6, 0.62], [-4.5, 0.52], [-3, 0.42], [-1, 0.22], [0, 0.11], [2, 0]];
-const NIGHT_SKY: Colour = [0.0062, 0.0112, 0.0260];
-const CITY_GLOW: Colour = [0.066, 0.046, 0.031];
-const NIGHT_CLOUD: Colour = [0.036, 0.026, 0.019];
-const NIGHT_FOG: Colour = [0.040, 0.034, 0.031];
+const NIGHT_SKY: Colour = [0.0056, 0.0128, 0.0340];
+const CITY_GLOW: Colour = [0.050, 0.043, 0.043];
+const NIGHT_CLOUD: Colour = [0.030, 0.027, 0.028];
+const NIGHT_FOG: Colour = [0.032, 0.034, 0.040];
 const MOONLIGHT: Colour = [0.50, 0.62, 0.95];
 const MOON_INTENSITY = 0.36;
 const MOON_PHASE_POWER = 2;
@@ -189,7 +190,7 @@ export function lightingFor(moment: Moment): Lighting {
     },
     cloud: { lit: colours.lit, shade: colours.shade, veil: ramp(CLOUD_VEIL, elevation)[0]! },
     air: { fogColour: colours.fog, sunGlow: moment.sun.elevation > -2 ? clamp01(key.intensity / 4.8) : 0 },
-    bloom: { intensity: mix(0.42, 0.9, dark), threshold: mix(1.25, 0.95, dark) },
+    bloom: { intensity: mix(0.7, 2.6, dark), threshold: mix(1.5, 0.9, dark) },
     contrast: CONTRAST + MURK_CONTRAST * Math.max(conditions.rain, 0.6 * murk) * (1 - dark),
   };
 }

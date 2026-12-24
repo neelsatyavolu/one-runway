@@ -1,6 +1,6 @@
 // Uniforms every surface shares, and the two ways detail gets into three.js's own materials:
 // procedural patterns from the world position, and lamp light at night from one map of the airfield.
-import { type IUniform, type Material, type MeshStandardMaterial, type Texture, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector2, Vector4 } from 'three';
+import { type IUniform, type Material, type MeshStandardMaterial, type Texture, Color, DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, ShaderChunk, UnsignedByteType, Vector2, Vector4 } from 'three';
 
 /** How many cells the coarsest octave of each channel has across the tile. */
 const CELLS = [64, 4, 12, 128] as const;
@@ -59,6 +59,7 @@ export const shared = {
   uHaze: { value: 3e-5 }, // per metre, clear air
   uFog: { value: new Vector2(0, 60) }, // thickness per metre at the ground, height it thins over
   uFogColour: { value: new Color(0.6, 0.63, 0.68) },
+  uShade: { value: new Vector4(0, 0, 0, 0) }, // the shadows of drifting cloud: how far they have come (x, z, in metres), how much of the ground they cover and how dark they are
   uVeil: { value: 0 }, // how much of the sun's own disc the cloud hides
 } satisfies Record<string, IUniform>;
 
@@ -140,19 +141,26 @@ const AIR = /* glsl */ `
   }
 }
 `;
+/** The shadows of the clouds, on everything the sun shines on. */
+const CLOUDS = /* glsl */ `uniform vec4 uShade;
+float cell(vec2 i) { vec3 q = fract(vec3(i.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float puffs(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + vec2(1., 0.)), f.x), mix(cell(i + vec2(0., 1.)), cell(i + vec2(1.)), f.x), f.y); }
+float clouded(vec3 at) { if (uShade.w <= 0.) return 1.; vec2 p = (at.xz + uShade.xy) / 760.; float n = puffs(p) * .55 + puffs(p * 2.3 + 7.) * .3 + puffs(p * 5.1 + 3.) * .15; return 1. - uShade.w * smoothstep(-.07, .07, n - (1. - uShade.z)); }
+`;
+const SUNNY = ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= clouded(vLampAt);');
 /** Lets a material take the apron floodlights and stand in the scene's air. */
 export function lampLit<T extends Material>(material: T): T {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = function (this: Material, shader, renderer) {
     before.call(this, shader, renderer);
-    Object.assign(shader.uniforms, { uLamps: shared.uLamps, uLampRect: shared.uLampRect, uLampGain: shared.uLampGain, uSkyMap: shared.uSkyMap, uHaze: shared.uHaze, uFog: shared.uFog, uFogColour: shared.uFogColour });
+    Object.assign(shader.uniforms, { uLamps: shared.uLamps, uLampRect: shared.uLampRect, uLampGain: shared.uLampGain, uSkyMap: shared.uSkyMap, uHaze: shared.uHaze, uFog: shared.uFog, uFogColour: shared.uFogColour, uShade: shared.uShade });
     shader.vertexShader = put(put(shader.vertexShader, 'common', 'varying vec3 vLampAt;'), 'fog_vertex', `{ vec4 lw = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         lw = instanceMatrix * lw;
       #endif
       vLampAt = (modelMatrix * lw).xyz; }`);
-    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; float gHigh = 0.; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour;'), 'emissivemap_fragment', LAMP)
-      .replace('#include <opaque_fragment>', `${AIR}\n#include <opaque_fragment>`);
+    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; float gHigh = 0.; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour;\n' + CLOUDS), 'emissivemap_fragment', LAMP)
+      .replace('#include <lights_fragment_begin>', SUNNY).replace('#include <opaque_fragment>', `${AIR}\n#include <opaque_fragment>`);
   };
   return material;
 }

@@ -32,9 +32,9 @@ export class KeptGround {
     mesh.frustumCulled = false; this.scene.add(mesh);
   }
   /** Makes the shader ready beside the game, which does without until then. */
-  prepare(r: WebGLRenderer, scene: Scene, camera: Camera): void {
-    r.setRenderTarget(this.to); const one = r.compileAsync(this.scene, camera); r.setRenderTarget(null);
-    this.ground.material = this.held; const two = r.compileAsync(this.ground, camera, scene); this.ground.material = this.live;
+  prepare(r: WebGLRenderer, scene: Scene, camera: Camera, into: WebGLRenderTarget | null): void {
+    r.setRenderTarget(this.to); const one = r.compileAsync(this.scene, camera); r.setRenderTarget(into);
+    this.ground.material = this.held; const two = r.compileAsync(this.ground, camera, scene); r.setRenderTarget(null); this.ground.material = this.live;
     void Promise.all([one, two]).then(() => { this.ready = true; });
   }
   /** The ground itself has changed: it is worked out again. */
