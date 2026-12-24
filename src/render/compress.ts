@@ -69,7 +69,8 @@ export class Packer {
   pack(t: Texture): boolean {
     if (!this.how || !this.program) return false; const gl = this.renderer.getContext() as WebGL2RenderingContext;
     if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) { console.warn('pictures stay unpacked', gl.getProgramInfoLog(this.program)); return false; }
-    const done = one(this.renderer, gl, this.program, t, this.how); this.renderer.resetState(); return done;
+    const done = one(this.renderer, gl, this.program, t, this.how), depth = this.renderer.state.buffers.depth, reversed = depth.getReversed();
+    this.renderer.resetState(); depth.setReversed(reversed); depth.setClear(1); return done; // the reset forgets it, and with it the fine depths far off
   }
 }
 

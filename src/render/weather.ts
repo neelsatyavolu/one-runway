@@ -1,7 +1,7 @@
 // Sun, sky, light, haze and fog for a time of day at San Diego.
 import { type Shade, shade } from './scatter.ts';
 import { SFO } from './site.ts';
-import { Color, DirectionalLight, HemisphereLight, type PerspectiveCamera, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { Color, DepthFormat, DepthTexture, DirectionalLight, GreaterEqualCompare, HemisphereLight, LessEqualCompare, LinearFilter, type PerspectiveCamera, RedFormat, type Scene, UnsignedIntType, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { BEARING } from '../sim/network.ts';
 import { LATITUDE } from './site.ts';
 import type { Scenario } from '../sim/scenario.ts';
@@ -29,6 +29,11 @@ export function towards(azimuth: number, elevation: number, out = new Vector3())
   return out.set(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a));
 }
 
+/** As three would make it, but with one byte a grain, not four, for the colour that comes with it and that nobody reads. */
+function shadowMap(size: number, reversed: boolean): WebGLRenderTarget {
+  const t = new WebGLRenderTarget(size, size, { format: RedFormat }), d = new DepthTexture(size, size, UnsignedIntType); d.name = '.shadowMap'; d.format = DepthFormat;
+  d.compareFunction = reversed ? GreaterEqualCompare : LessEqualCompare; d.minFilter = d.magFilter = LinearFilter; t.depthTexture = d; return t;
+}
 export class Weather {
   readonly key = new DirectionalLight(0xffffff, 3);
   readonly fill = new HemisphereLight(0xffffff, 0x777766, 0.5);
@@ -47,7 +52,9 @@ export class Weather {
     scene.add(this.sky.dome, this.key, this.key.target, this.fill);
     scene.environment = this.sky.environment;
     this.key.castShadow = true;
-    const s = this.key.shadow; s.mapSize.set(2048, 2048); s.camera.near = 100; s.camera.far = 6000; s.bias = -0.0004; s.normalBias = 0.6;
+    const s = this.key.shadow; s.mapSize.set(2048, 2048); s.camera.near = 100; s.camera.far = 6000; s.bias = -0.0004; s.normalBias = 0.6; if (!renderer.shadowMap.enabled) return;
+    // three does the rest only for a map it makes itself; and Safari draws nothing with one that is not on the card yet
+    const reversed = renderer.state.buffers.depth.getReversed(), map = shadowMap(2048, reversed); s.map = map; renderer.initRenderTarget(map); Object.assign(s.camera, { _reversedDepth: reversed }); s.camera.updateProjectionMatrix();
   }
   conditions(): Conditions {
     const { fog, cloud } = this.scenario;

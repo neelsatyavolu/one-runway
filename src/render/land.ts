@@ -2,7 +2,7 @@
 // against another. Aerial pictures colour the city; the airfield is drawn from distance maps, which
 // keep paint and edges sharp from any height.
 import { get } from './early.ts';
-import { type IUniform, BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
+import { type IUniform, BufferAttribute, BufferGeometry, LinearFilter, RedFormat, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { RUNWAY } from '../sim/network.ts';
 import { KEPT_PARS, KeptGround, kept } from './keptGround.ts';
 import { THRIFT, patch, thrifty, waves } from './shared.ts';
@@ -13,13 +13,15 @@ const rect = (x0: number, z0: number, w: number, h: number) => ({ value: new Vec
 /** As in tools/areas.py and tools/build_scene.py. */
 const RECTS = { near: rect(...PICTURES.near), mid: rect(...PICTURES.mid), far: rect(...PICTURES.far), field: rect(...PICTURES.field) };
 
-export async function picture(url: string, colour: boolean, anisotropy = 8): Promise<Texture> {
+/** `grey`: all three channels say the same, so one is kept. */
+export async function picture(url: string, colour: boolean, anisotropy = 8, grey = false): Promise<Texture> {
   const reply = await get(url);
   if (!reply.ok) throw new Error(`${url}: ${reply.status}`);
   const t = new Texture(await createImageBitmap(await reply.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
   const { width, height } = t.image as ImageBitmap; t.userData.size = { width, height }; // the picture itself is let go of once it is on the card
   t.flipY = false; t.colorSpace = colour ? SRGBColorSpace : NoColorSpace;
   t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.anisotropy = anisotropy; t.needsUpdate = true;
+  if (grey) { t.format = RedFormat; t.unpackAlignment = 1; }
   if (url.includes('detail')) t.wrapS = t.wrapT = RepeatWrapping;
   t.onUpdate = () => { (t.image as ImageBitmap | null)?.close?.(); };
   return t;
