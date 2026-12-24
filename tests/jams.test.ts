@@ -28,12 +28,13 @@ group('squeezing by', () => {
   it('passes the plane it stood nose to nose with, but still brakes for any other', () => {
     const w = new m.World({ ...m.SCENARIOS[1]!, lives: Infinity }, 1), a = new m.Autopilot(w); let p: ReturnType<typeof w.plane>;
     while (!(p = w.planes.find((q) => q.phase === 'taxiOut' && q.v > 4 && q.drive!.path.length - q.drive!.s > 300)) && w.time < 1500) { w.step(); a.step(); }
-    const [old, other] = w.planes.filter((q) => q.phase === 'gate'), faced = (w as unknown as { lookout: { faced: Map<string, { by: string; t: number }> } }).lookout.faced;
+    const [old, other] = w.planes.filter((q) => q.phase === 'gate'), faced = (w as unknown as { lookout: { faced: Map<string, { by: string; t: number; past: Set<string> }> } }).lookout.faced;
     const ahead = (q: typeof old, by: number) => { const at = p!.drive!.path.at(p!.drive!.s + by); Object.assign(q!, { x: at.x, z: at.z, phase: 'ready', drive: null, delay: 1e9 }); };
     for (const q of w.planes) if (q !== p && q.phase !== 'gate') q.x += 1e5; // nobody else about
     ahead(old, 15); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBe(old!.id);
-    faced.set(p!.id, { by: old!.id, t: 99 }); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBeNull();
+    faced.set(p!.id, { by: '', t: 0, past: new Set([old!.id]) }); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBeNull();
     ahead(other, 15); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBe(other!.id);
+    for (let i = 0; i < 40 * 20 && p!.drive!.brakeFor; i++) { other!.blockedBy = p!.id; w.step(); } expect(p!.drive!.brakeFor).toBeNull(); // and past that one too, after a while
   }, 30000);
 });
 
