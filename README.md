@@ -53,7 +53,7 @@ Node 22 or later. There is no server: `dist/` works from any static host. Add `?
 The code is under the [MIT License](LICENSE). What the game is built from keeps its own terms:
 
 - **Aircraft models** (`public/models`, and the liveries made for them in `public/liveries`): most come from FlightGear under the GPL, one is CC BY 4.0. Authors, sources, licence texts and conversion scripts are in `licences/aircraft`. If you reuse them, those licences apply, not MIT.
-- **Map data** (`data`, `public/world*`): © OpenStreetMap contributors, ODbL. Aerial photographs and FAA data are public domain.
+- **Map data** (`data`, `public/world*`): © OpenStreetMap contributors, ODbL. Aerial photographs and FAA data are public domain. San Francisco's buildings, paint, signs and paving are packed by the scripts in `tools/flightline` from the survey behind [Airports 3D](https://sfo.airports3d.com), which rests on OpenStreetMap, USGS lidar, San Mateo County's aerial photographs and open data of the City and County of San Francisco.
 - **Fonts**: SIL Open Font License 1.1. **Sounds and ground grain**: CC0.
 - Airline names and liveries belong to their owners.
 
