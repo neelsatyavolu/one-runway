@@ -1,11 +1,25 @@
 // What a pilot checks before taxiing onto the runway, and before opening the throttles.
 import { bumps, inTheWay } from './contact.ts';
 import { CONNECTORS, direction, lineOf, onLine } from './network.ts';
+import { type P2, Path, dist, wrap } from './geom.ts';
 import type { Plane } from './plane.ts';
 
 /** Metres past the hold line after which a plane is on its way and the others wait for it. */
 const COMMITTED = 1.5;
 export const committed = (p: Plane): boolean => p.phase === 'entering' && p.drive!.s > COMMITTED;
+
+/** Metres either side over which the turn onto the runway is evened out. */
+const EASE = 12;
+/** The way of the nose gear that keeps the main gear on the line: out past the centreline and back, as a long plane is steered. `straight`: metres along it at which the whole plane is lined up. */
+export function steerOn(p: Plane, line: readonly P2[]): { points: P2[]; straight: number } {
+  const wb = p.type.wheelbase, main = new Path([[p.x - Math.cos(p.h) * wb, p.z - Math.sin(p.h) * wb], ...line], 26), end = main.at(main.length).h;
+  const facing = (s: number): number => { const h = main.at(s).h; let off = 0, n = 0; for (let k = -EASE; k <= EASE; k += 2, n++) off += wrap(main.at(Math.max(0, Math.min(main.length, s + k))).h - h); return h + off / n; };
+  let turned = 0; for (let s = 0; s < Math.min(main.length, 600); s += 2) if (Math.abs(wrap(facing(s) - end)) > 0.002) turned = s + 2;
+  const points: P2[] = [line[0]!];
+  for (let s = 2; s <= turned; s += 2) { const q = main.at(s), h = facing(s); points.push([q.x + Math.cos(h) * wb, q.z + Math.sin(h) * wb]); }
+  const straight = points.slice(1).reduce((n, q, i) => n + dist(points[i]!, q), 0);
+  return { points: [...points, line[line.length - 1]!], straight };
+}
 
 /** The plane with a little room round it. */
 const wide = (p: Plane): Plane => ({ ...p, type: { ...p.type, span: p.type.span * 1.12, nose: p.type.nose + 3, length: p.type.length + 5 } });

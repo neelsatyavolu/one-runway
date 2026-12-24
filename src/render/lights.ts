@@ -2,7 +2,7 @@
 // and the pools of light under the apron masts.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { paved } from './clear.ts';
-import { CONNECTORS, LINES, type Line, RUNWAY, STANDS, lineNamed, offLine, onLine } from '../sim/network.ts';
+import { CONNECTORS, LINES, type Line, RUNWAY, STANDS, offLine, onLine, outward } from '../sim/network.ts';
 import { RINGS, SFO, TERMINALS } from './site.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -76,7 +76,7 @@ class Lamps {
 
 const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [0.3, 4.2, 1.2], RED: RGB = [4.8, 0.25, 0.12], BLUE: RGB = [0.18, 0.5, 4.6];
 /** From tools/masts.ts. */
-const SFO_MASTS: readonly V3[] = ([[804,-384],[804,-228],[840,-540],[918,-438],[918,-312],[960,-582],[1002,-216],[1032,-384],[1068,-516],[1110,-282],[1152,-420],[1230,-318],[1578,-684],[1596,-510],[1596,-384],[1728,-684],[1728,-558],[1728,-432],[1728,-306],[430,1008],[430,1158],[454,882],[472,498],[472,678],[526,1242],[556,798],[562,588],[604,1014],[634,1170],[670,522],[670,660],[682,798],[748,1014],[784,714],[814,582],[832,876],[832,1578],[856,1452],[928,1662],[934,480],[976,612],[1012,1320],[1018,1560],[1084,684],[1169,1400],[1162,1224],[1168,1632],[1174,564],[1234,678],[1282,1164],[1324,1674],[1408,1152],[1414,1584],[1426,624],[1438,834],[1444,1326],[1456,960],[1468,1452],[1498,1680],[1534,1116],[1552,588],[1552,1242],[1564,1554],[1576,882],[1600,1008],[1624,1668],[1642,684],[1660,1122],[1660,1308]] as const).map(([x, z]): V3 => [x, 26, z]);
+const SFO_MASTS: readonly V3[] = ([[804,-384],[804,-228],[840,-540],[918,-438],[918,-312],[960,-582],[1002,-216],[1032,-384],[1068,-516],[1110,-282],[1152,-420],[1230,-318],[1578,-684],[1596,-510],[1596,-384],[1728,-684],[1728,-558],[1728,-432],[1728,-306],[430,1008],[430,1158],[442,906],[472,534],[472,678],[526,1242],[556,798],[562,588],[604,1014],[634,1170],[670,522],[670,660],[682,798],[748,1014],[784,714],[814,582],[832,876],[832,1578],[856,1452],[928,1662],[934,480],[976,612],[1012,1320],[1018,1560],[1084,684],[1169,1400],[1162,1224],[1168,1632],[1174,564],[1234,678],[1282,1164],[1324,1674],[1408,1152],[1414,1584],[1426,624],[1438,834],[1444,1326],[1456,960],[1468,1452],[1498,1680],[1534,1116],[1552,588],[1552,1242],[1564,1554],[1576,882],[1600,1008],[1624,1668],[1642,684],[1660,1122],[1660,1308]] as const).map(([x, z]): V3 => [x, 26, z]);
 /** Mast places: x, z, height. */
 export const MASTS: readonly V3[] = SFO ? SFO_MASTS : [
   ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1368, 1450, 1540].map((x): V3 => [x, 24, 376]),
@@ -124,7 +124,7 @@ export class AirfieldLights {
       for (let d = 26 - run; d < len; d += 26) { const x = a[0]! + ((b[0]! - a[0]!) * d) / len, z = a[1]! + ((b[1]! - a[1]!) * d) / len; if (taxiEdge(x, z) && ![1, 0.12].some((k) => paved(x + nx * k, z + nz * k) && paved(x - nx * k, z - nz * k)) && !blue.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)) { blue.push([x, z]); s.put([x, 0.4, z], BLUE, 0.4, 0, 0, undefined, 0.1); } }
       run = (run + len) % 26;
     } }
-    for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) { const u = lineNamed(c.line).u; s.put([c.hold[0] + u[0] * side * (15 + k), 0.7, c.hold[1] + u[1] * side * (15 + k)], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5); }
+    for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) { const n = outward(c); s.put([c.hold[0] - n[1] * side * (15 + k), 0.7, c.hold[1] + n[0] * side * (15 + k)], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5); }
     for (const m of MASTS) for (const d of [-1.2, 0, 1.2]) s.put([m[0] + d, m[1], m[2]], [7, 6, 4.3], 1.5, 0, 0, undefined, 0);
     for (const [x, z, nx, nz] of FLOODS) s.put([x + nx * 0.9, 12.6, z + nz * 0.9], [5.5, 5, 4], 0.7, 0, 0, [nx, -0.35, nz], 0);
     if (!SFO) for (const [x, z] of LANDSIDE_LAMPS) for (const d of [-1.1, 1.1]) s.put([x, 9.35, z + d], [6, 4.7, 2.9], 0.9, 0, 0, undefined, 0);

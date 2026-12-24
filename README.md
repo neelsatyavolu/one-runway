@@ -18,7 +18,7 @@ A tower-control game that runs in the browser. Take San Diego's only runway, wit
 - The strip along the bottom is the runway over the next five minutes. Pick a departure and it shows whether it fits; Fold or L puts it away. The card's advice is safe to follow, but beating it scores more.
 - San Diego: a lesson, a busy afternoon, fog with heavy jets, a wind change that turns the runway round, and the 23:30 curfew.
 - San Francisco: a lesson, a gentle start, the morning rush, fog that closes a runway, the midday heavies, and the last wave of the night.
-- Both have an open shift that starts at 6:30 in the morning and follows the real day, the night and the next morning for as long as you like. Nothing ends it but you or a crash, and any shift can be kept going after it ends.
+- Both have an open shift that starts at 6:30 in the morning and follows the real day, the night and the next morning for as long as you like. The browser saves it every minute and whenever you pause, one for each airport, and the title screen offers to continue it. Nothing ends it but you or a crash, and any shift can be kept going after it ends.
 
 Not affiliated with, or endorsed by, any airline, airport or the FAA. Not for navigation.
 

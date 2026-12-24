@@ -41,6 +41,9 @@ export function comesPast(p: Plane, x: number, z: number, h: number, others: rea
 
 /** Bodies and wings, as a few points along each. */
 export function touching(a: Plane, b: Plane): boolean {
+  // most are nowhere near each other: circles round both settle it at once
+  const la = a.type.nose - a.type.length / 2, lb = b.type.nose - b.type.length / 2, round = (p: Plane) => Math.hypot(p.type.length, p.type.span) / 2 + p.type.length * 0.055 + 2;
+  if (Math.hypot(a.x + Math.cos(a.h) * la - b.x - Math.cos(b.h) * lb, a.z + Math.sin(a.h) * la - b.z - Math.sin(b.h) * lb) > round(a) + round(b)) return false;
   const body = (p: Plane): [number, number, number][] => {
     const c = Math.cos(p.h), s = Math.sin(p.h), out: [number, number, number][] = [];
     for (let t = 0; t <= 1; t += 0.125) { const l = p.type.nose - t * p.type.length; out.push([p.x + c * l, p.z + s * l, p.type.length * 0.055]); }

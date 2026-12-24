@@ -17,12 +17,20 @@ for l in net['runways']:
     run.append(Polygon([at(-60, -30.5), at(L + 60, -30.5), at(L + 60, 30.5), at(-60, 30.5)]))
 # the strips joined on by hand, where our own lines run beside the mapped ones
 ours = [LineString([net['nodes'][e['a']], *e['bends'], net['nodes'][e['b']]]).buffer(15.5) for e in net['edges']]
-stands = [LineString([net['nodes'][s['node']], s['stop']]).buffer(24) for s in net['stands'].values()]
+# the ways on, off and over the runways, wide enough for any wheel; and room for the tail behind the last lane of a pier
+hold = {k: c['hold'] for k, c in net['connectors'].items()}; ways_over = []
+for k, c in net['connectors'].items():
+    ways_over += [[c['hold'], *c.get('way', {}).get(l, []), net['nodes'][l]] for l in c['links']] + [[c['hold'], *p] for p in c['entries'].values()] + [[*x['path'], c['hold']] for x in c['exits'].values()]
+    if c.get('cross') and ('over' in c or 'over' not in net['connectors'][c['cross']]): ways_over.append([c['hold'], *c.get('over', []), hold[c['cross']]])
+ours += [LineString(w).buffer(16) for w in ways_over]
+def on(a, b, m): L = LineString([a, b]).length; return [b[0] + (b[0] - a[0]) * m / L, b[1] + (b[1] - a[1]) * m / L]
+tails = [LineString([net['nodes'][e['a']], on(net['nodes'][e['a']], net['nodes'][e['b']], 28)]).buffer(15.5) for e in net['edges'] if e['b'][0] == 'x']
+stands = tails + [LineString([net['nodes'][s['node']], s['stop']]).buffer(24) for s in net['stands'].values()]
 base = unary_union(aprons + ways + ours)
 # between a pier and its lane it is all concrete, though the map leaves strips open
 ramp = box(400, 440, 1720, 1720); inner = Polygon([(985, 745), (1270, 745), (1395, 870), (1395, 1140), (1175, 1140), (1000, 1230), (880, 1075), (840, 930), (965, 890)])
 field = unary_union([base, unary_union([base.intersection(ramp), *stands]).buffer(34).buffer(-34)]).difference(inner.difference(unary_union(stands)))
-field = unary_union([field.buffer(6).buffer(-12).buffer(6), *run]).difference(houses.buffer(.3)).simplify(.5)
+field = unary_union([field.buffer(14).buffer(-20).buffer(6), *run]).difference(houses.buffer(.3)).simplify(.5)
 parts = [p for p in getattr(field, 'geoms', [field]) if p.area > 400]
 out, small = [], 0
 for p in parts:

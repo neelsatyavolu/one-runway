@@ -1,6 +1,6 @@
 // Painted numbers, hold lines and lit signs.
 import { BufferAttribute, BufferGeometry, CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace } from 'three';
-import { CONNECTORS, EDGES, LINES, type Line, NODES, STANDS, airline, edgesAt, facing, leaving, lineNamed, offLine, onLine, pointsFrom } from '../sim/network.ts';
+import { CONNECTORS, EDGES, LINES, NODES, STANDS, airline, edgesAt, facing, leaving, lineNamed, offLine, outward, pointsFrom } from '../sim/network.ts';
 import type { P2 } from '../sim/geom.ts';
 import { patch } from './shared.ts';
 import { SFO } from './site.ts';
@@ -56,8 +56,6 @@ function names(paint: Quads, sheet: Sheet): void {
     paint.flat(at(BESIDE), up, 4.6, 2.6, label(sheet, sides.size > 1 ? `← ${name} →` : sides.has(-1) ? `← ${name}` : `${name} →`, '#17181b', '#dba51c'));
   }
 }
-/** Direction from the runway toward the hold line. */
-const away = (hold: P2, l: Line): P2 => { const s = Math.sign(onLine(l, ...hold)[1]); return [-l.u[1] * s + 0, l.u[0] * s]; };
 /** As painted: 27, 9, 28L over two lines at real ones, here in one. */
 const painted = (end: string): string => end.replace(/^0/, '');
 
@@ -67,8 +65,8 @@ export function marks(anisotropy: number): Mesh[] {
   for (const l of LINES) for (const [end, way] of [[l.high, -1], [l.low, 1]] as const) paint.flat(offLine(l, l.thresholds[end]! + way * 72, 0), [l.u[0] * way, l.u[1] * way], painted(end).length > 2 ? 34 : 24, 19, number(painted(end)));
   const bars = sheet.cell('hold', (c) => { c.fillStyle = '#15161a'; c.fillRect(0, 0, CELL_W, CELL_H); c.fillStyle = '#e0a020'; c.fillRect(0, 34, CELL_W, 8); c.fillRect(0, 50, CELL_W, 8); for (let x = 0; x < CELL_W; x += 25.6) { c.fillRect(x, 4, 13, 8); c.fillRect(x, 19, 13, 8); } });
   for (const c of Object.values(CONNECTORS)) {
-    const l = lineNamed(c.line), n = away(c.hold, l), up: P2 = [-n[0], -n[1]], right: P2 = [-n[1], n[0]];
-    const name = facing(l, c.hold).map(painted).join('-'), off = (r: number, f: number): P2 => [c.hold[0] + Math.abs(l.u[0]) * r + n[0] * f, c.hold[1] + Math.abs(l.u[1]) * r + n[1] * f];
+    const l = lineNamed(c.line), n = outward(c), up: P2 = [-n[0], -n[1]], right: P2 = [-n[1], n[0]], way = Math.sign(right[0] * Math.abs(l.u[0]) + right[1] * Math.abs(l.u[1]));
+    const name = facing(l, c.hold).map(painted).join('-'), off = (r: number, f: number): P2 => [c.hold[0] + right[0] * way * r + n[0] * f, c.hold[1] + right[1] * way * r + n[1] * f];
     paint.flat(c.hold, up, 27, 2.3, bars);
     paint.flat(off(0, 5), up, 5.4, 2.2, label(sheet, name, WHITE, '#a3181c'));
     for (const side of [-1, 1]) {

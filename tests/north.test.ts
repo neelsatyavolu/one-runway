@@ -8,7 +8,7 @@ beforeAll(async () => { m = await load(); }, 30000);
 
 group('the north side', () => {
   it('sends its flights over the 28s, parks what lands, and every pilot stopped at a line says so', () => {
-    const w = new m.World({ ...m.SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, 7), a = new m.Autopilot(w), over = new Set<string>(), parked = new Set<string>(), left = new Set<string>(), mute = new Map<string, number>(), silent = new Set<string>();
+    const w = new m.World({ ...m.SCENARIOS[1]!, minutes: Infinity, lives: Infinity }, 10), a = new m.Autopilot(w), over = new Set<string>(), parked = new Set<string>(), left = new Set<string>(), mute = new Map<string, number>(), silent = new Set<string>();
     while (w.time < 2100) {
       w.step(); a.step(); if (w.over) w.keepOn();
       for (const p of w.planes) {
@@ -31,4 +31,15 @@ group('the gates', () => {
       expect(new Set(w.planes.map((p) => p.id)).size).toBe(held.length);
     }
   }, 30000);
+});
+
+group('long flights to 28L', () => {
+  it('can go round the south end of the 1s by L, over no runway, or straight over both', async () => {
+    const { pushPlan } = await import('../src/sim/pushback.ts');
+    for (const gate of ['A10', 'A6', 'G9', 'G2']) {
+      const w = new m.World({ ...m.SCENARIOS[1]!, parked: 0 }), p = w.newPlane('EVA27', 'EVA', 'b77w', false, gate, 0); p.city = 'Taipei'; w.addAtGate(p);
+      const push = pushPlan(w, p)!, ways = w.departureChoices(p, push.node, push.heading).map((c) => c.route);
+      expect(ways.some((r) => r.via.includes('L') && !r.crosses), gate).toBe(true); expect(ways.some((r) => r.crosses), gate).toBe(true);
+    }
+  });
 });

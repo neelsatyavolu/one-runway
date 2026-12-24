@@ -4,10 +4,11 @@ import json, os, sys
 from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 HERE = os.path.dirname(os.path.abspath(__file__)); PATH = os.path.join(HERE, '../data/ksan/airfield.json')
-HALF = 12.5  # metres of pavement on each side of a line
+HALF = 13.5  # metres of pavement on each side of a line
 air = json.load(open(PATH)); mapped = air['pavement'][:air.get('mapped', len(air['pavement']))]
 old = unary_union([Polygon(p).buffer(0) for p in mapped if len(p) > 3]).buffer(.8).buffer(-.8)
-strips = unary_union([LineString(l).buffer(HALF) for l in json.load(open(sys.argv[1] + '/lines.json'))['taxi'] if len(l) > 1])
+lines = json.load(open(sys.argv[1] + '/lines.json'))
+strips = unary_union([LineString(l).buffer(w, cap_style=c) for name, w, c in (('taxi', HALF, 1), ('stands', 8, 2)) for l in lines[name] if len(l) > 1])
 runway = box(-5, -30.5, air['length'] + 5, 30.5)
 # with the runway in, so no sliver is left between it and a turn; inside corners come out round
 new = unary_union([old, strips, runway]).buffer(15).buffer(-15).difference(unary_union([old.buffer(-.5), runway]))

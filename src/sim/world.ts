@@ -13,7 +13,7 @@ import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
 import { Lookout } from './lookout.ts';
-import { committed, holdFor, inFront, offInTime } from './entry.ts';
+import { committed, holdFor, inFront, offInTime, steerOn } from './entry.ts';
 import { longHaul } from './range.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
@@ -315,7 +315,11 @@ export class World {
       const crossing = !!s.crossing;
       if (!crossing && !this.longEnough(p, s.at)) continue;
       const label = crossing ? `${many ? `${s.end} at ` : ''}${s.at} · ${far ? 'long haul' : 'full length'}` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
-      out.push(...choices({ from, heading, to: holdNode(s.at), span: p.type.span, crossing: crossing || over }, label, crossing || i === 0 && !many ? 2 : 1));
+      const search = { from, heading, to: holdNode(s.at), span: p.type.span, crossing: crossing || over };
+      const found = choices(search, label, crossing || i === 0 && !many ? 2 : 1);
+      // the way round that crosses nothing is always on offer beside the ones over the runways
+      const round = crossing ? choices({ ...search, crossing: false }, label, 1).filter((c) => found.every((f) => f.id !== c.id)) : [];
+      out.push(...[...found, ...round].sort((a, b) => a.route.length - b.route.length));
     }
     return out.slice(0, 4);
   }
@@ -433,25 +437,24 @@ export class World {
     const c = this.holdingAt(p)!, l = lineOf(p.rwy), entry = c.entries[p.rwy]!;
     const far: P2 = offLine(l, direction(p.rwy) === -1 ? -1500 : l.length + 1500, 0);
     const rear = tailLength(p);
-    const old = p.drive!; this.atHold.set(p, old);
+    const old = p.drive!; this.atHold.set(p.id, old);
     const behind = old.spans.filter((b) => b.to > old.s - rear).map((b) => ({ id: b.id, from: b.from - old.s, to: b.to - old.s }));
     const a: P2 = [p.x, p.z];
-    const w = plain([a, c.hold, ...entry, far]);
-    const u = [a, c.hold, ...entry].slice(1).reduce((n, q, i, all) => n + dist(i ? all[i - 1]! : a, q), 0);
-    const drive = makeDrive({ ...w, spans: behind }, { radius: 26, zones: [{ from: u + 12, to: 1e9, speed: 400 }] });
+    const { points, straight: u } = steerOn(p, [a, c.hold, ...entry, far]);
+    const drive = makeDrive({ ...plain(points), spans: behind }, { radius: 26, zones: [{ from: u + 4, to: 1e9, speed: 400 }] });
     setDrive(p, drive, this.blocks);
     drive.clearTo = Infinity;
-    p.lineupSpot = drive.path.sOf(u) + p.type.wheelbase * 1.1 + 12;
+    p.lineupSpot = drive.path.sOf(u) + 18;
     drive.stopAt = p.lineupSpot;
     p.holdPosition = false;
     this.goingOn = [...this.goingOn.filter((q) => q.phase === 'entering'), p];
     this.enter(p, 'entering');
   }
-  private readonly atHold = new WeakMap<Plane, Drive>();
+  private readonly atHold = new Map<string, Drive>();
   /** False when it is already on its way: then it lines up and waits. */
   cancelTakeoff(p: Plane): boolean {
     p.takeoff = false; p.hustle = false;
-    const d = p.drive!, before = this.atHold.get(p);
+    const d = p.drive!, before = this.atHold.get(p.id);
     if (p.phase === 'entering' && !committed(p) && before) { p.v = 0; setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
     if (p.phase === 'entering') d.stopAt = Math.max(p.lineupSpot, d.s + (p.v * p.v) / 1.6);
     return p.phase === 'lined';
@@ -794,7 +797,7 @@ export class World {
   private leaveScene(): void {
     for (const p of [...this.planes].reverse()) {
       if (p.phase === 'parked') this.traffic.turnedAround(p);
-      else if (p.phase === 'climb' && Math.hypot(p.x - RUNWAY.length / 2, p.z) > 15000) { this.track(p, false); this.planes.splice(this.planes.indexOf(p), 1); }
+      else if (p.phase === 'climb' && Math.hypot(p.x - RUNWAY.length / 2, p.z) > 15000) { this.track(p, false); this.atHold.delete(p.id); this.planes.splice(this.planes.indexOf(p), 1); }
     }
   }
 

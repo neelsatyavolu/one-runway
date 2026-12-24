@@ -35,7 +35,7 @@ const FEW = 3;
 const LEAD = 420;
 
 /** The day's flights one way, from a time of day on and round to it again. */
-class Queue {
+export class Queue {
   private readonly list: readonly Flight[]; private readonly gone = new Map<Flight, number>();
   constructor(arrivals: boolean, from: number) { const all = FLIGHTS.filter((f) => f.arrival === arrivals); this.list = [...all.filter((f) => f.at >= from), ...all.filter((f) => f.at < from)]; }
   /** The next one that fits, and takes it off the list. */

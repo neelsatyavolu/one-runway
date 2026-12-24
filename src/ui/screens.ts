@@ -6,6 +6,7 @@ import { LINES } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
 import { type Settings, best } from '../store.ts';
+import type { About } from '../saved.ts';
 import { h } from './dom.ts';
 import { INK, code } from './ribbon.ts';
 
@@ -13,14 +14,16 @@ const box = () => document.getElementById('screen')!;
 export const clearScreen = (): void => box().replaceChildren();
 const clock = (s: number) => `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 
+const ago = (at: number): string => { const m = Math.round((Date.now() - at) / 60000), d = Math.round(m / 1440); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : d === 1 ? 'yesterday' : `${d} days ago`; };
+
 const credits = `Not affiliated with, or endorsed by, any airline, airport or the FAA. Names and liveries belong to their owners. Not for real-world navigation.`;
 
 /** Another airport is another page: its ground and flights are loaded afresh. */
 function move(to: Code): void { if (to === CODE) return; try { localStorage.setItem(KEPT, to); } catch { /* the address says it as well */ } location.assign(to === 'ksfo' ? '?airport=sfo' : '?airport=san'); }
-export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, showCredits: () => void, slow = false): void {
+export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, saved: { about: About; go: () => void } | null, showCredits: () => void, slow = false): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
-  const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
-  const fresh = !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
+  const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), ...(saved ? [h('p.fine', {}, 'A new open shift takes the place of the one you saved.')] : []), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
+  const fresh = !saved && !SCENARIOS.some((s) => best(s.id)), row = (s: Scenario) => h(fresh && s.id === 'first-light' ? 'button.shift.begin' : 'button.shift', { type: 'button', onclick: s.id === 'open-shift' ? () => { own.hidden = !own.hidden; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); } : () => start(s) }, h('b', {}, s.name), h('span', {}, s.minutes < 100 ? `${s.line}. ${s.minutes}\u00a0min or more` : s.line), h('span.best.code', {}, fresh && s.id === 'first-light' ? 'Start here' : s.id !== 'open-shift' && best(s.id) ? String(best(s.id)) : ''));
   const order = (s: Scenario) => (s.id === 'first-light' ? 0 : s.id === 'open-shift' ? 1 : 2); // the endless one straight after the lesson
   box().replaceChildren(h('div.title', {},
     h('div', {}, h('h1', {}, 'One', h('br'), 'Runway'),
@@ -28,6 +31,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
       ...(slow ? [h('p.fine.slow', {}, 'Your browser is drawing without your graphics card, so you get the airport as a flat map. For 3D, turn on graphics (hardware) acceleration in the browser’s settings and restart it.')] : []),
       h('p.fine', {}, credits, ' ', h('button.link', { type: 'button', onclick: showCredits }, 'Credits and licences'))),
     h('div.shifts', {}, h('div.places', { role: 'group', 'aria-label': 'Airport' }, ...AIRPORTS.map((a) => h('button', { type: 'button', 'aria-pressed': String(a.code === CODE), onclick: () => move(a.code) }, h('b', {}, a.city), h('span', {}, a.field)))), h('h2', {}, 'Choose a shift'),
+      ...(saved ? [h('button.shift.begin', { type: 'button', onclick: saved.go }, h('b', {}, 'Continue'), h('span', {}, `Your open shift at ${clock(saved.about.clock)}, saved ${ago(saved.about.at)}`), h('span.best.code', {}, String(Math.round(saved.about.score))))] : []),
       ...[...SCENARIOS].sort((a, b) => order(a) - order(b)).flatMap((s) => (s.id === 'open-shift' ? [row(s), own] : [row(s)])),
       h('button.shift', { type: 'button', onclick: () => { panel.hidden = !panel.hidden; } }, h('b', {}, 'Settings')), panel)));
 }
@@ -35,7 +39,7 @@ export function title(settings: Settings, change: (s: Partial<Settings>) => void
 function ownRows(now: OpenShift, change: (o: OpenShift) => void): HTMLElement[] {
   let o = now; const top = h('span.code', {}), show = () => { const n = best(openShift(o).slot!); top.textContent = n ? String(n) : 'none yet'; };
   const pick = <K extends keyof OpenShift>(name: string, key: K, all: Record<OpenShift[K], { name: string }>) => h('label', {}, name, h('select', { onchange: (e: Event) => { o = { ...o, [key]: (e.target as HTMLSelectElement).value }; change(o); show(); } }, ...(Object.keys(all) as OpenShift[K][]).map((k) => h('option', { value: k, selected: k === o[key] }, all[k].name))));
-  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top), h('p.fine', {}, 'It never ends by itself: play through the day, the night and the next morning, and stop when you like.')];
+  show(); return [pick('Traffic', 'traffic', TRAFFIC), pick('Sky', 'sky', SKY), pick('Time of day', 'hour', HOUR), h('label', {}, 'Your best with this traffic', top), h('p.fine', {}, 'It never ends by itself: play through the day, the night and the next morning. It is saved as you go, so you can stop and continue another day.')];
 }
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
   const slider = (name: string, key: 'volume' | 'voice') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
@@ -44,14 +48,17 @@ function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLE
   return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), h('label', {}, 'Graphics', quality), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
 }
 
-export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void): void {
+export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void, putAway: (() => void) | null): void {
   const keys: [string, string][] = matchMedia('(pointer: coarse) and (hover: none)').matches ? [['Drag', 'Move over the airport'], ['Two fingers', 'Slide to turn and tilt, pinch to zoom'], ['Tap', 'Choose a plane'], ['Double tap', 'Fly there']] : [['Drag', 'Move over the airport'], ['Two fingers', 'Slide to turn and tilt, pinch to zoom'], ['Right-drag', 'Turn and tilt, with a mouse'], ['Wheel', 'Zoom to the pointer'], ['Double-click', 'Fly there'], ['W A S D', 'Move. Q E turn, R F zoom, Shift is faster'], ['O T Y U G M C', CODE === 'ksfo' ? 'Airport, tower, terminals 1 and 3, runway, map, follow. I is International' : 'Airport, tower, terminals 1 and 2, runway, map, follow'], ['Shift 1 to 3', 'Your own views'], ['N', 'Next plane waiting on you'], ['Tab', 'Next plane'], ['F6', 'Step into the buttons, Escape to leave'], ['1 to 9', 'Commands, as shown on the card'], ['B', 'Minimaps'], ['L', 'Runway strip'], ['H', 'Hide tags'], [', and .', 'Slower, faster'], ['Space', 'Pause'], ['Esc', 'Close or deselect']];
   const b = h('button.cmd.main', { type: 'button', onclick: resume }, 'Resume');
-  box().replaceChildren(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p', {}, 'Nothing moves until you are back.'),
+  box().replaceChildren(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p.kept', {}, putAway ? 'Your shift is saved. Close the page if you like, and continue it another day.' : 'Nothing moves until you are back.'),
     h('ul.moments', {}, ...keys.map(([k, t]) => h('li', {}, h('span.code', {}, k), t))),
-    h('div.settings', {}, ...settingRows(settings, change)), h('div.row', { style: 'margin-top:16px' }, b, h('button.cmd', { type: 'button', onclick: restart }, 'Restart shift'), h('button.cmd', { type: 'button', onclick: leave }, 'End shift')))));
+    h('div.settings', {}, ...settingRows(settings, change)), h('div.row', { style: 'margin-top:16px' }, b, putAway ? h('button.cmd', { type: 'button', onclick: putAway }, 'Save and leave') : null, h('button.cmd', { type: 'button', onclick: restart }, 'Restart shift'), h('button.cmd', { type: 'button', onclick: leave }, 'End shift')))));
   b.focus();
 }
+
+/** Some private windows keep nothing. */
+export function notKept(): void { const p = document.querySelector('.paused .kept'); if (p) p.textContent = 'This browser would not save the shift, so it ends when you close the page.'; }
 
 export function results(game: Game, record: boolean, on: () => void, again: () => void, leave: () => void, replay: ((at: number) => void) | null): void {
   const w = game.world, s = w.stats, crash = w.over === 'crash';

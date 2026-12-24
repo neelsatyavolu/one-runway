@@ -3,7 +3,7 @@ import { CODE } from './sim/airport.ts';
 import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
 import { Autopilot } from './sim/autopilot.ts';
 import type { P2 } from './sim/geom.ts';
-import { CONNECTORS, called, readOut } from './sim/network.ts';
+import { CONNECTORS, EDGES, called, readOut } from './sim/network.ts';
 import type { Plane } from './sim/plane.ts';
 import { type Choice, type Route, routePoints } from './sim/routes.ts';
 import type { Scenario } from './sim/scenario.ts';
@@ -35,8 +35,8 @@ export class Game {
   get seen(): World { return this.eased.world; }
   onReply: (r: Reply) => void = () => {};
 
-  constructor(scenario: Scenario, demo = false, seed?: number) {
-    this.world = (demo || scenario.assist) && CODE === 'ksan' ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed);
+  constructor(scenario: Scenario, demo = false, seed?: number, saved?: World) {
+    this.world = saved ?? ((demo || scenario.assist) && CODE === 'ksan' ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed));
     this.demo = demo ? new Autopilot(this.world) : null;
     this.eased = new Eased(this.world); this.eased.show(1);
   }
@@ -127,8 +127,8 @@ export class Game {
     });
     const offered = w.taxiChoices(p), best = p.arrival ? null : w.suggested(p, offered), all = [...offered.filter((c) => c.target === best), ...offered.filter((c) => c.target !== best)];
     return all.map((c: Choice) => {
-      // two ways to the same place are told apart by the taxiway only one of them uses
-      const same = all.filter((o) => o !== c && o.label === c.label), own = c.route.via.find((v) => same.length && same.every((o) => !o.route.via.includes(v)));
+      // two ways to the same place are told apart by the longest taxiway only one of them uses
+      const same = all.filter((o) => o !== c && o.label === c.label), long = (v: string) => c.route.legs.reduce((n, l) => n + (EDGES[l.edge]!.via === v ? EDGES[l.edge]!.length : 0), 0), own = c.route.via.filter((v) => same.length && same.every((o) => !o.route.via.includes(v))).sort((a, b) => long(b) - long(a))[0];
       const early = p.arrival && p.phase !== 'taxiIn';
       const over = c.route.via.filter((v) => v.startsWith('cross')).length;
       return {

@@ -6,10 +6,11 @@ import '@fontsource-variable/martian-mono/wdth.css';
 import './ui/style.css';
 import { Game } from './game.ts';
 import { Autopilot } from './sim/autopilot.ts';
-import { STEP } from './sim/world.ts';
+import { STEP, type World } from './sim/world.ts';
 import { MapView } from './render/map2d.ts';
 import { SCENARIOS, type Scenario, scenarioOf } from './sim/scenario.ts';
 import * as store from './store.ts';
+import * as saved from './saved.ts';
 import { choose, settling } from './ui/choose.ts';
 import { Hud } from './ui/hud.ts';
 import { placeFor } from './ui/viewbar.ts';
@@ -34,10 +35,11 @@ sound.set(store.settings().volume, store.settings().voice);
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 const soundSoon = () => setTimeout(() => sound.open(), 1500); // while the title is up
 
-function begin(scenario: Scenario, demo = false): void {
+function begin(scenario: Scenario, demo = false, from?: World): void {
   playing = scenario; // as chosen, before the settings are applied
   const seed = Number(query.get('seed')) || (demo ? 7 : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
-  game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed);
+  if (from) from.scenario = { ...from.scenario, assist: store.settings().autoTaxi };
+  game = new Game({ ...scenario, assist: scenario.assist || store.settings().autoTaxi || demo }, demo, seed, from); savedAt = performance.now();
   ended = false; reach(true); document.body.classList.remove('ended');
   hud = new Hud(game, view, { pause, sound: () => sound.toggle(), muted: sound.muted });
   view.setRoutes(null, []);
@@ -49,6 +51,16 @@ function begin(scenario: Scenario, demo = false): void {
   screens.clearScreen();
   if (scenario.id in LESSONS && (!query.has('test') || query.has('teach'))) coach = new Coach(game, view, () => { coach = null; });
 }
+/** Every so often, and whenever the player stops, the open shift is put away as it stands. */
+const SAVE_EVERY = 60_000;
+let savedAt = 0;
+const save = (): Promise<boolean> => { savedAt = performance.now(); return game && !game.demo && !ended ? saved.keep(game.world) : Promise.resolve(false); };
+/** Goes on with the saved shift: the very same moment, or the same hour and score when the airport has been redrawn since. */
+async function goOn(a: saved.About): Promise<void> {
+  const w = await saved.wake(a);
+  if (w) { begin(a.scenario, false, w); return; }
+  begin({ ...a.scenario, start: a.clock }); Object.assign(game.world, { score: a.score, stats: { ...game.world.stats, ...a.stats } });
+}
 /** Behind the title: Terminal 1's gates just after sunset. */
 const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };
 function title(): void {
@@ -56,10 +68,10 @@ function title(): void {
 }
 function behind(): void { begin({ ...SCENARIOS[1]!, start: 18.4 * 3600, minutes: 1e6 }, true); view.recall?.(TITLE_VIEW); }
 /** The menu can be read, and a shift chosen, before the airport is there. */
-let wanted: Scenario | null = null, progress: [number, string] = [0, 'Opening the tower'];
+let wanted: (() => void | Promise<void>) | null = null, progress: [number, string] = [0, 'Opening the tower'];
 function menu(): void {
-  const start = (s: Scenario) => { if (view) { begin(s); return; } wanted = s; screens.clearScreen(); screens.loading(...progress); };
-  screens.title(store.settings(), change, start, () => screens.sheet('Credits and licences', CREDITS, () => (view ? title() : menu())), noCard);
+  const soon = (go: () => void | Promise<void>) => { if (view) { void go(); return; } wanted = go; screens.clearScreen(); screens.loading(...progress); }, kept = saved.about();
+  screens.title(store.settings(), change, (s) => soon(() => begin(s)), kept && { about: kept, go: () => soon(() => goOn(kept)) }, () => screens.sheet('Credits and licences', CREDITS, () => (view ? title() : menu())), noCard);
 }
 /** While a sheet is up, the keyboard stays out of the controls behind it. */
 function reach(on: boolean): void { for (const id of ['hud', 'labels']) { const e = document.getElementById(id); if (e) e.inert = !on; } }
@@ -68,9 +80,11 @@ function pause(): void {
   game.paused = !game.paused; reach(!game.paused);
   if (!game.paused) { screens.clearScreen(); return; }
   sound.hush();
-  screens.paused(store.settings(), change, pause, () => begin(playing), Number.isFinite(game.world.scenario.minutes) ? title : () => { game.paused = false; game.world.over = 'done'; finish(); });
+  screens.paused(store.settings(), change, pause, () => begin(playing), Number.isFinite(game.world.scenario.minutes) ? title : () => { game.paused = false; game.world.over = 'done'; finish(); }, saved.keeps(game.world) ? () => { void save().then((ok) => { if (ok) title(); else screens.notKept(); }); } : null);
+  if (saved.keeps(game.world)) void save().then((ok) => { if (!ok) screens.notKept(); });
 }
 function finish(): void {
+  if (game.world.over === 'done' && game.world.scenario.id === 'open-shift') void saved.forget();
   ended = true; reach(false); document.body.classList.add('ended');
   best = !game.world.scenario.extended && store.record(game.world.scenario.slot ?? game.world.scenario.id, game.world.score);
   results(best);
@@ -138,6 +152,7 @@ function frame(now: number): void {
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
   sound.update((replay ?? game).world, view.ear, dt, game.paused || (ended && !replay));
   if (game.world.over && !ended && !game.demo) finish();
+  if (now - savedAt > SAVE_EVERY && !game.paused) void save();
 }
 let noCard = false;
 async function open(): Promise<void> {
@@ -151,7 +166,7 @@ async function open(): Promise<void> {
     try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality((query.get('quality') ?? store.settings().quality) as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
     stage.style.opacity = '';
   }
-  if (asked) begin(scenarioOf(asked)); else if (wanted) begin(wanted); else if (document.querySelector('.title, .sheet')) behind(); else title();
+  if (asked) begin(scenarioOf(asked)); else if (wanted) await wanted(); else if (document.querySelector('.title, .sheet')) behind(); else title();
   soundSoon();
   last = performance.now();
   requestAnimationFrame(frame);

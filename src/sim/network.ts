@@ -17,6 +17,10 @@ export interface Connector {
   entries: Partial<Record<RunwayEnd, P2[]>>;
   exits: Partial<Record<RunwayEnd, { path: P2[]; speed: number }>>;
   cross: string | null;
+  /** Where the way over the runway bends, from this hold line on; and the way to each link. */
+  over?: P2[]; way?: Readonly<Record<string, P2[]>>;
+  /** Away from the runway along the taxiway, where that is not straight across. */
+  out?: P2;
   side: 1 | -1; // of its runway: 1 where v points
   line: string;
 }
@@ -90,11 +94,13 @@ const make = (list: Omit<Edge, 'index' | 'length'>[]): Edge[] =>
 export const EDGES: readonly Edge[] = make([
   ...data.edges.map((e) => ({ a: e.a, b: e.b, via: e.via, span: e.span, points: [data.nodes[e.a]!, ...e.bends, data.nodes[e.b]!] })),
   ...Object.values(CONNECTORS).flatMap((c) => c.links.map((l) =>
-    ({ a: `H:${c.id}`, b: l, via: c.id, span: 80, points: [c.hold, data.nodes[l]!] }))),
+    ({ a: `H:${c.id}`, b: l, via: c.id, span: 80, points: [c.hold, ...(c.way?.[l] ?? []), data.nodes[l]!] }))),
   // crossings from hold line to hold line; each pair once
   ...Object.values(CONNECTORS).filter((c) => c.cross && c.side === 1).map((c) =>
-    ({ a: `H:${c.id}`, b: `H:${c.cross}`, via: `cross ${c.id}`, span: 80, points: [c.hold, CONNECTORS[c.cross!]!.hold] })),
+    ({ a: `H:${c.id}`, b: `H:${c.cross}`, via: `cross ${c.id}`, span: 80, points: [c.hold, ...(c.over ?? [...(CONNECTORS[c.cross!]!.over ?? [])].reverse()), CONNECTORS[c.cross!]!.hold] })),
 ]);
+/** Unit vector from the runway out along a connector's taxiway: its hold line is painted square to this. */
+export const outward = (c: Connector): P2 => { if (c.out) return c.out; const { u } = lineNamed(c.line); return [-u[1] * c.side + 0, u[0] * c.side]; };
 export const isCrossing = (e: Edge): boolean => e.via.startsWith('cross');
 
 const around = new Map<string, Edge[]>();
