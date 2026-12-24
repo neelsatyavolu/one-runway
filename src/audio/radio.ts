@@ -1,4 +1,5 @@
 // The radio: recorded voices through a narrow band, with the click and hiss of a transmitter being keyed.
+import { stamped } from '../stamp.ts';
 import { CODE } from '../sim/airport.ts';
 import { type Side, TOWER, pieces, pilotOf } from './phrases.ts';
 
@@ -63,13 +64,13 @@ export class Radio {
     g.gain.setValueAtTime(0, from); g.gain.linearRampToValueAtTime(0.09, from + 0.01); g.gain.exponentialRampToValueAtTime(0.012, from + 0.07); g.gain.setValueAtTime(0.012, to); g.gain.linearRampToValueAtTime(0.1, to + 0.015); g.gain.exponentialRampToValueAtTime(0.0008, to + 0.12);
     s.connect(g).connect(this.input); s.start(from, Math.random() * 3); s.stop(to + 0.14); this.playing.push(s);
   }
-  private cuts(): Promise<Index> { return (this.index ??= fetch(`${VOICES}/index.json`).then((r) => { if (!r.ok) throw new Error(`voices: ${r.status}`); return r.json() as Promise<Index>; }).catch((e) => { this.index = null; throw e; })); }
+  private cuts(): Promise<Index> { return (this.index ??= fetch(stamped(`${VOICES}/index.json`)).then((r) => { if (!r.ok) throw new Error(`voices: ${r.status}`); return r.json() as Promise<Index>; }).catch((e) => { this.index = null; throw e; })); }
   private voice(name: string): Promise<AudioBuffer | null> { return this.file(`${VOICES}/${name}.mp3`); }
   private flight(id: string): Promise<AudioBuffer | null> { return this.file(`${VOICES}/flights/${id}.mp3`); }
   /** Unpacked at the 24 kHz they were recorded in, half the memory of the speakers' own rate, and only the last few used are kept. */
   private file(path: string): Promise<AudioBuffer | null> {
     const was = this.files.get(path); if (was) { this.files.delete(path); this.files.set(path, was); return was; }
-    const got = fetch(path).then(async (r) => (r.ok ? await new OfflineAudioContext(1, 1, 24000).decodeAudioData(await r.arrayBuffer()) : null)).catch(() => { this.files.delete(path); return null; });
+    const got = fetch(stamped(path)).then(async (r) => (r.ok ? await new OfflineAudioContext(1, 1, 24000).decodeAudioData(await r.arrayBuffer()) : null)).catch(() => { this.files.delete(path); return null; });
     this.files.set(path, got);
     for (const [flights, most] of [[true, 60], [false, 4]] as const) { const kind = [...this.files.keys()].filter((k) => k.includes('/flights/') === flights); for (const old of kind.slice(0, Math.max(0, kind.length - most))) this.files.delete(old); }
     return got;

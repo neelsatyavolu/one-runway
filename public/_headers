@@ -4,15 +4,18 @@
   X-Frame-Options: SAMEORIGIN
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
-/sounds/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
-/voices/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
-/models/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+# asked for with a mark of what is in them: src/stamp.ts
 /world/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
-/voices-sfo/*
-  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
 /world-sfo/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/models/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/liveries/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/sounds/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/voices/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/voices-sfo/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000

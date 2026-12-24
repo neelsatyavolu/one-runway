@@ -1,4 +1,5 @@
 // Field recordings, cut into loops by tools/sounds.py, and one plane's engines made from them.
+import { stamped } from '../stamp.ts';
 const NAMES = ['idle', 'front', 'rear', 'busfront', 'busrear', 'bigfront', 'bigrear', 'approach', 'field', 'road', 'water', 'wind', 'room', 'tyre', 'gulls', 'beep'] as const, LATER = ['night'] as const;
 export type Sample = (typeof NAMES)[number] | (typeof LATER)[number];
 /** Every loop is repeated for this many seconds at both ends of its file. */
@@ -14,7 +15,7 @@ export class Samples {
   constructor(c: AudioContext) { for (const n of NAMES) this.load(c, n); }
   private load(c: AudioContext, n: Sample): void {
     this.asked.add(n);
-    void fetch(`${import.meta.env.BASE_URL}sounds/${n}.mp3`).then((r) => { if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); }).then((b) => c.decodeAudioData(b)).then((b) => { this.all.set(n, b); }).catch((e: unknown) => console.warn('A sound did not load', e));
+    void fetch(stamped(`${import.meta.env.BASE_URL}sounds/${n}.mp3`)).then((r) => { if (!r.ok) throw new Error(`${n}: ${r.status}`); return r.arrayBuffer(); }).then((b) => c.decodeAudioData(b)).then((b) => { this.all.set(n, b); }).catch((e: unknown) => console.warn('A sound did not load', e));
   }
   get(n: Sample): AudioBuffer | undefined { return this.all.get(n); }
   /** Plays a loop from a random place; null until it has loaded, which for some begins with the first time it is wanted. */
