@@ -1,6 +1,7 @@
 // The 3D airport. Draws a Game; never changes it.
 import { freeze } from './quiet.ts';
 import { FieldPaint, fetchPaint } from './paintSfo.ts';
+import { shareAll } from './share.ts';
 import { Structures, fetchStructures } from './structures.ts';
 import { type CarParks, carParks } from './carParks.ts';
 import { boulders } from './bank.ts';
@@ -135,7 +136,7 @@ export class Airport implements View {
     await rest(); a.scatters = [...homes(estate, height, share(0.5, 1)), ...boats, ...lotsIn.cars, ...(SFO ? stores(things.stores ?? [], height, share(0.4, 1)) : []), ...(SFO ? [...grove(things.grove ?? [], height, share(0.6, 1)), boulders(things.banks ?? [], height, share(0.5, 1))] : [hedges(bushes, height, share(0.5, 1))]), ...trees([...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1)), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); const posts = lampPosts(lamps); a.scatters.push(posts); a.scene.add(posts.group);
     a.sailing = new Sailing(); a.scene.add(a.sailing.group); for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) freeze(o);
-    a.scene.updateMatrixWorld(); a.parcels = [mesh, ...a.scene.children.filter((o) => !movers.has(o) && o !== mesh && o !== a.sailing!.group && o !== a.routes.group).flatMap((o) => { const l: Mesh[] = []; o.traverse((m) => { if ('isMesh' in m) l.push(m as Mesh); }); return l; })].flatMap((m) => Parcel.of(m, m === mesh ? 1 : 3) ?? []);
+    shareAll(a.scene); a.scene.updateMatrixWorld(); a.parcels = [mesh, ...a.scene.children.filter((o) => !movers.has(o) && o !== mesh && o !== a.sailing!.group && o !== a.routes.group).flatMap((o) => { const l: Mesh[] = []; o.traverse((m) => { if ('isMesh' in m) l.push(m as Mesh); }); return l; })].flatMap((m) => Parcel.of(m, m === mesh ? 1 : 3) ?? []);
     const deckLamps = Array.from({ length: (lots.lamps?.length ?? 0) / 3 }, (_, i) => [lots.lamps![i * 3]! / 10, lots.lamps![i * 3 + 1]! / 10, lots.lamps![i * 3 + 2]! / 10] as [number, number, number]);
     a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
