@@ -6,7 +6,11 @@ import { patch } from './shared.ts';
 import { SFO } from './site.ts';
 import { Builder } from './solids.ts';
 
-const CELL_W = 256, CELL_H = 64, COLUMNS = 8, ROWS = SFO ? 48 : 24;
+const CELL_W = 256, CELL_H = 64, COLUMNS = 8, ROWS = SFO ? 16 : 24;
+/** San Francisco's signs as surveyed (tools/flightline/structures.py): place, the way they face, what sort, and what they say. */
+const SIGNS = SFO ? (await import('../../data/ksfo/signs.json', { with: { type: 'json' } })).default as unknown as readonly (readonly [number, number, number, number, string])[] : [];
+/** An order, where you are, where to turn, how far is left: letters, board and rim. */
+const SORTS = [['#f2f0e8', '#b3161b', '#f2f0e8'], ['#f4c31c', '#101113', '#f4c31c'], ['#101113', '#f0bd1a', '#101113'], ['#f2f0e8', '#101113', '#101113']] as const, TALL = 1.05;
 class Sheet {
   readonly canvas = document.createElement('canvas'); private readonly c: CanvasRenderingContext2D; private n = 0; private readonly known = new Map<string, number[]>();
   constructor() { this.canvas.width = CELL_W * COLUMNS; this.canvas.height = CELL_H * ROWS; this.c = this.canvas.getContext('2d')!; }
@@ -43,6 +47,15 @@ class Quads {
   }
   build(): BufferGeometry { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('normal', new BufferAttribute(new Float32Array(this.n), 3)); return g; }
 }
+/** Boards at their surveyed places, each as wide as its words. */
+function surveyed(signs: Quads, posts: Builder, sheet: Sheet): void {
+  for (const [x, z, h, sort, text] of SIGNS) {
+    const wide = Math.max(1.4, text.length * 0.42 + 0.6), px = Math.min(CELL_W, Math.round((wide / TALL) * CELL_H)), [ink, board, rim] = SORTS[sort]!, face: P2 = [Math.cos(h), Math.sin(h)];
+    const [u0, v0, , v1] = sheet.cell(`${sort}|${text}`, (c) => { c.fillStyle = board; c.fillRect(0, 0, px, CELL_H); c.strokeStyle = rim; c.lineWidth = 3; c.strokeRect(4.5, 4.5, px - 9, CELL_H - 9); c.fillStyle = ink; c.font = FACE; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, px / 2, CELL_H / 2 + 3, px - 18); });
+    signs.stand([x + face[0] * 0.13, z + face[1] * 0.13], face, 0.35, wide, TALL, [u0!, v0!, u0! + (px - 2) / (CELL_W * COLUMNS), v1!]);
+    posts.box(x, 0.3, z, wide + 0.12, TALL + 0.1, 0.24, [0.13, 0.135, 0.14], h + Math.PI / 2); for (const s of [-0.36, 0.36]) posts.box(x - face[1] * s * wide, 0, z + face[0] * s * wide, 0.09, 0.3, 0.09, [0.3, 0.3, 0.31], h);
+  }
+}
 const NAMED = /^[A-Z]\d*$/, BEFORE = 44, BESIDE = 3.4;
 /** Painted before a junction: the taxiway you are on, left of the line, and the one ahead with its way to turn. */
 function names(paint: Quads, sheet: Sheet): void {
@@ -64,11 +77,11 @@ export function marks(anisotropy: number): Mesh[] {
   const number = (t: string) => sheet.cell(`rwy${t}`, (c) => { c.fillStyle = WHITE; c.font = big; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(CELL_W / 2, CELL_H / 2 + 4); c.scale(3.1, 1); c.fillText(t, 0, 0); c.restore(); });
   if (!SFO) for (const l of LINES) for (const [end, way] of [[l.high, -1], [l.low, 1]] as const) paint.flat(offLine(l, l.thresholds[end]! + way * 72, 0), [l.u[0] * way, l.u[1] * way], painted(end).length > 2 ? 34 : 24, 19, number(painted(end)));
   const bars = sheet.cell('hold', (c) => { c.fillStyle = '#15161a'; c.fillRect(0, 0, CELL_W, CELL_H); c.fillStyle = '#e0a020'; c.fillRect(0, 34, CELL_W, 8); c.fillRect(0, 50, CELL_W, 8); for (let x = 0; x < CELL_W; x += 25.6) { c.fillRect(x, 4, 13, 8); c.fillRect(x, 19, 13, 8); } });
-  for (const c of Object.values(CONNECTORS)) {
+  if (SFO) surveyed(signs, posts, sheet); else for (const c of Object.values(CONNECTORS)) {
     const l = lineNamed(c.line), n = outward(c), up: P2 = [-n[0], -n[1]], right: P2 = [-n[1], n[0]], way = Math.sign(right[0] * Math.abs(l.u[0]) + right[1] * Math.abs(l.u[1]));
     const name = facing(l, c.hold).map(painted).join('-'), off = (r: number, f: number): P2 => [c.hold[0] + right[0] * way * r + n[0] * f, c.hold[1] + right[1] * way * r + n[1] * f];
-    if (!SFO) paint.flat(c.hold, up, 27, 2.3, bars);
-    if (!SFO) paint.flat(off(0, 5), up, 5.4, 2.2, label(sheet, name, WHITE, '#a3181c'));
+    paint.flat(c.hold, up, 27, 2.3, bars);
+    paint.flat(off(0, 5), up, 5.4, 2.2, label(sheet, name, WHITE, '#a3181c'));
     for (const side of [-1, 1]) {
       const at = off(side * 21, 1.5), h = Math.atan2(right[1], right[0]), id = c.id.replace(/\..*/, '');
       signs.stand(at, n, 0.35, 3.4, 1.05, label(sheet, name, '#fff', '#b3161b'));

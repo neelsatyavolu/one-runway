@@ -126,3 +126,7 @@ json.dump([[round(x, 1), round(h, 1), round(z, 1)] for (x, _, z), h in zip(q[k].
 
 jets = json.load(open(BUILT + '/vectors.json'))['jet_bridges']; hub, cab = there([j['pivot'] for j in jets]), there([j['cab'] for j in jets]); face = np.array([j['facing'] for j in jets]) @ TURN.T
 json.dump([{'gate': j['gate'], 'hub': np.round(hub[i], 1).tolist(), 'cab': np.round(cab[i], 1).tolist(), 'face': round(float(np.arctan2(face[i, 1], face[i, 0])), 2)} for i, j in enumerate(jets) if hub[i, 0] > AREA[0]], open(DATA + '/bridges.json', 'w'), separators=(',', ':'))
+
+# the airfield's signs: x, z, the way they face, kind, text
+signs = json.load(open(BUILT + '/vectors.json'))['signs']; q = there([s['pos'] for s in signs]); a = np.radians([s['heading'] for s in signs]); face = np.stack([np.sin(a), -np.cos(a)], 1) @ TURN.T
+json.dump([[round(float(p[0]), 1), round(float(p[2]), 1), round(float(np.arctan2(f[1], f[0])), 2), ['mandatory', 'location', 'direction', 'distance'].index(s['kind']), s['text']] for s, p, f in zip(signs, q, face) if p[0] > AREA[0]], open(DATA + '/signs.json', 'w'), ensure_ascii=False, separators=(',', ':')); print(len(signs), 'signs')
