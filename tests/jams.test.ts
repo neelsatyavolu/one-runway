@@ -24,6 +24,19 @@ group('nobody stands still for good', () => {
   }, 60000);
 });
 
+group('squeezing by', () => {
+  it('passes the plane it stood nose to nose with, but still brakes for any other', () => {
+    const w = new m.World({ ...m.SCENARIOS[1]!, lives: Infinity }, 1), a = new m.Autopilot(w); let p: ReturnType<typeof w.plane>;
+    while (!(p = w.planes.find((q) => q.phase === 'taxiOut' && q.v > 4 && q.drive!.path.length - q.drive!.s > 300)) && w.time < 1500) { w.step(); a.step(); }
+    const [old, other] = w.planes.filter((q) => q.phase === 'gate'), faced = (w as unknown as { lookout: { faced: Map<string, { by: string; t: number }> } }).lookout.faced;
+    const ahead = (q: typeof old, by: number) => { const at = p!.drive!.path.at(p!.drive!.s + by); Object.assign(q!, { x: at.x, z: at.z, phase: 'ready', drive: null, delay: 1e9 }); };
+    for (const q of w.planes) if (q !== p && q.phase !== 'gate') q.x += 1e5; // nobody else about
+    ahead(old, 15); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBe(old!.id);
+    faced.set(p!.id, { by: old!.id, t: 99 }); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBeNull();
+    ahead(other, 15); for (let i = 0; i < 4; i++) w.step(); expect(p!.drive!.brakeFor).toBe(other!.id);
+  }, 30000);
+});
+
 group('callsigns', () => {
   it('stay real when an airline has one flight a day and the plane at the gate already is it', async () => {
     const { STANDS } = await import('../src/sim/network.ts'), w = new m.World(m.SCENARIOS[1]!, 3), used = new Set(w.planes.map((p) => p.stand)), stand = Object.values(STANDS).find((s) => s.span >= 61 && !used.has(s.id))!;

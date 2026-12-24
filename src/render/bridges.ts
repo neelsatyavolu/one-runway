@@ -94,7 +94,7 @@ function signs(list: readonly Bridge[]): Mesh {
 }
 
 /** Metres from its root to the far end, stretched out. */
-const REACH = 38;
+const REACH = 38; // what `Sight` calls tall: its ball is 0.6 of that, plus 2 m. The swing to the side of the stop, and the cab
 type Part = 'hub' | 'near' | 'far' | 'cab' | 'posts' | 'bogie' | 'stair';
 export class JetBridges {
   readonly group = new Group();
@@ -131,7 +131,7 @@ export class JetBridges {
   private pose(k: Bridge, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
     const s = STANDS[k.stand]!, d: P2 = [Math.cos(s.heading), Math.sin(s.heading)], P = this.parts, at = (x: number, y: number, z: number) => new Vector3(x, y, z);
     k.out = clamp(k.out + (p ? dt / 14 : -dt / 10), 0, 1); if (p) k.door = doorOf(p);
-    if (!sees(k.root[0], k.root[1], REACH)) return false;
+    if (!sees((k.root[0] + s.stop[0]) / 2, (k.root[1] + s.stop[1]) / 2, REACH + Math.hypot(k.root[0] - s.stop[0], k.root[1] - s.stop[1]))) return false;
     const t = k.out * k.out * (3 - 2 * k.out), g = k.door, reach = g.side + 2.35;
     const root = at(k.root[0], FLOOR + 1.5, k.root[1]), tip = at(lerp(k.rest[0], s.stop[0] - d[0] * g.back + d[1] * reach, t), lerp(4.6, g.sill + 1.6, t), lerp(k.rest[1], s.stop[1] - d[1] * g.back - d[0] * reach, t));
     const L = root.distanceTo(tip), yaw = Math.atan2(root.z - tip.z, tip.x - root.x);

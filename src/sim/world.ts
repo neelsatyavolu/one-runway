@@ -12,6 +12,7 @@ import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY,
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
+import { Lookout } from './lookout.ts';
 import { committed, holdFor, inFront, offInTime } from './entry.ts';
 import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
@@ -26,8 +27,6 @@ export const STEP = 1 / 20;
 const AT_LINE = 1.5;
 /** Metres before the threshold at which the runway has to be clear, whoever is just leaving it: about 45 ft up. */
 const LAST_LOOK = 230;
-/** Seconds two planes stand nose to nose before one squeezes by. */
-const PATIENT = 25;
 /** A plane has left the runway once its tail is this far from the centreline. */
 const CLEAR_OF_RUNWAY = 52;
 /** Metres a departure must be ahead before the next plane may use the runway: 6,000 ft. */
@@ -534,20 +533,9 @@ export class World {
     this.note('switch', [], `Runway ${next} is open`, bonus);
   }
 
-  /** Takes the ground ahead, and looks out for whoever is standing in the way of it. */
-  private lookAhead(p: Plane, tick: number): void {
-    if (tick % 4 !== 0 && p.v <= 15) return;
-    reserve(p, { blocks: this.blocks, claims: this.claims, kept: this.kept });
-    p.drive!.brakeFor = p.v < 15 ? bumps(p, this.planes, (p.v * p.v) / 1.7 + 4) : null;
-    const q = p.drive!.brakeFor ? this.plane(p.drive!.brakeFor) : undefined; if (!q) { this.faced.delete(p.id); return; }
-    p.blockedBy = q.id;
-    // two that wait for each other would stand there for good: after a while one squeezes by, the arrival if both could
-    const t = this.faced.get(p.id) ?? 0; if (t > PATIENT) { p.drive!.brakeFor = null; return; }
-    if (p.v < 0.1 && q.v < 0.1 && q.blockedBy === p.id && (q.drive?.brakeFor !== p.id || p.arrival && !q.arrival || p.arrival === q.arrival && p.id < q.id)) this.faced.set(p.id, t + STEP * 4);
-  }
-  private readonly faced = new Map<string, number>(); // how long each has stood nose to nose
+  private readonly lookout = new Lookout(this);
   private ground(p: Plane, tick: number, options: Parameters<typeof roll>[2] = {}): void {
-    this.lookAhead(p, tick);
+    this.lookout.look(p, tick);
     roll(p, STEP, options);
     p.power = spool(p.power, p.v < 0.5 && !p.holdPosition ? 0.09 : 0.075, STEP);
   }
@@ -692,7 +680,7 @@ export class World {
     const free = this.time - p.touchdown! > 1.6;
     // no harder braking than it takes to make the exit, and no rolling along slower than needed
     const natural = p.v > 36 ? slowing(p.type, p.mass, air, p.reverse > 0.3) : 0.12;
-    this.lookAhead(p, tick);
+    this.lookout.look(p, tick);
     const before = p.v;
     roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) : 0.95, accel: p.v < 9 ? 0.5 : 0 });
     if (free && before > 36) p.v = Math.max(34, Math.min(p.v, before - natural * STEP));

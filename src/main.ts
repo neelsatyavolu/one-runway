@@ -147,7 +147,7 @@ async function open(): Promise<void> {
     const tell = (done: number, what: string) => { progress = [done, what]; if (wanted || asked) screens.loading(done, what); };
     if (asked) tell(...progress); else menu();
     stage.style.opacity = '0';
-    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality(q as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
+    try { view = await Airport.create(stage, q === 'auto' ? 'high' : (q as 'high'), tell); (view as Airport).setQuality((query.get('quality') ?? store.settings().quality) as 'auto'); } catch (e) { console.warn('3D is not available, using the map', e); view = new MapView(stage); }
     stage.style.opacity = '';
   }
   if (asked) begin(scenarioOf(asked)); else if (wanted) begin(wanted); else if (document.querySelector('.title, .sheet')) behind(); else title();
