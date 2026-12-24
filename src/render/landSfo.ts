@@ -100,7 +100,7 @@ export const SFO_COLOR = /* glsl */ `
         vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
         asphalt *= 1. - step(.72, hash12(vec2(bit, cr.y + 40.))) * (1. - smoothstep(.02, .05 + fwidth(p.x), abs(cr.x - where))) * .38 * shown(.5);
         asphalt *= 1. - .22 * exp(-pow(taxi / 3., 2.));
-        if (leaf > 0.) { float scuff = texture2D(uNoise, p / 7.9).b * .6 + texture2D(uNoise, p / 1.3).r * .4; asphalt = mix(asphalt, mix(vec3(.07, .168, .1) * (1. + n2 * .3) * gGrain.r, asphalt, mix(smoothstep(.55, .85, scuff), .18, smoothstep(.1, .6, wide)) * .6), leaf); }
+        if (leaf > 0.) { float scuff = texture2D(uNoise, p / 7.9).b * .6 + texture2D(uNoise, p / 1.3).r * .4; asphalt = mix(asphalt, mix(vec3(.077, .147, .088) * (1. + n2 * .3) * gGrain.r, asphalt, mix(smoothstep(.55, .85, scuff), .18, smoothstep(.1, .6, wide)) * .6), leaf); }
       }
       vec3 k = mix(asphalt, concrete, ramp);
       if (runway > 0.) {

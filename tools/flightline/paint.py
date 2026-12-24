@@ -8,14 +8,14 @@ from mapbox_earcut import triangulate_float64 as earcut
 from concurrent.futures import ProcessPoolExecutor
 from ground import DATA, GAME, ours, pieces
 TILE, FINE = 256, 32
-COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue']  # painted in this order
+COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue', 'ground_road']  # painted in this order, but for the service roads' own surface, which lies under it all
 
 def shapes(name):
     out = []
-    for m, at, _, ix, _ in pieces('markings'):
+    for m, at, _, ix, _ in pieces('pavement' if name == 'ground_road' else 'markings'):
         if m == name: t = at[ix]; out.append(shapely.polygons(np.concatenate([t, t[:, :1]], 1)))
     g = np.concatenate(out); g = g[shapely.area(g) > 1e-4]; b = shapely.bounds(g); cell = np.floor((b[:, :2] + b[:, 2:]) / 2 / TILE).astype(int); parts = []
-    for c in np.unique(cell, axis=0): parts += [(tuple(c), p) for p in shapely.get_parts(shapely.simplify(shapely.union_all(g[(cell == c).all(1)], grid_size=.004).buffer(0), .03)) if p.area > .03 and p.area / p.length > .02]
+    for c in np.unique(cell, axis=0): parts += [(tuple(c), p) for p in shapely.get_parts(shapely.simplify(shapely.union_all(g[(cell == c).all(1)], grid_size=.004).buffer(0), .15 if name == 'ground_road' else .03)) if p.area > .03 and p.area / p.length > .02]
     return name, parts
 
 def cuts(p):
@@ -83,7 +83,7 @@ if __name__ == '__main__':
             mid = shapely.points([p.representative_point().coords[0] for _, p in parts]); out = np.zeros(len(parts), bool); out[town.query(mid, predicate='within')[0]] = True; ours_ = np.zeros(len(parts), bool); ours_[has.query(mid, predicate='within')[0]] = True; out &= ours_ | ~shapely.within(mid, level)
             for (c, p), gone in zip(parts, out):
                 x, z = p.representative_point().coords[0]
-                if gone and not (name != 'paint_white' and p.area > 40): count['landside ' + name] += 1; continue
+                if gone and not (name not in ('paint_white', 'ground_road') and p.area > 40): count['landside ' + name] += 1; continue
                 tiles[c] += [(COLOURS.index(name), q) for q in fit(p)]; count[name] += 1
     def packed(v):  # small steps either way become small numbers, and the bytes that hardly change sit together
         d = np.diff(np.asarray(v, int), prepend=0); z = np.where(d < 0, -2 * d - 1, 2 * d); assert z.max(initial=0) < 65536; z = z.astype(np.uint16); return (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes()
@@ -97,7 +97,7 @@ if __name__ == '__main__':
     def afar(list_):  # outlines and small marks fade from sight first; bends need fewer corners
         out = []
         for k, p in list_:
-            if k == 0 or p.area < .6 or p.area / (p.length / 2) < .1: continue
+            if k in (0, 5) or p.area < .6 or p.area / (p.length / 2) < .1: continue
             q = p.simplify(.12); out += [(k, r) for w in shapely.get_parts(q if q.is_valid and q.area > .8 * p.area else p) for r in fit(w)]
         return out
     order = lambda a: (a[0], int(a[1].bounds[0] // 16), a[1].bounds[1])
