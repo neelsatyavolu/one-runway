@@ -2,8 +2,9 @@
 // against another. Aerial pictures colour the city; the airfield is drawn from distance maps, which
 // keep paint and edges sharp from any height.
 import { get } from './early.ts';
-import { BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
+import { type IUniform, BufferAttribute, BufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture, Vector4 } from 'three';
 import { RUNWAY } from '../sim/network.ts';
+import { KEPT_PARS, KeptGround, kept } from './keptGround.ts';
 import { THRIFT, patch, thrifty, waves } from './shared.ts';
 import { PICTURES, SFO } from './site.ts';
 import { SFO_COLOR, SFO_LAMPS } from './landSfo.ts';
@@ -354,7 +355,7 @@ const EMISSIVE = /* glsl */ `
 
 export interface LandTextures { near: Texture; mid: Texture; far: Texture; mask: Texture; maskFar: Texture; field: Texture; wear?: Texture; detail: Texture }
 
-export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; height(x: number, z: number): number } {
+export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; kept: KeptGround; height(x: number, z: number): number } {
   const [nx, nz] = new Int32Array(file, 0, 2) as unknown as [number, number];
   const xs = new Float32Array(file, 8, nx), zs = new Float32Array(file, 8 + nx * 4, nz), hs = new Int16Array(file, 8 + (nx + nz) * 4, nx * nz);
   const position = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
@@ -364,13 +365,14 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(position, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setIndex(new BufferAttribute(index, 1));
   g.computeVertexNormals();
-  const material = patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
-    key: 'land', pars: thrifty(PARS), color: thrifty(COLOR), surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
+  const uniforms = { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uWear: { value: t.wear ?? null }, uDetail: { value: t.detail }, uWaves: { value: waves() }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field };
+  const ground = (key: string, pars: string, color: string, more: Record<string, IUniform>) => patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
+    key, pars, color, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
     shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
-    lit: 'reflectedLight.directSpecular *= 1. - gWater * uVeil;',
-    uniforms: { uNear: { value: t.near }, uMid: { value: t.mid }, uFar: { value: t.far }, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: { value: t.field }, uWear: { value: t.wear ?? null }, uDetail: { value: t.detail }, uWaves: { value: waves() }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field },
+    lit: 'reflectedLight.directSpecular *= 1. - gWater * uVeil;', uniforms: { ...uniforms, ...more },
   });
-  const mesh = new Mesh(g, material); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing
+  const mesh = new Mesh(g, ground('land', thrifty(PARS), thrifty(COLOR), {})); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing
+  const keeper = new KeptGround(mesh, thrifty(PARS), thrifty(COLOR), uniforms, (from) => ground('land-kept', KEPT_PARS + thrifty(PARS), kept(GRAIN), { uKept: { value: from } }));
   const find = (v: Float32Array, a: number) => { let lo = 0, hi = v.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (v[m]! <= a) lo = m; else hi = m - 1; } return lo; };
   const height = (x: number, z: number) => {
     const i = find(xs, x), j = find(zs, z), u = (x - xs[i]!) / (xs[i + 1]! - xs[i]!), v = (z - zs[j]!) / (zs[j + 1]! - zs[j]!), at = (a: number, b: number) => hs[b * nx + a]! / 10, B = at(i + 1, j), C = at(i, j + 1);
@@ -378,5 +380,5 @@ export function landMesh(file: ArrayBuffer, t: LandTextures): { mesh: Mesh; heig
     if (u + v <= 1) { const A = at(i, j); return A + u * (B - A) + v * (C - A); }
     const D = at(i + 1, j + 1); return D + (1 - u) * (C - D) + (1 - v) * (B - D);
   };
-  return { mesh, height };
+  return { mesh, kept: keeper, height };
 }

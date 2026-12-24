@@ -15,6 +15,7 @@ import { Cameras } from './cameras.ts';
 import { Fleet } from './fleet.ts';
 import { get } from './early.ts';
 import { Rest } from './rest.ts';
+import type { KeptGround } from './keptGround.ts';
 import { landMesh, picture } from './land.ts';
 import { AirfieldLights, MAST_GAP, approachFrames, mastMesh } from './lights.ts';
 import { marks } from './marks.ts';
@@ -98,7 +99,7 @@ export class Airport implements View {
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
     this.resize();
   }
-  private paint: FieldPaint | null = null; private readonly packer: Packer;
+  private paint: FieldPaint | null = null; private readonly packer: Packer; private ground: KeptGround | null = null;
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     const movers = new Set(a.scene.children); // the sun, the sky and the smoke
@@ -115,12 +116,12 @@ export class Airport implements View {
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const rest = (): Promise<void> => { progress(0.9 + 0.012 * ++slices, 'Setting up the field'); return new Promise((go) => { setTimeout(go); }); };
     const share = (low: number, high: number) => (quality === 'low' ? low : high);
-    await rest(); const { mesh, height } = landMesh(land, { near, mid, far, mask, maskFar, field, wear, detail });
+    await rest(); const { mesh, height, kept } = landMesh(land, { near, mid, far, mask, maskFar, field, wear, detail });
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
     await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks, roofs)) : terminalMesh(); a.tower = built.tower;
     a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
-    a.height = height; a.scene.add(mesh, lotsIn.ground);
+    a.height = height; a.ground = kept; a.scene.add(mesh, lotsIn.ground);
     await rest(); a.scene.add(cityMesh(things, near, mid), streets(lanes, height), homes(estate, height, share(0.5, 1)));
     await rest(); a.scene.add('group' in built ? built.group : built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
@@ -139,7 +140,7 @@ export class Airport implements View {
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
     const cool = a.fleet.warm(a.scene); await a.renderer.compileAsync(a.scene, a.camera); cool();
     for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) shed(o);
-    progress(1, 'Ready');
+    a.ground.prepare(a.renderer, a.scene, a.camera); progress(1, 'Ready');
     return a;
   }
 
@@ -190,7 +191,7 @@ export class Airport implements View {
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, this.renderer.getPixelRatio());
     this.placeSpots(w, pixels);
-    this.shade(); this.renderer.render(this.scene, c);
+    this.ground?.update(this.renderer, c); this.shade(); this.renderer.render(this.scene, c);
   }
   private from = '';
   private placeSpots(w: World, pixels: number): void {

@@ -48,6 +48,8 @@ function start(mode: CameraMode, end: RunwayEnd): Orbit {
 type Held = 'left' | 'right' | 'ahead' | 'back' | 'turnLeft' | 'turnRight' | 'in' | 'out';
 const KEYS: Readonly<Record<string, Held>> = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyQ: 'turnLeft', KeyE: 'turnRight', KeyR: 'in', KeyF: 'out' };
 
+/** Close enough that the rest of the way would not move a pixel. */
+const there = (a: Orbit, b: Orbit): boolean => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.z - b.z), Math.abs(a.far - b.far)) < b.far * 1e-6 && Math.max(Math.abs(wrap(a.yaw - b.yaw)), Math.abs(a.tilt - b.tilt), Math.abs(a.fov - b.fov) / 57) < 1e-6;
 /** Tall narrow screens need a wider lens to see the same width of airfield. */
 const lensOf = (fov: number): number => (innerWidth < innerHeight ? Math.min(95, fov * 1.5) : fov);
 
@@ -226,7 +228,7 @@ export class Cameras {
     if (world.end !== this.end) { this.end = world.end; if (this.mode === 'runway' || this.mode === 'field') { this.leave(); this.goal = start(this.mode, this.end); } }
     this.steer(Math.min(dt, 0.1));
     let aim = this.aim(world, dt); const was = this.now;
-    if (this.mode === 'free') this.goal = aim = { ...aim, y: aim.y + (Math.max(0, height(aim.x, aim.z)) + 2 - aim.y) * Math.min(1, dt * 3) };
+    if (this.mode === 'free') { const up = Math.max(0, height(aim.x, aim.z)) + 2 - aim.y; this.goal = aim = { ...aim, y: aim.y + up * (Math.abs(up) < 1e-3 ? 1 : Math.min(1, dt * 3)) }; }
     if (this.idle) { this.drift += dt; aim = { ...aim, yaw: aim.yaw + (this.mode === 'follow' ? this.drift * 0.03 : Math.sin(this.drift / 20) * 0.1) }; }
     if (this.from && this.moved < 1) {
       const from = this.from;
@@ -242,7 +244,7 @@ export class Cameras {
       this.now = { ...at, yaw: from.yaw + this.swing * t, far: at.far * Math.exp(this.rise * Math.sin(Math.PI * t) ** 2) };
       if (this.moved >= 1) this.from = null;
     } else {
-      const glide = this.calm ? 1 : 1 - Math.exp(-dt * 16), n = between(this.now, aim, glide);
+      const glide = this.calm ? 1 : 1 - Math.exp(-dt * 16), n = there(this.now, aim) ? aim : between(this.now, aim, glide);
       this.now = this.mode === 'follow' ? { ...n, x: aim.x, y: aim.y, z: aim.z } : n;
     }
     if (dt > 0.001) this.speed = { x: (this.now.x - was.x) / dt, z: (this.now.z - was.z) / dt };
@@ -253,7 +255,7 @@ export class Cameras {
   private place(dt: number, height: (x: number, z: number) => number): void {
     const eye = eyeOf(this.now), look = lookOf(this.now), c = this.camera;
     const ground = Math.max(0, height(eye.x, eye.z)), need = Math.max(0, floorAt(this.blocks, eye.x, eye.z, ground, 4) - eye.y);
-    this.lift += (need - this.lift) * (this.calm || need > this.lift + 60 ? 1 : 1 - Math.exp(-dt * (need > this.lift ? 22 : 5)));
+    this.lift += (need - this.lift) * (this.calm || Math.abs(need - this.lift) < 1e-4 || need > this.lift + 60 ? 1 : 1 - Math.exp(-dt * (need > this.lift ? 22 : 5)));
     this.lift = Math.max(this.lift, floorAt(this.blocks, eye.x, eye.z, ground, 0.6) - 1.2 - eye.y); // it climbs smoothly beside a wall, but never through one
     c.position.set(eye.x, Math.max(eye.y + this.lift, ground + 1.7), eye.z);
     c.lookAt(look.x, look.y + this.lift * 0.35, look.z);
