@@ -40,7 +40,7 @@ stalls = json.load(open(BUILT + '/vectors.json'))['parking_stalls']; BAYS = ther
 
 # ---- the roofs' pictures, half size, on one sheet
 BRIDGES = '' if ATL else '1-3 1-4 2-2 2-3 2-4 3-2 3-3 3-4'  # the raised roads round the terminals
-SKIP = ('ring', 'pylons', 'equipment') if ATL else ('ring', 'pylons'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in BRIDGES.split()]
+SKIP = ('ring', 'pylons'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in BRIDGES.split()]
 docs = {f: load(f) for f in files}; sheet, spots, x, y, tall = Image.new('RGB', (4096, 4096)), {}, 0, 0, 0
 for f in sorted(files, key=lambda f: -docs[f][2][0].size[1] if docs[f][2] else 0):
     if not docs[f][2]: continue

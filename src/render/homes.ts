@@ -3,7 +3,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MeshStandardMaterial, Object3D } from 'three';
 import { Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
-import { SFO, SURVEYED } from './site.ts';
+import { ATL, SFO, SURVEYED } from './site.ts';
 
 /** `homes`: x, z, length and depth in decimetres, heading in hundredths, height in decimetres, roof colour, 1 for a flat roof. */
 export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number]; pier?: 1 }[]; trees: readonly number[] }
@@ -22,9 +22,9 @@ function shape(flat: boolean): BufferGeometry {
   }
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(at, 3)); g.computeVertexNormals(); g.setAttribute('crown', new Float32BufferAttribute(new Float32Array(at.length / 3).fill(top), 1)); return g;
 }
-// San Diego's stucco and tiles; San Francisco's suburbs are paler, under grey and brown shingles, and their roofs keep more of the tone they were measured at
-const WALLS = SFO ? [0xe0deda, 0xcfccc4, 0xc6c7c5, 0xd9d6cf, 0xb9c1c4, 0xc8c2b5, 0xe6e5e2, 0xafb0ac, 0xbdc3bc, 0xb3aba0] : [0xd9cfbd, 0xe6e0d2, 0xcbb99b, 0xb9b4a6, 0xd8c3a5, 0xc7cdc9, 0xe9e6de, 0xb08f74];
-const TILES = SFO ? [0x57544f, 0x6b6156, 0x7b766d, 0x4d4b49, 0x85796a, 0x6a564a, 0x736f69] : [0x8a4a30, 0x77563f, 0x6b6259, 0x9a5a3c, 0x59544f, 0x7d7468];
+// San Diego's stucco and tiles; Atlanta's brick and pale boards under grey shingles; San Francisco's suburbs are paler, under grey and brown shingles, and their roofs keep more of the tone they were measured at
+const WALLS = ATL ? [0x8d5a48, 0xa06a55, 0xd9d6cc, 0xe4e2dc, 0x7e5143, 0xc9c2b2, 0xb7bab6, 0xa89c88] : SFO ? [0xe0deda, 0xcfccc4, 0xc6c7c5, 0xd9d6cf, 0xb9c1c4, 0xc8c2b5, 0xe6e5e2, 0xafb0ac, 0xbdc3bc, 0xb3aba0] : [0xd9cfbd, 0xe6e0d2, 0xcbb99b, 0xb9b4a6, 0xd8c3a5, 0xc7cdc9, 0xe9e6de, 0xb08f74];
+const TILES = ATL ? [0x4b4a48, 0x5b5650, 0x6a655d, 0x45474a, 0x7a746a, 0x5c4f46, 0x66625e] : SFO ? [0x57544f, 0x6b6156, 0x7b766d, 0x4d4b49, 0x85796a, 0x6a564a, 0x736f69] : [0x8a4a30, 0x77563f, 0x6b6259, 0x9a5a3c, 0x59544f, 0x7d7468];
 
 const material = () => patch(new MeshStandardMaterial({ roughness: 0.9, envMapIntensity: 0.7 }), {
   key: 'homes', vertexPars: 'varying vec3 vAt; varying vec3 vRoof; varying float vWall; varying float vSeed; varying float vTall; attribute vec3 roof; attribute float crown;',

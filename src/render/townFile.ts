@@ -10,6 +10,7 @@ export const TABLES: readonly { file: string; key: string; columns: readonly Col
   { file: 'homes', key: 'trees', columns: [at(1), at(1)], near: [0, 1] },
   { file: 'things', key: 'trees', columns: [at(10), of(10), at(10)], near: [0, 2] },
   { file: 'things', key: 'grove', columns: [at(10), at(10), of(10), of(1)] },
+  { file: 'things', key: 'wood', columns: [at(1), at(1), of(1), of(1)] },
   { file: 'things', key: 'stores', columns: [at(10), at(10), of(1), of(1), { by: 1, colour: true }] },
   { file: 'lots', key: 'cars', columns: [at(1), at(1), at(1)] }, { file: 'lots', key: 'decks', columns: [at(1), at(1), at(1), at(1)] },
 ];

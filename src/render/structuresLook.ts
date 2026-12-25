@@ -69,6 +69,7 @@ const WALLS = /* glsl */ `
   } else { // skylights
     frame = max(stripe(vWorld.x * .7071 + vWorld.z * .7071, 1.5, 0., .08), stripe(vWorld.x * .7071 - vWorld.z * .7071, 2.4, 0., .08)); glass = 1. - frame; tint = vec3(.075, .17, .158); gGlow = vec3(.5, .39, .23) * uDark * glass; share = 0.;
   }
+  ${ATL ? 'if (k == 5) wall *= 1.34; else if (k == 3 || k == 6) wall *= 1.16;' : ''} // Atlanta's sheds are painted white
   if (k != 9 && k != 10) wall *= (.9 + .2 * texture2D(uNoise, vec2(u / 13., v / 31.)).b) * mix(.72, 1., smoothstep(0., 2.4, v)); // grime gathers at the foot
   float which = hash12(pane + floor(vWorld.xz / 60.)), sharp = shown(1.4), blind = step(.94, which) * sharp;
   vec3 seen = mix(tint * (1. + (which - .5) * .28 * sharp), vec3(.3, .29, .26), blind * .4) * (.82 + .3 * fract(v / 2.55) * sharp);
