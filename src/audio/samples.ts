@@ -1,5 +1,6 @@
 // Field recordings, cut into loops by tools/sounds.py, and one plane's engines made from them.
 import { stamped } from '../stamp.ts';
+import { Glide, Tap } from './tap.ts';
 const NAMES = ['idle', 'front', 'rear', 'busfront', 'busrear', 'bigfront', 'bigrear', 'approach', 'field', 'road', 'water', 'wind', 'room', 'tyre', 'gulls', 'beep'] as const, LATER = ['night', 'rain'] as const;
 export type Sample = (typeof NAMES)[number] | (typeof LATER)[number];
 /** Every loop is repeated for this many seconds at both ends of its file. */
@@ -46,7 +47,8 @@ export function mix(h: Pick<Heard, 'n' | 'toward' | 'gliding'> & { reverse?: num
 /** One plane's engines. */
 export class Engines {
   readonly plane: string;
-  private readonly out: GainNode; private readonly air: BiquadFilterNode; private readonly pan: StereoPannerNode; private readonly parts: { part: Part; source: AudioBufferSourceNode; gain: GainNode }[] = [];
+  private readonly out: GainNode; private readonly pan: StereoPannerNode; private readonly parts: { part: Part; source: AudioBufferSourceNode; tap: Tap; rate: Glide }[] = [];
+  private readonly loud: Glide; private readonly high: Glide; private readonly side: Glide;
   private readonly c: AudioContext; private readonly size: number; private readonly own: number;
   static make(c: AudioContext, samples: Samples, to: AudioNode, plane: string, wake: string, type: string): Engines | null {
     const big = wake === 'heavy' || wake === 'super' || wake === 'b757', bus = /^(a[23]|bcs)/.test(type), from: [Part, Sample][] = [['idle', 'idle'], ['front', big ? 'bigfront' : bus ? 'busfront' : 'front'], ['rear', big ? 'bigrear' : bus ? 'busrear' : 'rear'], ['glide', 'approach']];
@@ -54,16 +56,17 @@ export class Engines {
   }
   private constructor(c: AudioContext, samples: Samples, to: AudioNode, plane: string, size: number, from: [Part, Sample][]) {
     this.c = c; this.plane = plane; this.size = size; this.own = 0.97 + (([...plane].reduce((n, l) => n * 31 + l.charCodeAt(0), 7) >>> 0) % 60) / 1000; // no two sound quite alike
-    this.out = c.createGain(); this.out.gain.value = 0; this.air = c.createBiquadFilter(); this.air.type = 'lowpass'; this.air.Q.value = 0.3; this.pan = c.createStereoPanner(); this.air.connect(this.out).connect(this.pan).connect(to);
-    for (const [part, s] of from) { const gain = c.createGain(); gain.gain.value = 0; gain.connect(this.air); this.parts.push({ part, gain, source: samples.loop(c, s, gain)! }); }
+    this.out = c.createGain(); this.out.gain.value = 0; this.pan = c.createStereoPanner(); const air = c.createBiquadFilter(); air.type = 'lowpass'; air.Q.value = 0.3; air.connect(this.out).connect(this.pan).connect(to);
+    this.loud = new Glide(this.out.gain, 0.14, 0.004); this.high = new Glide(air.frequency, 0.2, 0.01); this.side = new Glide(this.pan.pan, 0.1, 0.01);
+    for (const [part, s] of from) { const tap = new Tap(c, air), source = samples.loop(c, s, tap.gain)!; this.parts.push({ part, tap, source, rate: new Glide(source.playbackRate, 0.15, 0.002) }); }
   }
   hear(h: Heard): void {
     const t = this.c.currentTime, m = mix(h), base = this.size * this.own * h.doppler;
-    this.out.gain.setTargetAtTime(h.loud * LEVEL, t, 0.14); this.pan.pan.setTargetAtTime(h.pan, t, 0.1);
-    this.air.frequency.setTargetAtTime(Math.max(420, 15000 / (1 + (h.far / 420) ** 1.15)), t, 0.2); // the air takes the high notes first
+    this.loud.set(h.loud * LEVEL, t); this.side.set(h.pan, t);
+    this.high.set(Math.max(420, 15000 / (1 + (h.far / 420) ** 1.15)), t); // the air takes the high notes first
     for (const p of this.parts) {
-      p.gain.gain.setTargetAtTime(m[p.part], t, 0.18);
-      p.source.playbackRate.setTargetAtTime(base * (p.part === 'idle' ? 0.86 + h.n * 0.75 : p.part === 'glide' ? 0.94 + h.n * 0.15 : 0.74 + h.n * 0.3), t, 0.15);
+      p.tap.set(m[p.part], t, 0.18);
+      p.rate.set(base * (p.part === 'idle' ? 0.86 + h.n * 0.75 : p.part === 'glide' ? 0.94 + h.n * 0.15 : 0.74 + h.n * 0.3), t);
     }
   }
   stop(): void { const t = this.c.currentTime; this.out.gain.setTargetAtTime(0, t, 0.18); for (const p of this.parts) p.source.stop(t + 1.2); setTimeout(() => this.pan.disconnect(), 1400); }

@@ -5,6 +5,7 @@ import { Late } from './late.ts';
 import { Music } from './music.ts';
 import { type Bed, type Ear, places } from './places.ts';
 import { Radio } from './radio.ts';
+import { Glide, Tap } from './tap.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
@@ -17,38 +18,46 @@ export const nightly = (clock: number): number => { const h = (clock / 3600 + 12
 /** A script is at the controls: the voice would come out of the computer's own speakers. */
 const TESTED = !!globalThis.navigator?.webdriver || new URLSearchParams(globalThis.location?.search ?? '').has('test');
 
+/** Samples a second. The recordings hold nothing above what this can carry, and the echo, most of the work, takes a quarter of the time it would at 48,000. */
+const RATE = 32000;
 /** Open ground and a long terminal: a roar comes back late, dull and spread out. */
 function echo(c: AudioContext, to: AudioNode): AudioNode {
-  const long = 2.4, rate = c.sampleRate, b = c.createBuffer(2, long * rate, rate), wet = c.createConvolver(), out = c.createGain();
-  for (const ch of [0, 1]) { const d = b.getChannelData(ch); let low = 0; for (let i = 0; i < d.length; i++) { const t = i / rate; low += (Math.random() * 2 - 1 - low) * (0.28 * Math.exp(-t * 1.6) + 0.03); d[i] = t < 0.09 ? 0 : low * Math.exp(-t * 2.3); } }
+  const long = 1.8, rate = c.sampleRate, b = c.createBuffer(2, long * rate, rate), wet = c.createConvolver(), out = c.createGain();
+  for (const ch of [0, 1]) { const d = b.getChannelData(ch); let low = 0; for (let i = 0; i < d.length; i++) { const t = i / rate; low += (Math.random() * 2 - 1 - low) * (1 - (1 - (0.28 * Math.exp(-t * 1.6) + 0.03)) ** (48000 / rate)); d[i] = t < 0.09 ? 0 : low * Math.exp(-t * 2.3) * Math.min(1, (long - t) / 0.4); } }
   wet.buffer = b; out.gain.value = 0.34; wet.connect(out).connect(to); return wet;
 }
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private glass!: BiquadFilterNode; private noise!: AudioBuffer;
-  private engines: Engines[] = []; private samples: Samples | null = null; private room: AudioBufferSourceNode | null = null; private gulls = 6; private beds: Partial<Record<Bed, GainNode>> = {}; private readonly spool = new Map<string, number>(); private readonly late = new Late();
+  private engines: Engines[] = []; private samples: Samples | null = null; private room: AudioBufferSourceNode | null = null; private gulls = 6; private beds: Partial<Record<Bed, Tap>> = {}; private muffle!: Glide; private under!: Glide; private readonly spool = new Map<string, number>(); private readonly late = new Late();
   private engine!: GainNode;
   private beeps = 8; private volume = 0.6; private voice = 0.5; private tune = 0.5; muted = false;
   private world: World | null = null; private events = 0; private radio = 0; private readonly touched = new Set<string>(); private warned = 0;
 
-  set(volume: number, voice: number, tune: number): void { this.volume = volume; this.voice = voice; this.tune = tune; this.music?.set(this.playing); if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); this.talk?.set(this.muted ? 0 : voice * 1.1); }
+  set(volume: number, voice: number, tune: number): void { this.volume = volume; this.voice = voice; this.tune = tune; this.music?.set(this.playing); if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : volume, this.ctx.currentTime, 0.05); this.talk?.set(this.muted ? 0 : voice * 1.1); this.doze(); }
   toggle(): boolean { this.muted = !this.muted; this.set(this.volume, this.voice, this.tune); return this.muted; }
+  private get silent(): boolean { return this.muted || !this.volume; }
+  /** With the sound off, nothing is worked out either. */
+  private doze(): void {
+    clearTimeout(this.dozing); if (this.silent) this.dozing = setTimeout(() => { if (this.silent) void this.ctx?.suspend(); }, 400); else if (!this.away && this.started && this.ctx?.state === 'suspended') void this.ctx.resume();
+  }
+  private dozing: ReturnType<typeof setTimeout> | undefined; private started = false;
   /** How loud the music is to be: silent when a script is playing, and not even loaded while the sound is off. */
   private get playing(): number { return TESTED || this.muted || !this.volume ? 0 : this.tune; }
   /** Stops whoever is talking. */
   hush(): void { this.talk?.hush(); }
   private quiet = false; private talk: Radio | null = null; private music: Music | null = null; private away = false;
   /** Nothing is heard from a tab that is out of sight. */
-  seen(yes: boolean): void { if (!yes && this.ctx?.state === 'running') { this.away = true; void this.ctx.suspend(); } else if (yes && this.away) { this.away = false; void this.ctx?.resume(); } }
+  seen(yes: boolean): void { if (!yes && this.ctx?.state === 'running') { this.away = true; void this.ctx.suspend(); } else if (yes && this.away) { this.away = false; if (!this.silent) void this.ctx?.resume(); } }
   /** Browsers only allow sound after a click or a key. */
-  wake(): void { this.open(); this.fetch(); if (this.ctx?.state === 'suspended') void this.ctx.resume(); }
+  wake(): void { this.open(); this.fetch(); this.started = true; if (this.ctx?.state === 'suspended' && !this.silent) void this.ctx.resume(); }
   /** Opening the sound device takes a seventh of a second in which the page stands still, so it is done while the airport is still on its way. */
   open(): void {
     if (this.ctx) return;
     const C = globalThis.AudioContext; if (!C) return;
-    const c = this.ctx = new C(); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.volume;
-    const squash = c.createDynamicsCompressor(); this.glass = c.createBiquadFilter(); this.glass.type = 'lowpass'; this.glass.frequency.value = 9000;
-    this.engine = c.createGain(); this.engine.connect(this.glass); this.engine.connect(echo(c, this.glass)); this.glass.connect(this.master); this.master.connect(squash).connect(c.destination);
-    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); let b = 0;
+    const c = this.ctx = new C({ latencyHint: 'playback', sampleRate: RATE }); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : this.volume;
+    const squash = c.createDynamicsCompressor(); this.glass = c.createBiquadFilter(); this.glass.type = 'lowpass'; this.glass.frequency.value = 9000; this.muffle = new Glide(this.glass.frequency, 0.2, 0.01);
+    this.engine = c.createGain(); this.under = new Glide(this.engine.gain, 0.3, 0.01); this.engine.connect(this.glass); this.engine.connect(echo(c, this.glass)); this.glass.connect(this.master); this.master.connect(squash).connect(c.destination);
+    this.noise = c.createBuffer(1, 96000, 48000); const d = this.noise.getChannelData(0); let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = b * 5 + w * 0.22; }
     this.talk = new Radio(c, this.noise, this.master); this.talk.set(this.muted ? 0 : this.voice * 1.1);
     this.music = new Music(c, this.master); this.music.set(this.playing);
@@ -59,9 +68,9 @@ export class Sound {
   private lay(want: Record<Bed, number>): void {
     const c = this.ctx!;
     // the recordings have one channel: two copies, begun at different places and a hair apart in speed, stand left and right
-    const get = (n: Sample, rate: number, level: number): GainNode | null => {
-      const g = c.createGain(); g.gain.value = level; g.connect(this.master);
-      for (const side of [-1, 1]) { const p = c.createStereoPanner(); p.pan.value = side * 0.8; p.connect(g); const q = this.samples!.loop(c, n, p); if (!q) return null; q.playbackRate.value = rate * (1 + side * 0.006); if (n === 'room') this.room = q; }
+    const get = (n: Sample, rate: number, level: number): Tap | null => {
+      const g = new Tap(c, this.master); g.set(level, c.currentTime, 0.35);
+      for (const side of [-1, 1]) { const p = c.createStereoPanner(); p.pan.value = side * 0.8; p.connect(g.gain); const q = this.samples!.loop(c, n, p); if (!q) { g.close(); return null; } q.playbackRate.value = rate * (1 + side * 0.006); if (n === 'room') this.room = q; }
       return g;
     };
     if (!this.room) get('room', 1, 0.11);
@@ -70,7 +79,7 @@ export class Sound {
   private place(world: World, ear: Ear, quiet: boolean): void {
     const t = this.ctx!.currentTime, humming = world.planes.reduce((n, p) => { if (p.phase !== 'gate' && p.phase !== 'parked') return n; const d = Math.hypot(p.x - Math.cos(p.h) * p.type.length * 0.8 - ear.x, ear.y - 4, p.z - Math.sin(p.h) * p.type.length * 0.8 - ear.z); return n + 1 / (1 + (d / 26) ** 2); }, 0);
     const want = places(ear, Math.min(1.2, humming), nightly(world.clock), world.sky.rain), swell = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1); this.lay(want);
-    for (const k of Object.keys(BEDS) as Bed[]) this.beds[k]?.gain.setTargetAtTime(quiet ? 0 : want[k] * BEDS[k].level * 1.2 * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
+    for (const k of Object.keys(BEDS) as Bed[]) this.beds[k]?.set(quiet ? 0 : want[k] * BEDS[k].level * 1.2 * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
     if (!quiet) this.back(want.ramp, t);
     if (!quiet && want.water > 0.12 && t > this.gulls && awake(world.clock)) { this.gulls = t + 14 + Math.random() * 30; this.shot('gulls', want.water * (0.12 + Math.random() * 0.16), this.master, 0.92 + Math.random() * 0.16, Math.random() * 1.4 - 0.7); }
   }
@@ -88,8 +97,8 @@ export class Sound {
     if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); this.late.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
     if (this.ctx?.state !== 'running' || !this.samples) { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
     const t = this.ctx.currentTime; this.music?.update(!!this.talk?.taken);
-    this.glass.frequency.setTargetAtTime(ear.inside ? 1500 : 11000, t, 0.2);
-    this.engine.gain.setTargetAtTime(this.talk?.talking ? 0.6 : 1, t, this.talk?.talking ? 0.12 : 0.5); // the headset is closer than the runway
+    this.muffle.set(ear.inside ? 1500 : 11000, t);
+    this.under.set(this.talk?.talking ? 0.6 : 1, t); // the headset is closer than the runway
     const heard = world.planes.map((p) => ({ p, ...this.level(p, ear, dt) })).filter((q) => q.loud > 0.002).sort((a, b) => b.loud - a.loud).slice(0, VOICES);
     this.late.keep(new Set(world.planes.map((p) => p.id)));
     const kept = new Set(quiet ? [] : heard.map((q) => q.p.id));
