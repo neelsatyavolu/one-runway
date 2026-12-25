@@ -1,7 +1,7 @@
 // The city around the airport: every mapped building with its photographed roof, and a wall pattern by kind.
 import { type IUniform, Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { openRoof } from './landside.ts';
-import { MIDDLE, PICTURES, SFO, SURVEYED, SHAPES, TOWER } from './site.ts';
+import { ATL, MIDDLE, PICTURES, SFO, SURVEYED, SHAPES, TOWER } from './site.ts';
 import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
@@ -104,6 +104,8 @@ export function seated(t: Things, height: (x: number, z: number) => number): Thi
   const buildings = t.buildings.map((b) => { let y = 0; for (let k = 0; k < b.p.length; k += 2) y += height(b.p[k]!, b.p[k + 1]!); return { ...b, y: b.pier ? DECK : (y * 2) / b.p.length }; });
   return { ...t, buildings, trees: t.trees.map((v, i) => (i % 3 === 1 ? height(t.trees[i - 1]!, t.trees[i + 1]!) : v)) };
 }
+/** Inside Atlanta's fence, where the small buildings are sheds and offices, not houses. */
+const inFence = ([x, z]: [number, number]): boolean => x > -760 && x < 3250 && z > -640 && z < 2450;
 export function cityMesh(things: Things, near: IUniform<Texture>, mid: IUniform<Texture>, light = false): Mesh {
   const b = new Builder();
   things.buildings.forEach((t, i) => {
@@ -116,7 +118,7 @@ export function cityMesh(things: Things, near: IUniform<Texture>, mid: IUniform<
     const area = plot(pts), kind = SURVEYED && area > 20000 ? 5 : hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
     if (t.pier) { b.tag = 9.01; b.prism(outset(pts, APRON), -7, DECK, [0.24, 0.22, 0.19], [0.36, 0.34, 0.3], i % 97); }
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
-    if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }
+    if (!t.k && pts.length === 4 && t.h < 9 && !(ATL && inFence(pts[0]!))) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }
     b.prism(pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, roof, i % 97, ...floors(b.tag > 8 ? 9 : kind, Math.min(t.y, 0) - 2.5, t.y, t.y + t.h));
     if (area > 700 && t.h > 5 && Math.hypot(pts[0]![0] - MIDDLE[0], pts[0]![1] - MIDDLE[1]) < (light ? 1500 : 5200)) plant(b, pts, area, t.y + t.h, i);
     // a plant room or a crown, so towers do not end in a bare slab

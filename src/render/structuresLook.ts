@@ -6,8 +6,8 @@ import { ATL } from './site.ts';
 
 const VERTEX = 'attribute vec4 made; varying float vKind;', KIND = 'vKind = made.w;';
 const PLAIN = /* glsl */ `varying float vKind; float gRough = .8, gMetal = 0., gGlow = 0.;
-const vec3 COAT[15] = vec3[15](vec3(.66, .67, .66), vec3(.045, .05, .055), vec3(.3, .31, .32), vec3(.4, .385, .35), vec3(.42, .45, .47), vec3(.27, .265, .255), vec3(.17, .163, .15), vec3(.74, .74, .71), vec3(.5, .045, .03), vec3(.74, .47, .03), vec3(.5, .5, .48), vec3(.062, .074, .098), vec3(.46, .455, .43), vec3(.012, .15, .085), vec3(.56, .61, .66));
-const vec2 SHEEN[15] = vec2[15](vec2(.42, .08), vec2(.48, .5), vec2(.46, .45), vec2(.85, 0.), vec2(.45, .5), vec2(.4, .7), vec2(.86, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.35, .3), vec2(.3, .25), vec2(.86, 0.), vec2(.5, 0.), vec2(.3, .35));`;
+const vec3 COAT[15] = vec3[15](vec3(.66, .67, .66), vec3(.045, .05, .055), vec3(.3, .31, .32), vec3(.4, .385, .35), vec3(.42, .45, .47), vec3(.27, .265, .255), vec3(.17, .163, .15), vec3(.74, .74, .71), vec3(.5, .045, .03), vec3(.74, .47, .03), vec3(.5, .5, .48), vec3(.062, .074, .098), vec3(.46, .455, .43), vec3(.012, .15, .085), ${ATL ? 'vec3(.78, .78, .75)' : 'vec3(.56, .61, .66)'});
+const vec2 SHEEN[15] = vec2[15](vec2(.42, .08), vec2(.48, .5), vec2(.46, .45), vec2(.85, 0.), vec2(.45, .5), vec2(.4, .7), vec2(.86, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.8, 0.), vec2(.35, .3), vec2(.3, .25), vec2(.86, 0.), vec2(.5, 0.), ${ATL ? 'vec2(.6, 0.)' : 'vec2(.3, .35)'});`;
 export function plainLook(): Material {
   return patch(new MeshStandardMaterial(), {
     key: 'sfo-plain', vertexPars: VERTEX, vertex: KIND, pars: PLAIN,
