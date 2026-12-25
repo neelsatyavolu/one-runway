@@ -6,7 +6,7 @@ const f = (n: number): string => n.toFixed(4);
 /** Each runway in its own measure: metres along from its low end, metres across. Worn where most planes land or start. */
 const USED: Readonly<Record<string, string>> = { '10L/28R': 'vec2(.2, 1.)', '10R/28L': 'vec2(.2, 1.)', '01L/19R': 'vec2(.3, .35)', '01R/19L': 'vec2(.3, .35)', '08L/26R': 'vec2(.6, 1.)', '08R/26L': 'vec2(.15, .2)' };
 export const RUNWAYS = LINES.map((l) => `
-    { vec2 a = p - vec2(${f(l.origin[0])}, ${f(l.origin[1])}), k = vec2(dot(a, vec2(${f(l.u[0])}, ${f(l.u[1])})), dot(a, vec2(${f(-l.u[1])}, ${f(l.u[0])}))); float d = min(30.5 - abs(k.y), min(k.x, ${f(l.length)} - k.x));
+    { vec2 a = p - vec2(${f(l.origin[0])}, ${f(l.origin[1])}), k = vec2(dot(a, vec2(${f(l.u[0])}, ${f(l.u[1])})), dot(a, vec2(${f(-l.u[1])}, ${f(l.u[0])}))); float d = min(${f(l.width / 2)} - abs(k.y), min(k.x, ${f(l.length)} - k.x));
       if (d > rw) { rw = d; if (d > -1.) { q = k; ends = vec2(${f(l.thresholds[l.low]!)}, ${f(l.thresholds[l.high]!)}); L = ${f(l.length)}; used = ${USED[l.id]}; } } }`).join('');
 
 /** Lamps in the town, and how far a point lies inside the airport's own ground. */

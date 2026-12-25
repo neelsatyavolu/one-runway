@@ -5,13 +5,13 @@ import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 from ground import AREA, DATA, RECT, WORLD as OUT, pieces
 source = open(os.path.dirname(HERE) + '/build_scene.py').read(); exec(source[:source.index('step = sys.argv[2:]')].replace('os.path.abspath(__file__)', repr(os.path.dirname(HERE) + '/build_scene.py')))
-X0, Z0, W, H = RECT; K, STEP = 2, 2; HAZE, SHOULDER = .15, 13
+X0, Z0, W, H = RECT; K, STEP = 2, 2; HAZE, SHOULDER, WIDEST = .15, 13, 14.5
 X, Z = np.meshgrid(np.arange(W) + X0 + .5, np.arange(H) + Z0 + .5); mx, my, _, _ = merc(X, Z); big, left, top, res = mosaic('near', 'rgb', 3)
 def light_at(mx, my): return np.maximum((np.mean([nd.map_coordinates(big[..., k], [(top - my) / res - .5, (mx - left) / res - .5], order=1, mode='nearest', output=np.float32) for k in range(3)], 0) / 255) ** 2.2 - HAZE, .01)
 light = light_at(mx, my)
-def drawn(names, k):
+def drawn(names, k, sub='pavement'):
     im = Image.new('1', (W * k, H * k), 0); d = ImageDraw.Draw(im)
-    for m, at, y, ix, c in pieces('pavement'):
+    for m, at, y, ix, c in pieces(sub):
         if m in names:
             t = (at[ix] - [X0, Z0]) * k; on = (t[..., 0].max(1) > 0) & (t[..., 0].min(1) < W * k) & (t[..., 1].max(1) > 0) & (t[..., 1].min(1) < H * k)
             for q in t[on].reshape(-1, 6).tolist(): d.polygon(q, fill=1)
@@ -30,13 +30,23 @@ near5 = nd.median_filter(own, 5); wide = broad(own); plain = float(np.median(nea
 # the edges: a dark band beside the grass, and whole dark fields between taxiways
 grass = ~paved & ~nd.binary_dilation(tall, iterations=3); grass = nd.binary_opening(grass, iterations=5); edge = nd.distance_transform_edt(~grass); far = nd.distance_transform_edt(~nd.binary_dilation(tall, iterations=2))
 tar = paved & ~strip & ((edge < SHOULDER) & (near5 < .86 * plain) | (near5 < .5 * plain) & (far > 45) & ~ramp | fresh)
-tar = nd.median_filter(tar.astype(np.uint8), 7).astype(bool) & paved & ~strip; lab, n = nd.label(tar); tar &= np.bincount(lab.ravel())[lab] > 120
-tar2 = nd.gaussian_filter(tar.repeat(K, 0).repeat(K, 1).astype(np.float32), 1.6) > .5; slab2 = paved2 & ~tar2
+# where a line is painted along the edge, the shoulder is what lies outside it: walk in from the grass to the first line
+turf = ~paved2 & ~nd.binary_dilation(tall, iterations=3).repeat(K, 0).repeat(K, 1); turf = nd.binary_opening(turf, iterations=3); deep, (gz, gx) = nd.distance_transform_edt(~turf, return_indices=True)
+ink2 = nd.binary_dilation(drawn(('paint_yellow',), K, 'markings') | drawn(('paint_white',), K, 'markings') & nd.binary_dilation(strip, iterations=3).repeat(K, 0).repeat(K, 1))
+band = paved2 & (deep > 0) & (deep < WIDEST * K); bz, bx = np.nonzero(band); oz, ox = gz[bz, bx], gx[bz, bx]; d_ = deep[bz, bx]; uz, ux = (bz - oz) / d_, (bx - ox) / d_; first = np.full(len(bz), np.inf)
+for step in range(int(WIDEST * K), 3 * K, -1):
+    hit = ink2[np.clip((oz + uz * step).round().astype(int), 0, H * K - 1), np.clip((ox + ux * step).round().astype(int), 0, W * K - 1)]; first[hit] = step
+known, inside = np.zeros((H * K, W * K), bool), np.zeros((H * K, W * K), bool); known[bz, bx] = np.isfinite(first); inside[bz, bx] = d_ < first; vote = nd.uniform_filter(inside.astype(np.float32), 5) / np.maximum(nd.uniform_filter(known.astype(np.float32), 5), 1e-6)
+known1 = known[::K, ::K]; tar = np.where(known1 & (vote[::K, ::K] > .5), True, np.where(known1 & (near5 > .5 * plain), False, tar)) & paved & ~strip; print('edges by their lines', int(known1.sum()), 'm2, shoulder', int((known1 & tar).sum()))
+tar = nd.median_filter(tar.astype(np.uint8), 7).astype(bool) & paved & ~strip; lab, n = nd.label(tar); tar &= np.bincount(lab.ravel())[lab] > 200
+lab, n = nd.label(paved & ~strip & ~tar); size = np.bincount(lab.ravel()); rim = nd.binary_dilation(tar, iterations=2) & (lab > 0); hemmed = np.bincount(lab[rim], minlength=n + 1) / np.maximum(np.bincount(lab[(nd.binary_dilation(lab == 0, iterations=2)) & (lab > 0)], minlength=n + 1), 1)
+fill_ = (size < 260) | (size < 3500) & (hemmed > .7); fill_[0] = False; tar |= fill_[lab]
+tar2 = tar.repeat(K, 0).repeat(K, 1).astype(np.float32); fine = known & (tar.repeat(K, 0).repeat(K, 1) == (vote > .5)); tar2[fine] = np.clip(vote[fine], 0, 1); tar2 = nd.gaussian_filter(tar2, 2.4) > .5; slab2 = paved2 & ~tar2
 # how light each piece is against plain concrete; where planes stood and buildings threw their shade, only the broad run of it
 stop = np.ones((H, W), bool)
 for g in json.load(open(DATA + '/network.json'))['stands'].values(): stop[min(H - 1, max(0, int(g['stop'][1] - Z0))), min(W - 1, max(0, int(g['stop'][0] - X0)))] = False
 calm = np.clip((np.minimum(nd.distance_transform_edt(stop) - 40, far - 28)) / 24, 0, 1) * ~ramp; v = near5 / plain; b = np.clip(wide / plain, .86, 1.08)
-v = np.where(v > np.maximum(b, 1) * 1.08, b, v); v = v * calm + b * (1 - calm); v = np.where(tar, np.clip(near5 / plain / .3, .35, 1.7), np.clip(v, .5, 1.15))
+v = np.where(v > np.maximum(b, 1) * 1.08, b, v); v = v * calm + b * (1 - calm); v = np.where(tar, 1 + (np.clip(nd.gaussian_filter(np.where(tar, near5, np.nan_to_num(np.nanmedian(np.where(tar, near5, np.nan)))), 3) / float(np.median(near5[tar])), .35, 1.7) - 1) * .55, np.clip(v, .5, 1.15))
 gone = ~tar & nd.binary_dilation(tar, iterations=3) & (v < .9); v[gone] = b[gone]  # no dark rim on the concrete beside a dark edge
 # the runways: along each, the middle value of every lane, so that the rubber stays and the paint goes
 for r in json.load(open(os.environ['GROUND'] + '/vectors.json'))['runways']:
