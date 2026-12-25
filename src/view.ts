@@ -36,6 +36,10 @@ export interface View {
   frame(points: readonly P2[], free: Box): void;
   /** Stops following and goes back to the view from before. */
   release?(): void;
+  /** How fast the fastest thing on the screen moves, in the screen's own pixels a second. */
+  readonly brisk?: number;
+  /** Paused, and drawn as it stands: another frame would look the same. */
+  readonly settled?: boolean;
   readonly following?: string | null;
   setCamera(mode: CameraMode, plane?: string | null): void;
   readonly mode: CameraMode;

@@ -22,6 +22,7 @@ import { Finish } from './finish.ts';
 import { Fleet } from './fleet.ts';
 import { get } from './early.ts';
 import { Rest } from './rest.ts';
+import { BRISK } from '../beat.ts';
 import type { KeptGround } from './keptGround.ts';
 import { landMesh, picture } from './land.ts';
 import { AirfieldLights, MAST_GAP, approachFrames, mastMesh } from './lights.ts';
@@ -68,6 +69,8 @@ import { heading } from '../sim/network.ts';
 export type Quality = 'high' | 'medium' | 'low';
 /** Nearer than this, a plane never comes to a gate or leaves it by itself in view: metres. */
 const SEEN_FROM = 700;
+/** Cars and carts on the screen, as if something went by at this many metres a second. */
+const CARS_COUNT_AS = 5;
 const FIRST = ATL ? ['b739', 'b712', 'a321', 'a21n', 'b752', 'b738', 'bcs1', 'crj9'] : SFO ? ['b739', 'b39m', 'b738', 'a320', 'a21n', 'e75l', 'b77w', 'b789'] : ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
 
 /** Ground of the new Terminal 1, where the picture still shows the old one. */
@@ -110,7 +113,7 @@ export class Airport implements View {
     this.light = quality === 'low'; this.rain = new Rain(this.scene, this.light ? 2500 : 7000);
     this.rung = quality === 'low' ? 3 : quality === 'medium' ? 1 : 0;
     const rich = quality !== 'low' && !matchMedia('(pointer: coarse)').matches; useCurve();
-    this.renderer = new WebGLRenderer({ antialias: !rich, powerPreference: 'high-performance', reversedDepthBuffer: true });
+    this.renderer = new WebGLRenderer({ antialias: !rich, depth: !rich, powerPreference: 'high-performance', reversedDepthBuffer: true });
     const r = this.renderer; this.packer = new Packer(r); this.pour = new Pourer(r, this.packer);
     r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = CustomToneMapping;
     if (rich) this.finish = new Finish(r.state.buffers.depth.getReversed());
@@ -160,8 +163,8 @@ export class Airport implements View {
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
     for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }
-    if (a.light) { a.picture = new KeptScene(a.scene, a.camera, a.scene.children.filter((o) => o !== mesh && !movers.has(o) && ![a.bridges.group, a.service.group, a.cars!.group, a.sailing!.group, a.routes.group].some((g) => g === o) && !('isLight' in o) && !('isPoints' in o) && solid(o))); a.camera.layers.enableAll(); }
-    const cool = a.fleet.warm(a.scene); a.finish?.begin(a.renderer); await a.renderer.compileAsync(a.scene, a.camera); a.renderer.setRenderTarget(null); cool(); await a.finish?.prepare(a.renderer, a.camera);
+    { a.picture = new KeptScene(a.renderer, a.scene, a.camera, a.scene.children.filter((o) => o !== mesh && !movers.has(o) && ![a.bridges.group, a.service.group, a.cars!.group, a.sailing!.group, a.routes.group].some((g) => g === o) && !('isLight' in o) && !('isPoints' in o) && solid(o)), a.finish?.scene ?? null); a.camera.layers.enableAll(); }
+    const cool = a.fleet.warm(a.scene); a.finish?.begin(a.renderer); await a.renderer.compileAsync(a.scene, a.camera); a.renderer.setRenderTarget(null); cool(); await a.finish?.prepare(a.renderer, a.camera); await a.picture.prepare(a.renderer, a.camera);
     await each(a.scene.children.filter((o) => !movers.has(o) && o !== a.sailing!.group && o !== a.routes.group), (o) => shed(o));
     a.ground.prepare(a.renderer, a.scene, a.camera, a.finish?.scene ?? null); door.port1.close(); progress(1, 'Ready');
     const sharpen = (n: string, to: { value: Texture }, colour = true): Promise<void> => a.pour.load(`${base}${n === 'detail' ? 'world' : WORLD}/${n}.webp`, colour ? SRGBColorSpace : NoColorSpace, max).then((t) => { to.value.dispose(); to.value = t; kept.forget(); a.picture?.forget(); a.rest.wake(); }, (e: unknown) => console.warn('the small picture stays', e));
@@ -185,7 +188,7 @@ export class Airport implements View {
   private readonly best = matchMedia('(pointer: coarse)').matches ? 1 : 0; private auto = false; private pace = new Pace(); private rung = 0;
   private readonly rest = new Rest(); private lit: readonly P2[] | null = null;
   private ease(dt: number): void {
-    if (!this.auto || document.hidden) return; const to = Math.min(STEPS.length - 1, Math.max(this.best, this.rung + this.pace.feed(dt, this.rung > this.best)));
+    if (!this.auto || document.hidden || this.brisk <= BRISK) return; const to = Math.min(STEPS.length - 1, Math.max(this.best, this.rung + this.pace.feed(dt, this.rung > this.best)));
     if (!this.light && this.rung > 2 && this.onSlow && (this.slow += Math.min(dt, 0.2)) > 12) { this.onSlow(); this.onSlow = null; }
     if (to !== this.rung) { this.rung = to; this.resize(); }
   }
@@ -230,14 +233,27 @@ export class Airport implements View {
     }
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, ratio);
-    this.placeSpots(w, pixels);
+    const was = this.spots; this.placeSpots(w, pixels); this.quicken(was, turned, dt, pixels, w.sky.rain > 0);
     this.ground?.update(this.renderer, c); this.shade();
-    this.picture?.update(this.renderer, this.scene, c, dt);
+    this.picture?.update(this.renderer, this.scene, c, dt, this.staleAfter(w));
     this.finish?.begin(this.renderer); this.renderer.render(this.scene, c); this.finish?.end(this.renderer, c, { corner: this.rung > 1 ? 0 : 1, ...this.weather.finish });
   }
   private from = ''; private passed = 0;
+  /** Seconds a picture of what stands still may stand in for it. A plane going by throws its shadow on walls when the sun is low, and that must not go in steps. */
+  private staleAfter(w: World): number {
+    const dark = this.weather.key.shadow.intensity < 0.01, { x, z } = this.weather.cast; if (this.light || dark) return 2;
+    return Math.hypot(x, z) > 1.8 && w.planes.some((p) => p.v > 0.3 && p.alt < 60 && this.spots.get(p.id)?.on) ? 0.1 : 0.5;
+  }
+  /** Fastest thing on the screen, in its pixels a second. What drives about near by counts for less: nobody follows it with the eye. */
+  brisk = Infinity; get settled(): boolean { return this.rest.still; }
+  private quicken(was: ReadonlyMap<string, Spot>, moved: boolean, dt: number, pixels: number, raining: boolean): void {
+    if ((moved && !this.cameras.idle) || raining || !(dt > 0)) { this.brisk = Infinity; return; }
+    const ratio = this.renderer.getPixelRatio(); let most = (CARS_COUNT_AS * pixels * ratio) / this.cameras.reach;
+    for (const [id, s] of this.spots) { const q = was.get(id); if (s.on) most = Math.max(most, q ? (Math.hypot(s.x - q.x, s.y - q.y) * ratio) / dt : Infinity); }
+    this.brisk = most;
+  }
   private placeSpots(w: World, pixels: number): void {
-    this.spots.clear(); this.camera.getWorldDirection(this.front);
+    this.spots = new Map(); this.camera.getWorldDirection(this.front);
     for (const p of w.planes) {
       const back = p.type.length * 0.4, v = this.v.set(p.x - Math.cos(p.h) * back, p.alt + p.type.length * 0.1, p.z - Math.sin(p.h) * back);
       const near = v.distanceTo(this.camera.position), ahead = this.front.dot(this.w.copy(v).sub(this.camera.position)) > 0, size = (p.type.length * pixels) / near;

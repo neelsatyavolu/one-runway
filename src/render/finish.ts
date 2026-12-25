@@ -1,6 +1,6 @@
 // The finished picture: the scene is drawn in its full range of light, then corners are shaded where little sky reaches them, bright
 // things glow, and one curve brings it all to the screen. Only where there is a graphics card to spare; elsewhere the scene goes straight out.
-import { type Camera, DepthTexture, FloatType, HalfFloatType, LinearFilter, Mesh, NearestFilter, NoBlending, OrthographicCamera, type PerspectiveCamera, PlaneGeometry, RGFormat, RGBAFormat, Scene, ShaderMaterial, type Texture, Vector2, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three';
+import { type Camera, DepthTexture, FloatType, HalfFloatType, LinearFilter, Mesh, NearestFilter, NoBlending, OrthographicCamera, type PerspectiveCamera, PlaneGeometry, RGBFormat, RGFormat, RGBAFormat, Scene, ShaderMaterial, type Texture, UnsignedInt101111Type, Vector2, Vector4, WebGLRenderTarget, type WebGLRenderer } from 'three';
 import { CURVE } from './curve.ts';
 
 const LEVELS = 6;
@@ -66,13 +66,15 @@ void main() {
 }`;
 
 const blank = (type: typeof HalfFloatType, format: typeof RGBAFormat | typeof RGFormat = RGBAFormat, near = false) => new WebGLRenderTarget(1, 1, { type, format, depthBuffer: false, generateMipmaps: false, minFilter: near ? NearestFilter : LinearFilter, magFilter: near ? NearestFilter : LinearFilter });
+/** For the glow, half the bytes do. */
+const glow = (): WebGLRenderTarget => new WebGLRenderTarget(1, 1, { type: UnsignedInt101111Type, format: RGBFormat, internalFormat: 'R11F_G11F_B10F', depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter });
 const pass = (fragmentShader: string, uniforms: Record<string, unknown>) => new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])), depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false });
 
 export class Finish {
   /** What the scene is drawn into: every shader of the scene is made for it. */
   readonly scene: WebGLRenderTarget;
   private readonly open = [blank(HalfFloatType, RGFormat), blank(HalfFloatType, RGFormat)] as const;
-  private readonly down = Array.from({ length: LEVELS }, () => blank(HalfFloatType)); private readonly up = Array.from({ length: LEVELS - 1 }, () => blank(HalfFloatType));
+  private readonly down = Array.from({ length: LEVELS }, glow); private readonly up = Array.from({ length: LEVELS - 1 }, glow);
   private readonly corners: ShaderMaterial; private readonly soften = pass(SOFTEN, { uFrom: null, uStep: new Vector2() });
   private readonly smaller = pass(DOWN, { uFrom: null, uTexel: new Vector2(), uFirst: 0, uOver: 1 }); private readonly larger = pass(UP, { uFrom: null, uSame: null, uTexel: new Vector2(), uWide: 1 });
   private readonly last: ShaderMaterial; private readonly sheet = new Mesh(new PlaneGeometry(2, 2)); private readonly stage = new Scene(); private readonly eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -86,8 +88,9 @@ export class Finish {
     this.sheet.frustumCulled = false; this.stage.add(this.sheet); this.stage.matrixWorldAutoUpdate = false;
   }
   private fit(r: WebGLRenderer): void {
-    r.getDrawingBufferSize(this.size); const { x, y } = this.size; if (this.scene.width === x && this.scene.height === y) return;
-    this.scene.setSize(x, y); const half = (k: number): [number, number] => [Math.max(1, Math.ceil(x / 2 ** k)), Math.max(1, Math.ceil(y / 2 ** k))];
+    r.getDrawingBufferSize(this.size); const { x, y } = this.size, samples = r.getPixelRatio() > 1.4 ? 2 : 4; if (this.scene.width === x && this.scene.height === y && this.scene.samples === samples) return;
+    // most of what a frame costs is this picture going in and out of memory, sample by sample; on a sharp screen two of them to a pixel look like four
+    if (this.scene.samples !== samples) { this.scene.samples = samples; this.scene.dispose(); } this.scene.setSize(x, y); const half = (k: number): [number, number] => [Math.max(1, Math.ceil(x / 2 ** k)), Math.max(1, Math.ceil(y / 2 ** k))];
     for (const t of this.open) t.setSize(...half(1)); this.down.forEach((t, i) => t.setSize(...half(i + 1))); this.up.forEach((t, i) => t.setSize(...half(i + 1)));
   }
   private run(r: WebGLRenderer, m: ShaderMaterial, to: WebGLRenderTarget | null): void { this.sheet.material = m; r.setRenderTarget(to); r.render(this.stage, this.eye); }

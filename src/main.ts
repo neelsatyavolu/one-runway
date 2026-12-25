@@ -19,6 +19,7 @@ import * as screens from './ui/screens.ts';
 import type { View } from './view.ts';
 import { Sound } from './audio/sound.ts';
 import { Replay } from './replay.ts';
+import { Beat } from './beat.ts';
 import { Coach } from './ui/coach.ts';
 import { LESSONS } from './ui/lessons.ts';
 import { CREDITS } from './ui/credits.ts';
@@ -31,8 +32,10 @@ const query = new URLSearchParams(location.search);
 let view: View; // not there yet while the airport loads
 let game: Game, hud: Hud, playing: Scenario, ended = false, best = false, coach: Coach | null = null, replay: Replay | null = null;
 const sound = new Sound();
-const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice, now.music); if (s.help && game) game.assistant.help = store.help(); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
-{ const s = store.settings(); sound.set(s.volume, s.voice, s.music); }
+const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice, now.music); if (s.help && game) game.assistant.help = store.help(); if (s.quality && view instanceof Airport) view.setQuality(now.quality); beat.free = now.free; return now; };
+const beat = new Beat();
+{ const s = store.settings(); sound.set(s.volume, s.voice, s.music); beat.free = s.free; }
+for (const e of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydown', 'keyup', 'touchmove', 'resize', 'focus']) addEventListener(e, () => beat.wake(performance.now()), { passive: true, capture: true });
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 const soundSoon = () => setTimeout(() => { sound.open(); sound.fetch(); }, 1500); // while the title is up
 
@@ -148,15 +151,15 @@ addEventListener('resize', () => view?.resize());
 document.addEventListener('visibilitychange', () => sound.seen(!document.hidden));
 document.addEventListener('visibilitychange', () => { if (game && document.hidden && !game.paused && !game.demo && !ended && !query.has('test')) pause(); });
 
-const touch = matchMedia('(pointer: coarse)').matches;
-let last = performance.now(), heard = 0, beat = false;
+let last = performance.now(), heard = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame); // first, so one bad frame cannot stop the game
-  if (touch && now - last < 10) return; // a phone with a fast screen draws every other time, and stays cool
+  const still = !replay && (game.paused || (ended && !!game.world.over)) && !!view.settled;
+  if (!beat.due(now, view.brisk ?? Infinity, still)) return;
   const dt = Math.max(0, now - last) / 1000; last = now; // a frame can have begun before the clock was first read
   if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
-  heard += dt; if (beat = !beat) { sound.update((replay ?? game).world, view.ear, heard, game.paused || (ended && !replay)); heard = 0; } // every other frame is often enough for ears
+  heard += dt; if (heard > 0.025) { sound.update((replay ?? game).world, view.ear, heard, game.paused || (ended && !replay)); heard = 0; } // some thirty times a second is often enough for ears
   if (game.world.over && !ended && !game.demo) finish();
   if (now - savedAt > SAVE_EVERY && !game.paused) void save();
 }
