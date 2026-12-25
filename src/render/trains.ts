@@ -1,12 +1,14 @@
-// The trains of San Francisco: the people mover's red and blue lines round the terminals, and BART in and out of its platforms.
+// The trains: San Francisco's people mover and BART, and Atlanta's SkyTrain and MARTA, in and out of their platforms.
 import { type BufferGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { patch } from './shared.ts';
+import { ATL } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 import type { Rails, Run } from './viaducts.ts';
 
 type Height = (x: number, z: number) => number;
 const PUSH = 0.9, DWELL = 25, SEA = -3.4; // m/s² either way, seconds at a stop
-const MOVER = { cars: 3, long: 12.75, pitch: 13.45, top: 13.3 }, BART = { cars: 9, long: 21, pitch: 21.4, top: 20 };
+const MOVER = ATL ? { cars: 2, long: 11.8, pitch: 12.4, top: 13.3 } : { cars: 3, long: 12.75, pitch: 13.45, top: 13.3 };
+const BART = ATL ? { cars: 8, long: 22.4, pitch: 22.9, top: 20 } : { cars: 9, long: 21, pitch: 21.4, top: 20 };
 /** Seconds BART stands at the platform, and from one train on a track to the next. */
 const STAND = 150, EVERY = 600;
 
@@ -61,7 +63,7 @@ export class Trains {
     this.movers = rails.mover.flatMap((r, k) => { const line = new Line(r.p, height, !r.back), way = round(r.stops, line.length - 2 * r.back, MOVER.top), n = k ? 5 : 2; return Array.from({ length: n }, (_, i) => ({ line, at: way.at, lag: (i * way.period) / n + k * 47 })); });
     this.shuttles = rails.bart.map(([i, o]: readonly [Run, Run], k) => ({ into: new Line(i.p, height), out: new Line(o.p, height), stop: i.stops[0]!, from: o.stops[0]!, lag: k * 270 + 380 }));
     const mesh = (g: BufferGeometry, n: number) => { const m = new InstancedMesh(g, paint, n); m.instanceMatrix.setUsage(DynamicDrawUsage); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); return m; };
-    this.small = mesh(car(MOVER.long, 2.85, 3.4, STEEL, BLUE, [-3, 3]), this.movers.length * MOVER.cars); this.large = mesh(car(BART.long, 3.2, 3.5, [0.56, 0.57, 0.57], [0.03, 0.17, 0.34], [-6.6, 0, 6.6]), this.shuttles.length * BART.cars);
+    this.small = mesh(car(MOVER.long, 2.85, 3.4, STEEL, BLUE, [-3, 3]), this.movers.length * MOVER.cars); this.large = mesh(car(BART.long, 3.2, 3.5, [0.56, 0.57, 0.57], ATL ? [0.62, 0.2, 0.02] : [0.03, 0.17, 0.34], [-6.6, 0, 6.6]), this.shuttles.length * BART.cars);
     this.update(0);
   }
   /** A car on both its trucks; out of sight once either has left the line. */

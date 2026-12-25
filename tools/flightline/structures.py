@@ -110,7 +110,7 @@ for f in files:
             for x0, z0, x1, z1 in GONE: mid[(mid[:, 0] > x0) & (mid[:, 0] < x1) & (mid[:, 2] > z0) & (mid[:, 2] < z1)] = 1e6
             if name == 'airtrain-parked': mid[RUN.query(mid[:, [0, 2]])[0] < 2.2] = 1e6  # the trains that stand on the line itself run now: src/render/trains.ts
             tile = np.floor(mid[:, [0, 2]] / TILE).astype(int); own = part[ix[:, 0]]
-            keep = (mid[:, 0] > AREA[0]) & (mid[:, 0] < AREA[2]) & (mid[:, 2] > AREA[1]) & (mid[:, 2] < AREA[3])
+            keep = (mid[:, 0] > (-2620 if ATL and '/bridges/' in f else AREA[0])) & (mid[:, 0] < AREA[2]) & (mid[:, 2] > AREA[1]) & (mid[:, 2] < AREA[3])
             for t in np.unique(tile[keep], axis=0):
                 sel = keep[own] & (tile[own] == t).all(1)
                 if sel.any(): cells.setdefault((int(t[0]), int(t[1]), group, name == 'tower'), []).append((pos, turned, uv, made, ix[sel], size[own[sel]])); count += int(sel.sum())
