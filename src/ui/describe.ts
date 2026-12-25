@@ -13,17 +13,17 @@ export function describe(p: Plane): Line {
   switch (p.phase) {
     case 'pattern': case 'final': {
       const mi = Math.max(0, milesOut(p));
-      const name = p.phase === 'final' ? 'On final' : p.speedMode === 'slow' ? 'Inbound, slowed' : p.speedMode === 'fast' ? 'Inbound, fast' : 'Inbound';
+      const name = p.phase === 'final' ? 'On final' : p.speedMode === 'slow' ? 'Slowed' : p.speedMode === 'fast' ? 'Sped up' : 'Inbound';
       return line(name, `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} nm`, p.cleared ? 'Cleared' : p.phase === 'final' ? 'Not cleared' : `Gate ${p.stand}`, p.phase === 'final' && !p.cleared, p.cleared);
     }
     case 'flare': return line('Touching down', '', p.exit ? `Exit ${p.exit}` : '', false, true);
-    case 'rollout': return line('Slowing down', `${Math.round(p.v / KT)} kt`, `Exit ${p.exit}`, false, true);
+    case 'rollout': return line('Slowing', `${Math.round(p.v / KT)} kt`, `Exit ${p.exit}`, false, true);
     case 'goaround': return line('Going around', '', '');
     case 'taxiIn': {
       const wants = p.waiting > 0 && p.v < 0.3;
       if (wants) return line(p.routed ? 'Ready to cross' : `Wants gate ${p.stand}`, waited, `Gate ${p.stand}`, true);
       const held = p.holdPosition || p.blockedBy && p.v < 0.3;
-      return line(p.holdPosition ? 'Holding' : held ? `Behind ${p.blockedBy}` : `To gate ${p.stand}`, held ? `Gate ${p.stand}` : '', p.routed ? '' : 'No route', !p.routed);
+      return line(p.holdPosition ? 'Holding' : held ? `Behind ${p.blockedBy}` : `To gate ${p.stand}`, held ? p.stand : '', p.routed ? '' : 'No route', !p.routed);
     }
     case 'crossing': return line('Crossing', '', p.arrival ? `Gate ${p.stand}` : '', false, true);
     case 'parked': return line('At the gate', p.stand);
