@@ -19,6 +19,8 @@ const SWING = 0.072;
 const EVEN = 14, FINE = 0.5;
 /** How far the nose wheel can turn in one metre, in radians. */
 const STEERING = 0.12;
+/** How quickly the body may start to swing, rad/s2: a short jet at speed would whip round on the same wheel. */
+const WHIP = 0.25;
 /** How fast the engines and the brakes take hold, m/s3: taxiing, and behind a tug. */
 const TAKES = 1.1, TUG_TAKES = 0.16;
 /** Kept between a stopped nose and the end of the ground it holds. */
@@ -205,7 +207,7 @@ export function follow(p: Plane, moved: number, dt = 0.05): void {
   }
   p.x = q.x; p.z = q.z;
   // the faster it goes, the more gently the wheel is turned
-  const off = wrap(q.h - p.h), much = (STEERING * Math.min(moved, 0.3)) / (1 + (moved / dt / 12) ** 2);
+  const off = wrap(q.h - p.h), much = Math.min((STEERING * Math.min(moved, 0.3)) / (1 + (moved / dt / 12) ** 2), (WHIP * dt * dt * p.type.wheelbase) / Math.max(moved, 1e-6));
   p.steer += clamp(clamp(off, -1.2, 1.2) - p.steer, -much, much);
   p.h = wrap(p.h + (Math.sin(p.steer) * moved) / p.type.wheelbase);
 }
