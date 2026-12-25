@@ -118,7 +118,8 @@ export class MiniMap {
     c.strokeStyle = C.field; c.lineWidth = 1; c.fillStyle = C.soft; c.font = '500 11px "Barlow Semi Condensed"'; c.textAlign = 'center';
     for (const n of RINGS_NM) { c.beginPath(); c.arc(t, y, n * NM * f.scale, 0, 7); c.stroke(); }
     c.setLineDash([2, 3]); c.beginPath(); c.moveTo(t, y); c.lineTo(out > 0 ? f.w : 0, y); c.stroke(); c.setLineDash([]);
-    for (const n of RINGS_NM) { const u = toMap(f, from + out * n * NM, 0)[0]; c.fillStyle = C.desk; c.fillRect(u - (n === 12 ? 15 : 9), y + 5, n === 12 ? 30 : 18, 13); c.fillStyle = C.soft; c.fillText(n === 12 ? '12 nm' : String(n), u, y + 15); }
+    this.marks = [];
+    for (const n of RINGS_NM) { const u = toMap(f, from + out * n * NM, 0)[0]; this.marks.push({ x: u - (n === 12 ? 15 : 9), y: y + 5, w: n === 12 ? 30 : 18 }); c.fillStyle = C.desk; c.fillRect(u - (n === 12 ? 15 : 9), y + 5, n === 12 ? 30 : 18, 13); c.fillStyle = C.soft; c.fillText(n === 12 ? '12 nm' : String(n), u, y + 15); }
     c.strokeStyle = C.paint; c.lineWidth = SURVEYED ? 1.6 : 3; for (const l of LINES) { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, 0, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length, 0))); c.stroke(); }
   }
   /** Where the camera stands and which way it faces. */
@@ -134,13 +135,16 @@ export class MiniMap {
     c.save(); c.translate(x, y); c.rotate(p.h); c.fillStyle = colour; c.strokeStyle = C.desk; c.lineWidth = 2; c.lineJoin = 'round';
     c.beginPath(); c.moveTo(6.5, 0); c.lineTo(-4.5, 4.5); c.lineTo(-2.2, 0); c.lineTo(-4.5, -4.5); c.closePath(); c.stroke(); c.fill(); c.restore();
   }
+  /** Where the figures of the scale are, which names keep off if they can. */
+  private marks: { x: number; y: number; w: number }[] = [];
   /** Names in the sky; on the ground for the chosen plane, the one under the pointer and any in trouble. Where they fit. */
   private names(pane: Pane, selected: string | null, hot: ReadonlySet<string>): void {
     const { c, f } = pane, used = [{ x: 0, y: 6, w: 66 }, ...(pane === this.sky ? [{ x: f.w - 44, y: 10, w: 44 }] : [])]; /* the pane's title, and the button to fold it */ c.font = '600 11px "Barlow Semi Condensed"'; c.textAlign = 'left';
     const rank = (p: Plane) => (p.id === this.hover ? 0 : p.id === selected ? 1 : hot.has(p.id) ? 2 : pane === this.sky ? 3 : 9);
     for (const { p, x, y } of pane.spots.filter((s) => rank(s.p) < 9).sort((a, b) => rank(a.p) - rank(b.p) || a.x - b.x)) {
       const w = c.measureText(p.id).width + 6, u = clamp(x - w / 2, 1, f.w - w - 1);
-      const v = [y - 25, y + 11, y - 40, y + 26].find((t) => t > 0 && t < f.h - 15 && !used.some((q) => Math.abs(q.y - t) < 15 && u < q.x + q.w && q.x < u + w)); if (v === undefined) continue;
+      const at = [y - 25, y + 11, y - 40, y + 26], clear = (t: number, of: typeof used) => t > 0 && t < f.h - 15 && !of.some((q) => Math.abs(q.y - t) < 15 && u < q.x + q.w && q.x < u + w);
+      const v = (pane === this.sky ? at.find((t) => clear(t, [...used, ...this.marks])) : undefined) ?? at.find((t) => clear(t, used)); if (v === undefined) continue;
       used.push({ x: u, y: v, w }); c.fillStyle = '#162322d9'; c.fillRect(u, v, w, 14); c.fillStyle = hot.has(p.id) ? C.bad : C.paint; c.fillText(p.id, u + 3, v + 11);
     }
   }

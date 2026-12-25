@@ -75,7 +75,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .card .speed { grid-column: 1 / -1; font-size: 14px; line-height: 18px; color: var(--ink-soft); } .card .speed:empty { display: none; }
 .card .type { font-size: 14px; color: var(--ink-soft); margin-left: 8px; }
 .card .state { font-size: 14px; line-height: 18px; } .card.wants .state { font-weight: 600; } .card .num { font-size: 14px; text-align: right; }
-.card .close { width: 32px; height: 24px; margin: -4px -4px 0 0; text-align: center; font-size: 20px; line-height: 20px; color: var(--ink-soft); } .card .close:hover { color: var(--ink); }
+.card .close { width: 32px; height: 24px; margin: -4px -4px 0 0; justify-self: end; position: relative; text-align: center; font-size: 20px; line-height: 20px; color: var(--ink-soft); } .card .close:hover { color: var(--ink); }
 .cmds { display: flex; flex-wrap: wrap; gap: 4px; } .cmds .cmd { flex: 1 1 calc(50% - 2px); }
 .cmd { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 4px; font: 600 15px/17px var(--tight); transition: background .15s; }
 .cmd:hover { background: var(--glass-lift); }
@@ -134,7 +134,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .lead { stroke: var(--ink); stroke-opacity: .8; stroke-width: 1; fill: none; } .lead.under { stroke: var(--desk); stroke-opacity: .75; stroke-width: 3.5; }
 .cmds .cmd.wide { flex-basis: 100%; }
 .ended :is(.alert, .ask, .points, .radio, #labels) { display: none; }
-@media (pointer: coarse), (max-width: 560px) { .cmd kbd, .menu kbd { display: none; } .menu > button { grid-template-columns: 1fr auto; } } /* no keys to press */
+@media (pointer: coarse), (max-width: 560px) { .cmd kbd, .menu kbd { display: none; } .menu > button { grid-template-columns: 1fr auto; } } .card .close::after { content: ''; position: absolute; inset: -8px -8px -10px -14px; } /* no keys to press, and a finger to aim with */
 .mark { stroke: var(--ink); stroke-width: 2; fill: none; } .mark.soft { stroke-opacity: .65; }
 .quiet { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); min-height: 44px; padding: 0 16px; background: var(--ink); color: var(--desk); font: 600 15px/20px var(--tight); border-radius: 2px; pointer-events: auto; } .quiet:hover { background: #fff; }
 .tag { touch-action: none; position: absolute; left: 0; top: 0; height: 24px; padding: 0 8px; background: var(--desk); font: 600 12px/24px var(--code); font-variation-settings: 'wdth' 75; white-space: nowrap; pointer-events: auto; border-radius: 2px; will-change: transform; }
