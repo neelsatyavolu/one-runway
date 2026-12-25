@@ -101,14 +101,16 @@ export class Card {
     if (sheet) { this.root.style.transform = ''; this.box = { x: 0, y: free.y + free.h - this.size.h, w: innerWidth, h: this.size.h }; return; }
     const kept = this.rest && { ...this.rest, ...this.size };
     // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it
-    const fits = kept && kept.x + kept.w <= free.x + free.w && kept.y + kept.h <= free.y + free.h && kept.x >= free.x
-      && taken.reduce((n, b) => n + shared(kept, b), 0) < kept.w * kept.h * CLIPPED;
-    if (kept && this.over && this.shown === `${seen}${this.menuKey}`) this.rest = within(free, kept);
-    else if (!kept || !fits || this.shown !== `${seen}${this.menuKey}` || now - this.looked > LOOK) {
+    const over = (b: Box): number => taken.reduce((n, t) => n + shared(b, t), 0), key = `${seen}${this.menuKey}`;
+    const inside = !!kept && kept.x + kept.w <= free.x + free.w && kept.y + kept.h <= free.y + free.h && kept.x >= free.x;
+    if (kept && this.over && this.shown === key) this.rest = within(free, kept);
+    else if (!inside || this.shown !== key || now - this.looked > LOOK || now - this.since < SETTLE) { // just opened, its own size and the plane's way are still being found out
       this.looked = now; const dots = this.lines.flatMap((l) => dotted(this.view.onScreen(l), free)), to = this.want(s, seen, free, taken, dots), under = kept ? covered(kept, dots) : 0, r = s ? Math.min(190, s.size * 0.55) : 0;
-      const far = kept ? Math.hypot(to.x - kept.x, to.y - kept.y) : 0; // never for a few pixels, nor for another side of the plane that is only a little better
-      if (!kept || !fits || (far > 150 && !(s && seen)) || far > 40 && ((under > 1 && covered({ ...to, ...this.size }, dots) < under * 0.6) || (s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190))) || this.shown !== `${seen}${this.menuKey}`) this.rest = { x: to.x, y: to.y };
-      this.shown = `${seen}${this.menuKey}`;
+      const far = kept ? Math.hypot(to.x - kept.x, to.y - kept.y) : 0, hides = kept ? over(kept) : 0; // never for a few pixels, nor for another side of the plane that is only a little better, nor after a plane that has left the screen
+      const clear = !!kept && hides > kept.w * kept.h * CLIPPED && over({ ...to, ...this.size }) < hides * 0.6;
+      const run = !!kept && far > 40 && ((under > 1 && covered({ ...to, ...this.size }, dots) < under * 0.6) || (!!s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)));
+      if (!inside || clear || run || this.shown !== key) this.rest = { x: to.x, y: to.y };
+      this.shown = key;
     }
     const to = this.rest!, k = this.at && now - this.since > SETTLE ? 1 - Math.exp(-Math.min(0.1, (now - this.drawn) / 1000) * 11) : 1; this.drawn = now; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
     if (Math.hypot(to.x - this.at.x, to.y - this.at.y) < 0.6) this.at = { x: to.x, y: to.y };
@@ -120,8 +122,7 @@ export class Card {
       const b = placeCard({ x: s.x, y: s.y, r: Math.min(190, s.size * 0.55) }, this.size, free, dots, this.side, taken);
       this.side = b.side; return b;
     }
-    const e = onEdge(s?.x ?? innerWidth, s?.y ?? 0, free); this.side = null; if (dots.length) return placeCard({ x: e.x, y: e.y, r: 0 }, this.size, free, dots, null, taken);
-    return within(free, { x: e.x - this.size.w / 2, y: e.y - this.size.h / 2, ...this.size });
+    const e = onEdge(s?.x ?? innerWidth, s?.y ?? 0, free); this.side = null; return placeCard({ x: e.x, y: e.y, r: 0 }, this.size, free, dots, null, taken);
   }
 }
 const gap = (b: Box, x: number, y: number): number => { const [a, c] = nearestOn(b, x, y); return Math.hypot(a - x, c - y); };

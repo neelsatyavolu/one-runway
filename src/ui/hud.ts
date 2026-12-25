@@ -159,8 +159,8 @@ export class Hud {
 
   private drawAlert(): void {
     const a = this.game.world.alerts.find((x) => x.severe) ?? this.game.world.alerts[0];
-    if (this.alert.hidden !== !a) this.alert.hidden = !a;
     if (a) { text(this.alert, a.text); cls(this.alert, 'soft', !a.severe); }
+    if (this.alert.hidden !== !a) { this.alert.hidden = !a; this.root.style.setProperty('--warn', `${a ? this.alert.offsetHeight + 6 : 0}px`); }
     const g = this.game, wait = g.world.quiet, on = g.skipping || wait > 120, at = Math.ceil((g.world.clock + wait) / 60) % 1440;
     if (this.quiet.hidden === on) this.quiet.hidden = !on;
     if (on) text(this.quiet, g.skipping ? 'Skipping ahead' : `Quiet until ${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}. Skip ahead`);

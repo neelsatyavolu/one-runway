@@ -199,7 +199,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; }
   .views .own { position: static; } .mine { top: 92px; right: 8px; }
-  .board { top: 96px; left: 8px; } .alert { top: 96px; } .quiet { top: 136px; white-space: nowrap; } .points { top: 92px; right: 8px; } .ask { top: 96px; right: 8px; } .ask:not([hidden]) + .points { top: 144px; } .radio { left: 8px; width: 80vw; }
+  .board { top: calc(96px + var(--warn, 0px)); left: 8px; max-height: calc(100% - 104px - var(--warn, 0px) - var(--rib, 80px)); transition: top .2s ease-out; } .alert { top: 96px; } /* the list makes room for a warning, which would hide the very plane it is about */ .quiet { top: 136px; white-space: nowrap; } .points { top: calc(92px + var(--warn, 0px)); right: 8px; } .ask { top: calc(96px + var(--warn, 0px)); right: 8px; } .ask:not([hidden]) + .points { top: calc(144px + var(--warn, 0px)); } .radio { left: 8px; width: 80vw; }
   .title::before { background: linear-gradient(#162322e0, #16232260 45%, #16232200); } .title { grid-template-columns: 1fr; align-content: safe end; gap: 14px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
 }
 @media (max-width: 560px) {
