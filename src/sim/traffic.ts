@@ -204,7 +204,7 @@ export class Traffic {
       const [a, b] = scenario.arrivals;
       // on parallel runways they come in side by side, with a gap behind each pair for the departures that cross
       const other = pairs && !this.second && p ? arrive.find((e) => e !== end)! : null; if (p || this.second) this.second = other;
-      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? 180 : alone ? 128 : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) : this.gap(true, 8) ?? 8);
+      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? 180 : alone ? 128 : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) * (LINES.length > 1 ? 1 : this.room) : this.gap(true, 8) ?? 8);
     }
   }
 
@@ -223,10 +223,12 @@ export class Traffic {
 
   /** Departures on their way out, for each runway they leave from. */
   private get waiting(): number { const w = this.world; return w.planes.filter((p) => !p.arrival && ['ready', 'taxiOut', 'holding'].includes(p.phase)).length / new Set(w.flow.depart).size; }
+  /** How much wider than usual approach control leaves the gaps, for the departures that wait. */
+  private get room(): number { return 1 + clamp(this.waiting - FEW, 0, 6) * 0.12; }
   /** Keeping to the timetable: seconds until the next one is due. */
   private gap(arrival: boolean, least = arrival ? 105 : this.world.flow.depart.length > 1 ? 28 : 40): number | null {
     const w = this.world; if (!w.scenario.asScheduled) return null;
-    if (arrival) least *= 1 + clamp(this.waiting - FEW, 0, 6) * 0.12;
+    if (arrival) least *= this.room;
     const p = arrival ? null : w.planes.filter((q) => q.phase === 'gate' && q.due > 1e8).sort((a, b) => this.after(a) - this.after(b))[0];
     const at = arrival ? this.inbound.next(w.time, w.clock + LEAD, (f) => !this.stranded(f))?.at : p && this.times.get(p.id); if (!arrival && p && at === undefined) return 40; // no flight of its own to wait for
     if (at === undefined || at === null) return 60;
