@@ -54,7 +54,7 @@ import { Pace, ratioAt, STEPS } from './pace.ts';
 import { Pourer } from './pour.ts';
 import { portalMesh, portals } from './portals.ts';
 import { Parcel } from './parcels.ts';
-import { type Scatter, sides, sight } from './scatter.ts';
+import { type Scatter, sides, sight, swept } from './scatter.ts';
 import { shed } from './shed.ts';
 import { stores } from './stores.ts';
 import { grove } from './grove.ts';
@@ -64,7 +64,7 @@ import { beds, hedges, northern, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
 import { Rain } from './rain.ts';
-import { heading } from '../sim/network.ts';
+import { heading } from '../sim/network.ts'; import { SOUTH } from './stored.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
 /** Nearer than this, a plane never comes to a gate or leaves it by itself in view: metres. */
@@ -220,7 +220,7 @@ export class Airport implements View {
     MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
     this.weather.update(w.sky, w.wet, w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
-    c.updateMatrixWorld(); const planes = sides(c), cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
+    c.updateMatrixWorld(); const planes = sides(c); SOUTH?.update(w); const cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     const moved = game.paused ? 0 : dt * game.speed;
     this.smoke.update(w, moved, pixels); const h = heading(w.end) + Math.PI, gale = w.sky.wind * 0.514 * (1 + w.sky.gust * 0.5); this.rain.update(w.sky.rain, [Math.cos(h) * gale, Math.sin(h) * gale], shared.uFogColour.value, this.renderer.getPixelRatio());
     const detail = pixels * STEPS[this.rung]!.detail, from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(), turned = from !== this.from; if (turned) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
@@ -233,7 +233,7 @@ export class Airport implements View {
     }
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, ratio);
-    const was = this.spots; this.placeSpots(w, pixels); this.quicken(was, turned, dt, pixels, w.sky.rain > 0);
+    const was = this.spots; this.placeSpots(w, pixels); this.quicken(was, turned, dt, pixels, w.sky.rain > 0, planes);
     this.ground?.update(this.renderer, c); this.shade();
     this.picture?.update(this.renderer, this.scene, c, dt, this.staleAfter(w));
     this.finish?.begin(this.renderer); this.renderer.render(this.scene, c); this.finish?.end(this.renderer, c, { corner: this.rung > 1 ? 0 : 1, ...this.weather.finish });
@@ -246,10 +246,11 @@ export class Airport implements View {
   }
   /** Fastest thing on the screen, in its pixels a second. What drives about near by counts for less: nobody follows it with the eye. */
   brisk = Infinity; get settled(): boolean { return this.rest.still; }
-  private quicken(was: ReadonlyMap<string, Spot>, moved: boolean, dt: number, pixels: number, raining: boolean): void {
+  private quicken(was: ReadonlyMap<string, Spot>, moved: boolean, dt: number, pixels: number, raining: boolean, planes: readonly number[][]): void {
     if ((moved && !this.cameras.idle) || raining || !(dt > 0)) { this.brisk = Infinity; return; }
     const ratio = this.renderer.getPixelRatio(); let most = (CARS_COUNT_AS * pixels * ratio) / this.cameras.reach;
     for (const [id, s] of this.spots) { const q = was.get(id); if (s.on) most = Math.max(most, q ? (Math.hypot(s.x - q.x, s.y - q.y) * ratio) / dt : Infinity); }
+    if (SOUTH) most = Math.max(most, SOUTH.brisk((p) => swept(planes, p.x, p.alt, p.z, 30, 0, 0) ? (pixels * ratio) / 2 / this.camera.position.distanceTo(this.v.set(p.x, p.alt, p.z)) : 0));
     this.brisk = most;
   }
   private placeSpots(w: World, pixels: number): void {

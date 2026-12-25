@@ -1,7 +1,7 @@
 // The life of the ramp: crews and vehicles that gather round a plane at its gate and leave before it does,
 // the tug that pushes it, equipment waiting by the wall, and baggage trains on the service road.
 import { Group } from 'three';
-import { STANDS, airline } from '../sim/network.ts';
+import { CLOSED, STANDS, airline } from '../sim/network.ts';
 import { clamp, lerp } from '../sim/geom.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -9,7 +9,7 @@ import { SERVICE_ROADS } from './apron.ts';
 import { PLAIN_BELOW, coarse } from './coarse.ts';
 import { Contacts } from './contact.ts';
 import { type Sight, sight } from './scatter.ts';
-import { STORED } from './stored.ts';
+import { SOUTH, STORED } from './stored.ts';
 import { airsideBus, beltLoader, cateringTruck, fuelTruck } from './vehicles/airfieldModels.ts';
 import { Set3, tint } from './vehicles/fleet.ts';
 import { bagTractor, cart, chock, cone, container, powerUnit, pushTug, towbar, worker } from './vehicles/ramp.ts';
@@ -47,6 +47,7 @@ export class Service {
     const taken = new Set<string>();
     for (const p of [...world.planes, ...STORED]) if (p.alt < 0.5 && drawn(p.type.id)) this.belly(p);
     for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
+    if (SOUTH) for (const p of SOUTH.planes) { if (p.phase === 'parked') taken.add(p.stand); else this.round(world, p, dt); }
     this.goHome(dt, taken);
     for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
     for (const [a, b] of SERVICE_ROADS) this.trains(a, b);
@@ -85,7 +86,7 @@ export class Service {
     this.crew(put, k, id, len, half);
   }
   private sendHome(p: Plane): void {
-    const s = STANDS[p.stand]!, c = Math.cos(p.h + p.steer), n = Math.sin(p.h + p.steer), from: V2 = [p.x + c * TUG, p.z + n * TUG], wall = s.area === 'T1' ? 14 : 5;
+    const s = STANDS[p.stand] ?? CLOSED.find((o) => o.id === p.stand)!, c = Math.cos(p.h + p.steer), n = Math.sin(p.h + p.steer), from: V2 = [p.x + c * TUG, p.z + n * TUG], wall = s.area === 'T1' ? 14 : 5;
     const to: V2 = [s.stop[0] + Math.cos(s.heading) * wall, s.stop[1] + Math.sin(s.heading) * wall], reach = Math.min(30, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.6);
     const by: V2 = [from[0] + c * reach, from[1] + n * reach];
     const length = (Math.hypot(by[0] - from[0], by[1] - from[1]) + Math.hypot(to[0] - by[0], to[1] - by[1]) + Math.hypot(to[0] - from[0], to[1] - from[1])) / 2;

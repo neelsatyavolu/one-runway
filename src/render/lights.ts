@@ -3,6 +3,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { paved } from './clear.ts';
 import { CONNECTORS, EDGES, LINES, type Line, RUNWAY, STANDS, offLine, onLine, outward } from '../sim/network.ts';
+import { SOUTH } from './stored.ts';
 import { ATL, RINGS, SFO, SURVEYED, TERMINALS } from './site.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
@@ -173,7 +174,8 @@ export class AirfieldLights {
     uniforms.uPixels.value = pixels; uniforms.uRatio.value = ratio;
     const m = this.moving, v = new Vector3(), ahead = new Vector3();
     m.begin();
-    for (const p of world.planes) {
+    const all = SOUTH ? [...world.planes, ...SOUTH.planes] : world.planes;
+    for (const p of all) {
       const c = crafts.get(p.id), l = c?.places; if (!c || !l) continue;
       c.mesh.updateWorldMatrix(true, false); const at = (q: V3) => v.set(...q).applyMatrix4(c.mesh.matrixWorld);
       const seed = (p.born * 0.37) % 1, air = p.alt > 1, runway = air || ['rollout', 'entering', 'lined', 'roll', 'crossing'].includes(p.phase), cold = p.phase === 'parked' || p.phase === 'gate';
@@ -185,7 +187,7 @@ export class AirfieldLights {
       else if (['taxiIn', 'taxiOut'].includes(p.phase)) l.taxi.forEach((q) => m.put(at(q), [6, 5.4, 4.2], 0.6, 0, 0, ahead, 0.4));
     }
     m.end();
-    beams(world.planes);
+    beams(all);
   }
 }
 
