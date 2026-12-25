@@ -3,12 +3,13 @@
 // which publish none, turn up now and then. By the timetable, made-up flights fill its quiet spells.
 import { CODE, extras, timetable } from './airport.ts';
 import { AIRLINES, type Area, type Line } from './airlines.ts';
-import { NM, typeOf, isHeavy } from './aircraft.ts';
+import { type AircraftType, NM, typeOf, isHeavy } from './aircraft.ts';
 import { LEFT, comeInAt, flown, waysOf } from './approach.ts';
 import { reaches } from './exits.ts';
 import { LINES, lineOf, onLine, type RunwayEnd, STANDS } from './network.ts';
 import type { Plane } from './plane.ts';
 import { clamp, lerp } from './geom.ts';
+import { fitsBeside } from './beside.ts';
 import { before, BRING, makesRoom, unseen } from './tow.ts';
 import type { World } from './world.ts';
 
@@ -122,9 +123,9 @@ export class Traffic {
   /** Planes that stand at their gates for hours yet, or for the night. Gates stay free for those on their way in. */
   private rest(): void {
     const { world } = this, now = world.scenario.start, later = (at: number) => (((at - now) % DAY) + DAY) % DAY;
-    const fits = (q: Flight) => { const wait = later(q.at); return wait > 2400 && wait < 10 * 3600 && !this.comes(q) && !world.plane(q.id) && this.free(airline(q.paint).area, typeOf(q.type).span).length > (typeOf(q.type).wake === 'super' ? 0 : KEPT_FREE); };
+    const fits = (q: Flight) => { const wait = later(q.at); return wait > 2400 && wait < 10 * 3600 && !this.comes(q) && !world.plane(q.id) && this.free(airline(q.paint).area, typeOf(q.type)).length > (typeOf(q.type).wake === 'super' ? 0 : KEPT_FREE); };
     for (let f = this.outbound.take(world.time, null, fits); f; f = this.outbound.take(world.time, null, fits)) {
-      this.park(f, this.standFor(f.paint, airline(f.paint).area, typeOf(f.type).span)!);
+      this.park(f, this.standFor(f.paint, airline(f.paint).area, typeOf(f.type))!);
     }
   }
 
@@ -142,7 +143,7 @@ export class Traffic {
   /** By the timetable: planes are towed to gates for flights that have none, and away from gates that landings need. */
   private tow(): void {
     const { world } = this;
-    for (const f of this.inbound.due(world.time, world.clock + LEAD, (q) => this.until(q.at) < LEAD + 240 && !world.plane(q.id) && !this.free(airline(q.paint).area, typeOf(q.type).span).length).slice(0, 2)) {
+    for (const f of this.inbound.due(world.time, world.clock + LEAD, (q) => this.until(q.at) < LEAD + 240 && !world.plane(q.id) && !this.free(airline(q.paint).area, typeOf(q.type)).length).slice(0, 2)) {
       const p = makesRoom(world.planes, f, (q) => this.togo(q)); if (!p || p.phase === 'gate' && !this.outbound.back(p.id)) continue;
       this.take(p);
     }
@@ -151,8 +152,8 @@ export class Traffic {
     for (let n = 0; n < 3; n++) {
       let stand: string | null = null;
       const f = this.outbound.take(world.time, this.real, (q) => {
-        const wait = this.until(q.at), { area } = airline(q.paint), { span, wake } = typeOf(q.type); if (wait > BRING[0] || wait < BRING[1] || world.plane(q.id) || this.landing(q.id)) return false;
-        stand = this.free(area, span).length > (wake === 'super' || wait < HURRY ? 0 : SPARE) ? this.standFor(q.paint, area, span, unseen) : null; return stand !== null;
+        const wait = this.until(q.at), { area } = airline(q.paint), type = typeOf(q.type); if (wait > BRING[0] || wait < BRING[1] || world.plane(q.id) || this.landing(q.id)) return false;
+        stand = this.free(area, type).length > (type.wake === 'super' || wait < HURRY ? 0 : SPARE) ? this.standFor(q.paint, area, type, unseen) : null; return stand !== null;
       });
       if (!f || !stand) return;
       this.park(f, stand); this.nextReady = Math.min(this.nextReady, world.time + (this.gap(false) ?? Infinity));
@@ -220,16 +221,16 @@ export class Traffic {
     return clamp(wait, least, DAY / 2);
   }
 
-  private free(area: Area, span: number) { const areas = area.split('/'), used = new Set(this.world.planes.map((p) => p.stand)); return Object.values(STANDS).filter((s) => areas.includes(s.area) && s.span >= span - 0.5 && !used.has(s.id) && (span > 70 || s.span < 70)); } // the A380 gates wait for A380s
+  private free(area: Area, type: AircraftType) { const { span } = type, areas = area.split('/'), used = new Set(this.world.planes.map((p) => p.stand)); return Object.values(STANDS).filter((s) => areas.includes(s.area) && s.span >= span - 0.5 && !used.has(s.id) && (span > 70 || s.span < 70) && fitsBeside(this.world, type, s.id)); } // the A380 gates wait for A380s
   /** Overdue, and still nowhere to park: not the one to wait for. */
-  private stranded(f: Flight): boolean { return f.extra && this.until(f.at - LEAD) < -LATE_EXTRA || (((f.at - LEAD - this.real! + DAY / 2) % DAY) + DAY) % DAY < DAY / 2 && (!!this.world.plane(f.id) || !this.free(airline(f.paint).area, typeOf(f.type).span).length); }
+  private stranded(f: Flight): boolean { return f.extra && this.until(f.at - LEAD) < -LATE_EXTRA || (((f.at - LEAD - this.real! + DAY / 2) % DAY) + DAY) % DAY < DAY / 2 && (!!this.world.plane(f.id) || !this.free(airline(f.paint).area, typeOf(f.type)).length); }
   /** By the timetable, nobody joins before their time, or without a gate to go to. */
   private due(f: Flight, early = 60): boolean {
     if (this.real === null) return true;
-    const wait = (((f.at - LEAD - this.real + DAY / 2) % DAY) + DAY) % DAY - DAY / 2; return wait < early && wait > -(f.extra ? LATE_EXTRA : lateBy(this.world.time)) && this.free(airline(f.paint).area, typeOf(f.type).span).length > 0;
+    const wait = (((f.at - LEAD - this.real + DAY / 2) % DAY) + DAY) % DAY - DAY / 2; return wait < early && wait > -(f.extra ? LATE_EXTRA : lateBy(this.world.time)) && this.free(airline(f.paint).area, typeOf(f.type)).length > 0;
   }
-  private standFor(code: string, area: Area, span: number, fits: (stand: string) => boolean = () => true): string | null {
-    const { world } = this, own = GATES[code] ?? [], free = this.free(area, span).filter((s) => fits(s.id)); if (!free.length) return null;
+  private standFor(code: string, area: Area, type: AircraftType, fits: (stand: string) => boolean = () => true): string | null {
+    const { world } = this, own = GATES[code] ?? [], free = this.free(area, type).filter((s) => fits(s.id)); if (!free.length) return null;
     const ours = free.filter((s) => own.includes(s.id)); if (ours.length) return world.random.pick(ours).id;
     // keep the big stands for big planes
     const least = Math.min(...free.map((s) => s.span));
@@ -242,8 +243,8 @@ export class Traffic {
     // a shift about heavies brings the day's big ones in together
     const big = scenario.heavies >= 0.2 && random.chance(scenario.heavies * 0.6), queue = arrival ? this.inbound : this.outbound;
     for (let tries = 0; tries < 14; tries++) {
-      const f = queue.take(world.time, this.real === null ? null : this.real + (arrival ? LEAD : 0), (q) => !world.plane(q.id) && (arrival ? this.due(q, early) && comes(q) : this.real === null || this.until(q.at) > -LATE && this.until(q.at) < DAY / 2 - 1800 && !this.comes(q) && this.free(airline(q.paint).area, typeOf(q.type).span).length > 0) && (!big || tries > 3 || isHeavy(typeOf(q.type).wake))); if (!f) return null;
-      const stand = this.standFor(f.paint, airline(f.paint).area, typeOf(f.type).span); if (!stand) continue;
+      const f = queue.take(world.time, this.real === null ? null : this.real + (arrival ? LEAD : 0), (q) => !world.plane(q.id) && (arrival ? this.due(q, early) && comes(q) : this.real === null || this.until(q.at) > -LATE && this.until(q.at) < DAY / 2 - 1800 && !this.comes(q) && this.free(airline(q.paint).area, typeOf(q.type)).length > 0) && (!big || tries > 3 || isHeavy(typeOf(q.type).wake))); if (!f) return null;
+      const stand = this.standFor(f.paint, airline(f.paint).area, typeOf(f.type)); if (!stand) continue;
       const p = world.newPlane(f.id, f.paint, f.type, arrival, stand, world.time + (arrival ? LEAD : 0));
       p.city = f.city; p.rwy = world.mustUse(p) ?? p.rwy; if (f.then) this.onward.set(f.id, f.then); if (!arrival) this.times.set(f.id, f.at);
       return p;
@@ -252,7 +253,7 @@ export class Traffic {
   }
   private unlisted(arrival: boolean, ends: readonly RunwayEnd[], comes: Comes): Plane | null {
     if (!airline('EJA')) return null;
-    const { world } = this, line = airline(world.random.chance(0.7) ? 'EJA' : 'FDX'), type = world.random.weighted(line.types), stand = this.standFor(line.code, line.area, typeOf(type).span);
+    const { world } = this, line = airline(world.random.chance(0.7) ? 'EJA' : 'FDX'), type = world.random.weighted(line.types), stand = this.standFor(line.code, line.area, typeOf(type));
     if (!stand) return null;
     // they land on the runway next to their ramp
     const away = (e: RunwayEnd) => Math.abs(onLine(lineOf(e), ...STANDS[stand]!.stop)[1]); const near = [...world.flow.arrive].sort((a, b) => away(a) - away(b))[0]!; if (arrival && !ends.includes(near)) return null;

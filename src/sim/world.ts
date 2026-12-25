@@ -271,7 +271,7 @@ export class World {
     p.v = Math.max(p.v, 0);
     this.stopWhereDue(p);
   }
-  standLead(p: Plane) {
+  standLead(p: Pick<Plane, 'stand'>) {
     const s = STANDS[p.stand]!, back: P2 = [s.stop[0] - Math.cos(s.heading) * 48, s.stop[1] - Math.sin(s.heading) * 48];
     const node = NODES[s.node]!;
     const points: P2[] = dist(node, back) > 6 && dist(node, s.stop) > 52 ? [node, back, s.stop] : [node, s.stop];

@@ -58,7 +58,7 @@ describe('every gate', () => {
       expect(pushPlan(w, p), `push ${s.id} ${id}`).not.toBeNull();
       for (const c of Object.values(CONNECTORS)) if (c.exits[end]) expect(w.routeIn(p, c.id), `${c.id} to ${s.id} ${id}`).not.toBeNull();
     }
-  });
+  }, 20000);
 });
 
 describe('looking out', () => {

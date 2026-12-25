@@ -54,7 +54,7 @@ export function touching(a: Plane, b: Plane): boolean {
     return out;
   };
   const A = body(a), B = body(b);
-  return A.some(([x, z, r]) => B.some(([u, v, q]) => Math.hypot(x - u, z - v) < r + q));
+  return A.some(([x, z, r]) => B.some(([u, v, q]) => (x - u) * (x - u) + (z - v) * (z - v) < (r + q) * (r + q)));
 }
 
 /** Slower than this both are creeping past each other at an exit, which their crews see to, m/s. */

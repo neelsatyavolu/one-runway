@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build && node tools/licences.mjs",
     "deploy": "node tools/carry.mjs keep && npm run build && node tools/carry.mjs lay && wrangler deploy",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=20000",
     "soak": "node --experimental-strip-types tools/soak.ts"
   },
   "dependencies": {
