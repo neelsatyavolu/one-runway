@@ -1,6 +1,7 @@
 // Where the player looks from. Every view is the same camera standing somewhere else, so the same
 // drag, turn and zoom work in all of them. The arithmetic is in rig.ts.
 import type { Box } from '../ui/layout.ts';
+import type { Plane } from '../sim/plane.ts';
 import { type PerspectiveCamera, Plane as Flat, Ray, Raycaster, Vector2, Vector3 } from 'three';
 import { clamp, wrap } from '../sim/geom.ts';
 import { RUNWAY, type RunwayEnd, direction, lineOf, offLine } from '../sim/network.ts';
@@ -227,6 +228,11 @@ export class Cameras {
   /** The id of the plane the camera is still on its way to. */
   get bound(): string | null { return this.mode === 'follow' && this.from && this.moved < 1 ? this.plane : null; }
 
+  /** The view it is on its way to, beside the plane it will follow, put on another camera. */
+  ahead(p: Plane, on: PerspectiveCamera): void {
+    const back = p.type.length * 0.4, o = { ...this.goal, x: p.x - Math.cos(p.h) * back, y: p.alt + 4, z: p.z - Math.sin(p.h) * back, yaw: this.goal.yaw + (this.trail ?? p.h) }, eye = eyeOf(o), look = lookOf(o);
+    on.position.set(eye.x, Math.max(eye.y, 1.7), eye.z); on.lookAt(look.x, look.y, look.z); on.aspect = this.camera.aspect; on.fov = lensOf(o.fov); on.updateProjectionMatrix(); on.updateMatrixWorld();
+  }
   set(mode: CameraMode, plane: string | null): void {
     if (mode === 'free' || (mode === 'follow' && !plane)) return;
     if (mode === 'follow' && this.mode === 'follow' && plane === this.plane) return;

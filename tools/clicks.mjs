@@ -3,9 +3,9 @@
 import { chromium } from 'playwright';
 const id = process.argv[2] ?? 'bay-breeze', w = Number(process.argv[3] ?? 1440), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: w, height: w < 500 ? 844 : 900 } });
 let bad = 0; const n = { plane: 0, pointer: 0, strip: 0, missed: 0, overlaps: 0, hidden: 0, checks: 0 }; p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); });
-await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?${/^sfo/.test(id) ? "airport=sfo&" : ""}shift=${id}&test&quality=low`); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.waitForTimeout(800);
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?${/^(sfo|atl)/.test(id) ? `airport=${id.slice(0, 3)}&` : ''}shift=${id}&test&quality=low`); await p.waitForFunction('window.one?.game', null, { timeout: 40000 }); await p.waitForTimeout(800);
 const views = ['tower', 't1', 't2', 'overhead', 'runway']; let k = 0; const began = Date.now();
-while (!(await p.evaluate('!!one.game.world.over')) && Date.now() - began < 62000) {
+while (!(await p.evaluate('!!one.game.world.over')) && Date.now() - began < 48000) {
   if (k++ % 9 === 0) { await p.evaluate(`one.view.setCamera('${views[(k / 9 | 0) % 5]}')`); await p.waitForTimeout(950); }
   const plan = await p.evaluate(`(() => { const g = one.game, w = g.world; for (const q of w.planes) { const was = g.selected; g.selected = q.id; const list = g.commands(); g.selected = was; const ok = (k) => list.find((c) => c.id === k);
     let c = null; if (q.phase === 'holding' || q.phase === 'lined') { const f = one.fit(q.id); if (f?.ok) c = ok('takeoff'); } else c = ok('land') ?? (q.routed ? null : ok('taxi')) ?? ok('cross') ?? ok('continue'); if (q.phase === 'pattern' && c?.id !== 'land') c = null; if (q.phase === 'final' && c?.id === 'taxi') c = null;

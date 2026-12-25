@@ -18,6 +18,8 @@ const STANDING: ReadonlySet<string> = new Set(['gate', 'parked', 'ready', 'roll'
 const AT_GATE: ReadonlySet<string> = new Set(['gate', 'parked', 'push', 'taxiIn', 'climb']);
 /** Milliseconds between looks for a better place. */
 const LOOK = 200;
+/** Milliseconds in which a card just opened goes straight to its place: the camera may only now be setting off. */
+const SETTLE = 120;
 export class Card {
   readonly root = h('div.card', { role: 'dialog', 'aria-label': 'Selected plane', hidden: true });
   /** Beside its plane, rather than docked at an edge or lying at the bottom. */
@@ -46,7 +48,7 @@ export class Card {
     const p = this.game.plane;
     if (this.root.hidden !== !p) this.root.hidden = !p;
     if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; this.lines = []; return; }
-    if (p.id !== this.who) { this.who = p.id; this.at = this.rest = null; this.side = null; }
+    if (p.id !== this.who) { this.who = p.id; this.since = now; this.at = this.rest = null; this.side = null; }
     this.write(p); this.commands(!fit || fit.ok ? null : advised(fit) ?? ''); this.routes(p); this.say(now, fit); this.place(now, p, free, taken, sheet);
   }
   private write(p: Plane): void {
@@ -89,7 +91,7 @@ export class Card {
     text(this.note, reply ?? ''); cls(this.note, 'poor', !!reply);
     text(this.advice, fit ? `${fit.ok ? '✓ ' : ''}${fit.reason}` : ''); cls(this.advice, 'good', !!advised(fit)); cls(this.advice, 'poor', !!fit && !advised(fit));
   }
-  private drawn = 0;
+  private drawn = 0; /** When this plane was chosen. */ private since = 0;
   private place(now: number, p: Plane, free: Box, taken: readonly Box[], sheet: boolean): void {
     // while the camera is on its way there, the card already waits where the plane will be
     const s = this.view.landing?.(p.id) ?? this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);
@@ -102,10 +104,11 @@ export class Card {
     if (kept && this.over && this.shown === `${seen}${this.menuKey}`) this.rest = within(free, kept);
     else if (!kept || !fits || this.shown !== `${seen}${this.menuKey}` || now - this.looked > LOOK) {
       this.looked = now; const dots = this.lines.flatMap((l) => dotted(this.view.onScreen(l), free)), to = this.want(s, seen, free, taken, dots), under = kept ? covered(kept, dots) : 0, r = s ? Math.min(190, s.size * 0.55) : 0;
-      if (!kept || !fits || Math.hypot(to.x - kept.x, to.y - kept.y) > 150 || (under > 1 && covered({ ...to, ...this.size }, dots) < under * 0.6) || (s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190)) || this.shown !== `${seen}${this.menuKey}`) this.rest = { x: to.x, y: to.y };
+      const far = kept ? Math.hypot(to.x - kept.x, to.y - kept.y) : 0; // never for a few pixels, nor for another side of the plane that is only a little better
+      if (!kept || !fits || (far > 150 && !(s && seen)) || far > 40 && ((under > 1 && covered({ ...to, ...this.size }, dots) < under * 0.6) || (s && seen && (gap(kept, s.x, s.y) < r * 0.7 || gap(kept, s.x, s.y) > r + 190))) || this.shown !== `${seen}${this.menuKey}`) this.rest = { x: to.x, y: to.y };
       this.shown = `${seen}${this.menuKey}`;
     }
-    const to = this.rest!, k = this.at ? 1 - Math.exp(-Math.min(0.1, (now - this.drawn) / 1000) * 11) : 1; this.drawn = now; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
+    const to = this.rest!, k = this.at && now - this.since > SETTLE ? 1 - Math.exp(-Math.min(0.1, (now - this.drawn) / 1000) * 11) : 1; this.drawn = now; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
     if (Math.hypot(to.x - this.at.x, to.y - this.at.y) < 0.6) this.at = { x: to.x, y: to.y };
     this.root.style.transform = `translate(${this.at.x.toFixed(1)}px, ${this.at.y.toFixed(1)}px)`;
     this.box = { x: this.at.x, y: this.at.y, w: this.size.w, h: this.size.h };

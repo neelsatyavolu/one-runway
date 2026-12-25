@@ -265,9 +265,12 @@ export class Airport implements View {
       this.spots.set(p.id, { x, y, near, size, on: ahead && x > 0 && x < innerWidth && y > 0 && y < innerHeight });
     }
   }
+  private readonly later = new PerspectiveCamera();
   onScreen(points: readonly P2[]): [number, number][] {
-    const out: [number, number][] = []; this.camera.getWorldDirection(this.front);
-    for (const [x, z] of points) { const v = this.v.set(x, 0, z); if (this.front.dot(this.w.copy(v).sub(this.camera.position)) <= 0) continue; v.project(this.camera); out.push([(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]); }
+    // while the camera is still on its way to a plane, where they will be once it is there
+    const bound = this.cameras.bound, p = bound ? this.world?.plane(bound) : undefined, eye = p ? this.later : this.camera; if (p) this.cameras.ahead(p, eye);
+    const out: [number, number][] = []; eye.getWorldDirection(this.front);
+    for (const [x, z] of points) { const v = this.v.set(x, 0, z); if (this.front.dot(this.w.copy(v).sub(eye.position)) <= 0) continue; v.project(eye); out.push([(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]); }
     return out;
   }
   get kept(): Orbit { return this.cameras.kept; }
