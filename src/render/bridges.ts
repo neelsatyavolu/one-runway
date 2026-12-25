@@ -119,7 +119,7 @@ function signs(list: readonly Bridge[]): Mesh {
   const b = new Builder();
   list.forEach((k, i) => {
     if (k.spare || k.aft) return;
-    const id = k.stand.replace(/\D/g, '') || k.stand, u = i % n, v = Math.floor(i / n); c.font = `600 ${id.length > 2 ? 62 : 78}px Barlow, Arial, sans-serif`; c.fillText(id, (u + 0.5) * size, (v + 0.54) * size);
+    const id = /^[A-Z]\d/.test(k.stand) ? k.stand : k.stand.replace(/\D/g, '') || k.stand, u = i % n, v = Math.floor(i / n); c.font = `600 ${id.length > 2 ? 60 : 78}px Barlow, Arial, sans-serif`; c.fillText(id, (u + 0.5) * size, (v + 0.54) * size);
     const s = STANDS[k.stand]!, h = s.heading, along = new Vector3(-Math.sin(h), 0, Math.cos(h)), n2 = new Vector3(-Math.cos(h), 0, -Math.sin(h));
     const mid = new Vector3(k.root[0], k.floor + 5.3, k.root[1]).addScaledVector(n2, 0.4), up = new Vector3(0, 1, 0), at = (a: number, y: number) => mid.clone().addScaledVector(along, a).addScaledVector(up, y);
     const g = [u / n, 1 - (v + 1) / n, u / n, 1 - v / n, (u + 1) / n, 1 - v / n, (u + 1) / n, 1 - (v + 1) / n];
