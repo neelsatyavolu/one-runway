@@ -50,7 +50,7 @@ export class World {
   readonly planes: Plane[] = [];
   readonly events: GameEvent[] = [];
   readonly radio: RadioLine[] = [];
-  readonly uses: RunwayUse[] = [];
+  readonly uses: RunwayUse[] = []; private readonly using = new Map<string, RunwayUse>();
   readonly traffic: Traffic;
   requests: Requests;
   scenario: Scenario;
@@ -92,7 +92,7 @@ export class World {
 
   /** Hands a running airport to the player: keeps the planes, forgets the record. */
   handOver(): void {
-    this.opened = this.time; this.score = 0; this.events.length = this.radio.length = this.uses.length = 0;
+    this.opened = this.time; this.score = 0; this.events.length = this.radio.length = this.uses.length = 0; this.using.clear();
     this.stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
     for (const p of this.planes) p.waiting = 0;
     this.requests = new Requests(this.scenario.seed);
@@ -493,9 +493,9 @@ export class World {
   acrossFrom(p: Plane): Plane | undefined { return this.planes.find((q) => q !== p && willCross(q, lineOf(p.rwy))); }
 
   private track(p: Plane, on: boolean): void {
-    const open = this.uses.findLast((u) => u.plane === p.id && u.to === null);
-    if (on && !open) this.uses.push({ plane: p.id, line: (this.crossingLine(p) ?? lineOf(p.rwy)).id, from: this.time, to: null, kind: p.phase === 'crossing' ? 'cross' : p.arrival ? 'land' : 'depart' });
-    else if (!on && open) open.to = this.time;
+    const open = this.using.get(p.id); if (on === !!open) return;
+    if (open) { open.to = this.time; this.using.delete(p.id); return; }
+    const use: RunwayUse = { plane: p.id, line: (this.crossingLine(p) ?? lineOf(p.rwy)).id, from: this.time, to: null, kind: p.phase === 'crossing' ? 'cross' : p.arrival ? 'land' : 'depart' }; this.uses.push(use); this.using.set(p.id, use);
   }
 
   goAround(p: Plane, why: string, points: number): void {

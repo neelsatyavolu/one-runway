@@ -83,6 +83,15 @@ const TURNAROUND = 420;
 const LAST_OUT = 240;
 export const tooLate = (w: World): boolean => w.scenario.curfew !== null && w.clock > w.scenario.curfew - LAST_OUT;
 
+const asked = new WeakMap<Traffic, { at: number; known: Map<string, boolean> }>();
+/** The gates of an area wide enough for a plane of this type, taken or not. */
+const rooms = new Map<string, readonly (typeof STANDS)[string][]>();
+function roomFor(area: Area, type: AircraftType): readonly (typeof STANDS)[string][] {
+  const key = `${area} ${type.span}`; let all = rooms.get(key);
+  if (!all) { const areas = area.split('/'), { span } = type; rooms.set(key, all = Object.values(STANDS).filter((s) => areas.includes(s.area) && s.span >= span - 0.5 && (span > 70 || s.span < 70))); }
+  return all;
+}
+
 /** Nobody joins this near a plane already up there, such as one on its way round again: metres. */
 const ROOM = 5000;
 /** Is there a way in for this flight now, to that runway or to any? */
@@ -221,9 +230,14 @@ export class Traffic {
     return clamp(wait, least, DAY / 2);
   }
 
-  private free(area: Area, type: AircraftType) { const { span } = type, areas = area.split('/'), used = new Set(this.world.planes.map((p) => p.stand)); return Object.values(STANDS).filter((s) => areas.includes(s.area) && s.span >= span - 0.5 && !used.has(s.id) && (span > 70 || s.span < 70) && fitsBeside(this.world, type, s.id)); } // the A380 gates wait for A380s
+  private free(area: Area, type: AircraftType) { const used = new Set(this.world.planes.map((p) => p.stand)); return roomFor(area, type).filter((s) => !used.has(s.id) && fitsBeside(this.world, type, s.id)); } // the A380 gates wait for A380s
+  /** Is there any such gate at all? Asked of one flight after another in the same moment, and answered once. */
+  private anywhere(area: Area, type: AircraftType): boolean {
+    let now = asked.get(this); if (now?.at !== this.world.time) asked.set(this, now = { at: this.world.time, known: new Map() });
+    const key = `${area} ${type.id}`; let yes = now.known.get(key); if (yes === undefined) now.known.set(key, yes = this.free(area, type).length > 0); return yes;
+  }
   /** Overdue, and still nowhere to park: not the one to wait for. */
-  private stranded(f: Flight): boolean { return f.extra && this.until(f.at - LEAD) < -LATE_EXTRA || (((f.at - LEAD - this.real! + DAY / 2) % DAY) + DAY) % DAY < DAY / 2 && (!!this.world.plane(f.id) || !this.free(airline(f.paint).area, typeOf(f.type)).length); }
+  private stranded(f: Flight): boolean { return f.extra && this.until(f.at - LEAD) < -LATE_EXTRA || (((f.at - LEAD - this.real! + DAY / 2) % DAY) + DAY) % DAY < DAY / 2 && (!!this.world.plane(f.id) || !this.anywhere(airline(f.paint).area, typeOf(f.type))); }
   /** By the timetable, nobody joins before their time, or without a gate to go to. */
   private due(f: Flight, early = 60): boolean {
     if (this.real === null) return true;
