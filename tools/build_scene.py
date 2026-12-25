@@ -77,10 +77,15 @@ def save(name, arr, q):
     print(name, arr.shape, os.path.getsize(p + '.webp') // 1000, 'KB')
 
 def tidy(p):  # NAIP is flat and a little dark: open it up and take the haze out
+    if CODE == 'katl':  # this one is bright and hazy instead: its black is taken down, and its woods and grass with it
+        return np.stack([np.interp(p[..., c].astype(np.float32), PALE[c], DEEP[c]) for c in range(3)], -1).clip(0, 255).astype(np.uint8)
     v = p.astype(np.float32) / 255; v = np.clip((v - .10) / .80, 0, 1) ** .92
     grey = v.mean(-1, keepdims=True); out = np.clip(grey + (v - grey) * 1.18, 0, 1) * 255
     if SFO: out = np.stack([np.interp(out[..., c], [0, *HAZY[c], 255], [0, *CLEAR[c], 240]) for c in range(3)], -1)
     return out.astype(np.uint8)
+# Atlanta's: nothing, the darkest shade, woods, a green lawn, dry grass or an old roof, concrete, white
+PALE = [[0, 57, 75, 121, 166, 217, 255], [0, 67, 86, 131, 168, 217, 255], [0, 62, 78, 109, 130, 209, 255]]
+DEEP = [[0, 13, 40, 86, 134, 192, 230], [0, 17, 53, 98, 136, 190, 229], [0, 12, 30, 53, 78, 181, 226]]
 # how bright the land is at 1, 5, 25, 50, 75, 95 and 99 in the hundred: San Francisco's blue haze, and San Diego's picture to match it to
 HAZY = [[52, 68, 99, 135, 161, 192, 218], [78, 92, 115, 145, 169, 200, 226], [68, 80, 107, 144, 173, 208, 234]]
 CLEAR = [[25, 50, 92, 117, 141, 178, 198], [47, 63, 95, 118, 139, 175, 199], [28, 44, 78, 103, 127, 165, 194]]

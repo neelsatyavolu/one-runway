@@ -23,7 +23,7 @@ export const ATL_COLOR = /* glsl */ `
     // what the picture shows as a soft green or a soft brown, close up: tufts, and strips left by the mower
     float light = dot(c, vec3(.3, .5, .2)), green = smoothstep(.0, .03, c.g - max(c.r * .96, c.b)), grass = green * (1. - smoothstep(.24, .32, light)), near = shown(.25);
     float tuft = texture2D(uNoise, p / .8).r * .6 + texture2D(uNoise, p.yx / 4.7).b * .4, clump = texture2D(uNoise, p / 11.).b * .6 + texture2D(uNoise, p.yx / 41.).g * .4;
-    c = mix(c, vec3(light) * vec3(.72, 1.06, .42) * .92, grass * .45); // the photograph is of a dry autumn; summer's grass is greener
+    c = mix(c, vec3(light) * vec3(.86, 1.1, .4) * .94, grass * .5); // the photograph is of a dry autumn; summer's grass is greener
     c *= 1. + n1 * .3 * shown(.12) + n2 * .16; c *= mix(1., gGrain.b, .8);
     c *= mix(1., (.66 + .68 * tuft) * (.84 + .32 * clump), grass * near);
     c *= 1. - .06 * grass * stripe(p.y + n2 * 3., 11., 0., 5.5) * shown(4.) * step(0., edge + 260.);
