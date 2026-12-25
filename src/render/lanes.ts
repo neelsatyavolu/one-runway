@@ -6,8 +6,8 @@ import { midline, type Road } from './roads.ts';
 export interface Fork { at: number; to: Lane; s: number }
 export interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number; ends: Fork[]; exits: Fork[]; fed: boolean; /** The cars on it, the foremost first. */ on: Driver[] }
 export interface Pose { x: number; y: number; z: number; dx: number; dy: number; dz: number }
-/** A car on its lane; `from` is how far beside the lane, and turned from it, it was when it came onto it; `next` where it means to leave the lane; `pace` how fast it likes to go; `long` its length; `waited` for how long it has stood. */
-export interface Driver { lane: Lane; s: number; v: number; i: number; from: Pose | null; run: number; next: Fork | null; pace: number; long: number; waited: number }
+/** A car on its lane; `from` is how far beside the lane, and turned from it, it was when it came onto it; `next` where it means to leave the lane; `pace` how fast it likes to go; `long` its length; `waited` for how long it has stood; `trip` how far it still goes; `away` while it is nowhere. */
+export interface Driver { lane: Lane; s: number; v: number; i: number; from: Pose | null; run: number; next: Fork | null; pace: number; long: number; waited: number; trip: number; away: boolean }
 
 const WIDE = 3.5, CELL = 16, NEAR = 8, SAME_WAY = 0.35, SETTLE = 45, CORNER = 14;
 const ease = (k: number): number => k * k * (3 - 2 * k);

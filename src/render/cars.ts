@@ -68,9 +68,10 @@ export class Cars {
       for (const t of this.rows) if (inside(planes, t.x, t.y, t.z, t.r) && Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r < 3.5 * pixels) for (const p of t.cars) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
       for (const s of every) s.keep();
     } else for (const s of every) s.clear();
-    const seen = (x: number, y: number, z: number): boolean => inside(planes, x, y, z, 8);
+    const seen = (x: number, y: number, z: number): boolean => (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < apart && inside(planes, x, y, z, 16), apart = (2.5 * pixels) ** 2; // from further off it is a speck
     this.traffic.step(dt, seen);
     for (const c of this.cars) {
+      if (c.at.away) continue;
       const l = c.at.lane, i = c.at.i, far = c.at.s - l.ss[i]!, step = l.ss[i + 1]! - l.ss[i]! || 1; if (!inside(planes, l.xs[i]! + ((l.xs[i + 1]! - l.xs[i]!) * far) / step, l.ys[i]!, l.zs[i]! + ((l.zs[i + 1]! - l.zs[i]!) * far) / step, 40)) continue; // well out of view: no need to know just where
       const { x, y, z, dx, dy, dz } = poseOf(c.at); const shown = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && shown) this.lights.put(x, y, z, dx, dy, dz);
     }
