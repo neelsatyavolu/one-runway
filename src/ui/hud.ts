@@ -136,7 +136,7 @@ export class Hud {
     const lives = w.scenario.lives, n = w.stats.conflicts; this.calls.hidden = !lives; if (lives) { text(this.calls, innerWidth <= 560 ? `${n}/${lives}` : `${n}/${lives} close calls`); this.calls.title = `The shift ends at ${lives} close calls`; cls(this.calls, 'last', n >= lives - 1); }
     text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${[...w.flow.arrive].sort().join(' ')}`); if (LINES.length > 1) this.runway.title = `Landing on ${w.flow.arrive.join(' and ')}, taking off from ${w.flow.depart.join(', ')}`; text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
-    if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.measure(); }
+    if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.fitTop(); this.measure(); }
     this.rising.draw(now);
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
     // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame, nor, unless frames are slow to come, in the one that goes over the list
@@ -146,6 +146,14 @@ export class Hud {
     this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,
       innerWidth <= NARROW && !this.board.folded); // the open list on a small screen names everyone who waits
   }
+  /** The top bar leaves out what matters least until the score is on the screen; on a small one it has rows, or a list to push along, instead. */
+  private topFor = '';
+  private fitTop(): void {
+    const key = [innerWidth, innerHeight, ...[this.score, this.run, this.calls, this.weather, this.helper, this.pauseButton].map((e) => (e.hidden ? 0 : e.textContent!.length))].join(' '); if (key === this.topFor) return; this.topFor = key;
+    const own = innerWidth <= 860 || innerHeight <= 500;
+    for (let n = 0; n <= 6; n++) { for (let k = 1; k <= 6; k++) cls(this.top, `s${k}`, !own && k <= n); if (own || this.score.getBoundingClientRect().right <= innerWidth - 8) return; }
+  }
+
   /** What is left of the screen for cards and tags, and the panels standing in it. */
   private free: Box = { x: 12, y: 60, w: 600, h: 400 }; private fixed: Box[] = [];
   private measure(): void {

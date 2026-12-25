@@ -15,7 +15,7 @@ export class ViewBar {
   private readonly view: View; private readonly chosen: () => string | null;
   constructor(view: View, chosen: () => string | null) {
     this.view = view; this.chosen = chosen;
-    for (const [mode, name, key] of PLACES) { const b = h('button', { type: 'button', title: `${name} view (${key})`, onclick: () => (mode === 'follow' && view.following && view.following === (chosen() ?? view.following) ? view.release?.() : view.setCamera(mode, chosen())), 'aria-label': `${name} view` }, ...(name.startsWith('Terminal') ? ['T', h('span.wide', {}, 'erminal '), name.slice(-1)] : name.startsWith('Piers') ? [h('span.wide', {}, 'Piers '), name.slice(6)] : [name])); this.buttons.set(mode, b); this.root.append(b); }
+    for (const [mode, name, key] of PLACES) { const b = h('button', { type: 'button', title: `${name} view (${key})`, onclick: () => (mode === 'follow' && view.following && view.following === (chosen() ?? view.following) ? view.release?.() : view.setCamera(mode, chosen())), 'aria-label': `${name} view` }, ...(name === 'International' ? ['Int', h('span.wide', {}, 'ernationa'), 'l'] : name.startsWith('Terminal') ? ['T', h('span.wide', {}, 'erminal '), name.slice(-1)] : name.startsWith('Piers') ? [h('span.wide', {}, 'Piers '), name.slice(6)] : [name])); this.buttons.set(mode, b); this.root.append(b); }
     this.open.onclick = () => { this.mine.hidden = !this.mine.hidden; this.open.setAttribute('aria-expanded', String(!this.mine.hidden)); this.list(); };
     if (!view.kept) this.root.style.display = 'none'; // the flat map has only one view
     if (view.kept) this.root.append(h('span.own', {}, this.open, this.mine));

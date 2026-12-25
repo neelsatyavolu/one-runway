@@ -52,7 +52,7 @@ export class Board {
     // more planes than fit get a line each instead of two
     const others = this.folded ? 0 : lists.in.length + lists.out.length, tall = 100 + (lists.need.length + others) * 46, room = innerHeight - 72 - this.below;
     if (!this.tight && tall > room || this.tight && tall < room - 92) { this.tight = !this.tight; cls(this.root, 'tight', this.tight); }
-    const more = lists.in.length + lists.out.length;
+    cls(this.root, 'open', !this.folded); const more = lists.in.length + lists.out.length;
     text(this.fold, !list.length ? 'No planes moving' : this.folded ? `Show all planes (${more + lists.need.length})` : 'Fold list'); this.fold.setAttribute('aria-expanded', String(!this.folded));
   }
   private write(s: Strip, p: Plane, hot: ReadonlySet<string>): void {

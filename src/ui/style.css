@@ -62,7 +62,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .board.tight .group:not(.need) .strip { height: 26px; grid-template-columns: 78px minmax(0, 1fr) auto auto; column-gap: 6px; align-items: baseline; line-height: 26px; padding-right: 10px; } .board.tight .group:not(.need) .strip.dep { padding-right: 16px; }
 .board.tight .group:not(.need) .strip > * { line-height: 26px; } .board.tight .group:not(.need) .strip > .state { order: 1; font-size: 13px; } .board.tight .group:not(.need) .strip > .side { order: 2; grid-column: 3; grid-row: 1; } .board.tight .group:not(.need) .strip > .num { order: 3; grid-column: 4; grid-row: 1; font-size: 12px; font-variation-settings: 'wdth' 75; }
 .board.tight .group:not(.need) small, .board.tight .group:not(.need) .strip:not(.cleared) .side, .board.tight .group:not(.need) .strip.dep .side { display: none; } .board.tight .group:not(.need) .strip.cleared .num { color: var(--clear); }
-@media (max-width: 1100px) { .board.tight .group:not(.need) .strip { grid-template-columns: 78px minmax(0, 1fr) auto; column-gap: 4px; } .board.tight .group:not(.need) .strip .side { display: none; } .board.tight .group:not(.need) .strip > .num { grid-column: 3; } }
+@media (max-width: 1240px) { .board.tight .group:not(.need) .strip { grid-template-columns: 78px minmax(0, 1fr) auto; column-gap: 4px; } .board.tight .group:not(.need) .strip .side { display: none; } .board.tight .group:not(.need) .strip > .num { grid-column: 3; } .board.tight .group:not(.need) .strip > .state { font: 500 13px/26px var(--tight); } }
 .strip.bad { background-image: repeating-linear-gradient(135deg, #ff8a7333 0 5px, transparent 5px 11px); }
 .strip.bad .state { color: var(--conflict); }
 
@@ -103,7 +103,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .ribbon.folded { background: none; pointer-events: none; } .ribbon.folded .fold { left: 8px; height: 28px; padding: 0 12px; background: var(--desk); border-radius: 2px; }
 
 /* minimap */
-.mini { position: absolute; right: 12px; bottom: calc(var(--rib, 76px) + 8px); width: min(340px, 34vw, 38vh); display: flex; flex-direction: column; background: var(--desk); border-radius: 2px; pointer-events: auto; }
+.mini { isolation: isolate; position: absolute; right: 12px; bottom: calc(var(--rib, 76px) + 8px); width: min(340px, 34vw, 38vh); display: flex; flex-direction: column; background: var(--desk); border-radius: 2px; pointer-events: auto; }
 .mini .pane { position: relative; } .mini .pane + .pane { border-top: 1px solid #3b4d49; } .mini canvas { display: block; width: 100%; touch-action: manipulation; }
 .mini h4 { position: absolute; left: 8px; top: 4px; margin: 0; font: 600 13px/18px var(--tight); color: var(--ink-soft); pointer-events: none; }
 .mini .fold { position: absolute; z-index: 1; right: 0; top: 0; height: 28px; padding: 0 8px; font: 600 13px var(--tight); color: var(--ink-soft); } .mini .fold:hover { color: var(--ink); } .mini.folded { width: auto; } .mini.folded .fold { position: static; height: 32px; }
@@ -187,15 +187,17 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .settings .fine.fine { margin: 0; padding: 0; background: none; } .fine .link { text-decoration: underline; min-height: 24px; }
 
 @media (max-width: 1240px) {
-  :root { --strip-w: 216px; }
-  .strip small, .top .weather .more { display: none; } .title { grid-template-columns: 1fr 360px; gap: 24px; padding: 28px; }
-  .top { gap: 12px; } .views button, .top .tools button { padding: 0 8px; }
+  :root { --strip-w: 232px; }
+  .strip small { display: none; } .title { grid-template-columns: 1fr 360px; gap: 24px; padding: 28px; }
 }
-@media (max-width: 1100px) { .views .wide, .helper .wide, .top .weather { display: none; } .top { gap: 16px; } .views button, .top .tools button { padding: 0 8px; } }
+/* the airports name their views differently, so the bar tries for itself what fits (Hud.fitTop): each step leaves out a little more */
+.top.s1 { gap: 12px; } .top.s1 :is(.views, .tools) button { padding: 0 8px; } .top.s5 .views button { min-width: 0; }
+.top.s2 .weather .more, .top.s3 .run, .top.s4 .weather, .top.s5 .wide { display: none; }
+.top.s6 .views { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; } .top.s6 .views button { flex: none; } .top.s6 .own { position: static; } .top.s6 .grow { display: none; }
 .helper { white-space: nowrap; }
-@media (min-width: 861px) and (max-width: 1180px) { .top .run { display: none; } }
 @media (max-width: 560px) { .top .helper { display: none; } } /* it is in the pause sheet */
 @media (max-width: 860px) {
+  .helper .wide, .top .weather { display: none; } .top .tools button { padding: 0 8px; }
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; }
   .views .own { position: static; } .mine { top: 92px; right: 8px; }
@@ -203,11 +205,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .title::before { background: linear-gradient(#162322e0, #16232260 45%, #16232200); } .title { grid-template-columns: 1fr; align-content: safe end; gap: 14px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
 }
 @media (max-width: 560px) {
-  :root { --strip-w: 190px; }
+  :root { --strip-w: 190px; } .board.open { width: 232px; } /* the whole list stands in for the tags, which are hidden while it is open */
   .top { gap: 0 8px; } .top .rwy { display: none; } .top .tools { gap: 0; } .top .score { min-width: 4ch; }
   .alert { white-space: normal; width: calc(100vw - 16px); text-align: center; } .coach { bottom: calc(var(--rib, 76px) + 8px + var(--mini-h, 0px)); font-size: 14px; } .title h1 { font-size: 48px; } .title .lead { font-size: 16px; } .sheet { padding: 20px 16px; } .shift:not(.begin) .best { display: none; }
   .card.low { top: auto; left: 0; right: 0; bottom: var(--rib, 76px); width: auto; border-radius: 4px 4px 0 0; max-height: 58vh; overflow: auto; transform: none; padding: 10px; }
-  .mini { right: 8px; width: min(calc(100vw - 16px), 39vh); } #hud:has(.mini:not(.folded)) :is(.radio, .points) { display: none; } /* they would cover who needs you */ #hud:has(.card:not([hidden])) .mini { display: none; } /* the card needs the room */
+  .mini { right: 8px; width: min(calc(100vw - 16px), 39vh); } #hud:has(.mini:not(.folded)) :is(.radio, .points) { display: none; } /* they would cover who needs you */ #hud:has(.card:not([hidden])) .mini, #hud:has(.board.open) .mini { display: none; } /* the card needs the room */
   .radio { bottom: calc(var(--rib, 76px) + 8px + var(--mini-h, 0px)); }
   .points { top: auto; bottom: calc(var(--rib, 76px) + 68px + var(--mini-h, 0px)); right: auto; left: 8px; text-align: left; } /* above the radio: at the top it hid who needs you */
   .sheet .figures { grid-template-columns: 1fr 1fr; }
@@ -217,7 +219,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 @media (max-width: 560px) and (max-height: 700px) { .card.low { max-height: 50vh; } }
 /* a phone held sideways: one bar, and the rest of the little height for the airport */
 @media (max-height: 500px) and (min-width: 561px) {
-  .top { height: 44px; flex-wrap: nowrap; gap: 0 8px; padding: 0 8px; } .top .rwy, .top .grow, .top .weather { display: none; } .top .clock, .top .score { font-size: 16px; } .top .score { min-width: 4ch; } .top .tools { gap: 0; }
+  .top { height: 44px; flex-wrap: nowrap; gap: 0 8px; padding: 0 8px; } .top .rwy, .top .grow, .top .weather, .helper .wide { display: none; } .top .tools button { padding: 0 8px; } .top .clock, .top .score { font-size: 16px; } .top .score { min-width: 4ch; } .top .tools { gap: 0; }
   .views { order: 0; flex: 1; width: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; } .views .own { position: static; } .mine { top: 48px; right: 8px; }
   .board, .alert, .points, .ask { top: 52px; } .ask:not([hidden]) + .points { top: 100px; } .board { left: 8px; max-height: calc(100% - 136px); } .quiet { top: 92px; }
   .mini { right: 8px; flex-direction: row; width: min(560px, 76vw); } .mini .pane { flex: 1; min-width: 0; } .mini .pane + .pane { border-top: 0; border-left: 1px solid #3b4d49; } #hud:has(.card:not([hidden])) .mini { display: none; }
