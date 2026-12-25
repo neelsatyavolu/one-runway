@@ -9,6 +9,8 @@
   Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
 /world-sfo/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/world-atl/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
 /models/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
 /liveries/*
@@ -20,4 +22,6 @@
 /voices/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
 /voices-sfo/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
+/voices-atl/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=2592000
