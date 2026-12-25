@@ -21,7 +21,7 @@ tall = np.zeros((H, W), bool); roofs = np.array(Image.open(DATA + '/tall.png'));
 # asphalt laid between the outlines since the survey: dark and blue-grey where grass would be green, touching the paving and out of every building's shade
 ink = [nd.gaussian_filter(nd.map_coordinates(big[..., k], [(top - my) / res - .5, (mx - left) / res - .5], order=1, mode='nearest', output=np.float32), 1.5) for k in (0, 1, 2)]
 fresh = ~paved & (ink[2] > ink[1] - 1) & (ink[2] > ink[0] + 4) & (light < .55 * float(np.median(light[paved]))) & (nd.distance_transform_edt(~tall) > 45); fresh = nd.binary_opening(fresh, iterations=4); fresh = nd.binary_dilation(fresh, iterations=5) & ~paved
-lab, n = nd.label(fresh | nd.binary_dilation(paved, iterations=2) & fresh); size = np.bincount(lab.ravel()); touch = np.bincount(lab[nd.binary_dilation(paved, iterations=2)], minlength=n + 1) > 20; good = (size > 400) & (size < 9000) & touch; good[0] = False; fresh &= good[lab]
+lab, n = nd.label(fresh | nd.binary_dilation(paved, iterations=2) & fresh); size = np.bincount(lab.ravel()); touch = np.bincount(lab[nd.binary_dilation(paved, iterations=2)], minlength=n + 1) > 20; thick = nd.maximum(nd.distance_transform_edt(fresh), lab, np.arange(n + 1)); print('thick', [(round(float(X[lab == i].mean())), round(float(Z[lab == i].mean())), round(float(thick[i]), 1)) for i in np.flatnonzero((size > 400) & (size < 9000) & touch) if i]); good = (size > 400) & (size < 9000) & touch & (thick > 8); good[0] = False; fresh &= good[lab]
 print('laid since the survey', [(round(float(X[lab == i].mean())), round(float(Z[lab == i].mean())), int(size[i])) for i in np.flatnonzero(good)]); paved |= fresh; paved2 |= fresh.repeat(K, 0).repeat(K, 1)
 def broad(v, r=6):  # a wide middle value: no planes, no lines, no cars
     s = v[:H // 4 * 4, :W // 4 * 4].reshape(H // 4, 4, W // 4, 4); return np.array(Image.fromarray(nd.median_filter(np.median(s, axis=(1, 3)), 2 * r + 1).astype(np.float32)).resize((W, H), Image.BILINEAR))
@@ -38,9 +38,13 @@ for step in range(int(WIDEST * K), 3 * K, -1):
     hit = ink2[np.clip((oz + uz * step).round().astype(int), 0, H * K - 1), np.clip((ox + ux * step).round().astype(int), 0, W * K - 1)]; first[hit] = step
 known, inside = np.zeros((H * K, W * K), bool), np.zeros((H * K, W * K), bool); known[bz, bx] = np.isfinite(first); inside[bz, bx] = d_ < first; vote = nd.uniform_filter(inside.astype(np.float32), 5) / np.maximum(nd.uniform_filter(known.astype(np.float32), 5), 1e-6)
 known1 = known[::K, ::K]; tar = np.where(known1 & (vote[::K, ::K] > .5), True, np.where(known1 & (near5 > .5 * plain), False, tar)) & paved & ~strip; print('edges by their lines', int(known1.sum()), 'm2, shoulder', int((known1 & tar).sum()))
+# without a line the photograph alone leaves a ragged edge: there the shoulder is as wide as it is on average for some way along it; and by the buildings what is dark is shade and dirt
+near_ = paved & ~strip & (edge < SHOULDER); some = lambda m: nd.gaussian_filter(m.astype(np.float32), 14); share = np.where(near_, some(near_ & tar) / np.maximum(some(near_), 1e-4), 0)
+tar = np.where(near_ & ~known1, (share > .2) & (edge < SHOULDER * np.minimum(share * 1.05, 1)), tar) & ~(ramp & ~known1 & (far < 70))
 tar = nd.median_filter(tar.astype(np.uint8), 7).astype(bool) & paved & ~strip; lab, n = nd.label(tar); tar &= np.bincount(lab.ravel())[lab] > 200
 lab, n = nd.label(paved & ~strip & ~tar); size = np.bincount(lab.ravel()); rim = nd.binary_dilation(tar, iterations=2) & (lab > 0); hemmed = np.bincount(lab[rim], minlength=n + 1) / np.maximum(np.bincount(lab[(nd.binary_dilation(lab == 0, iterations=2)) & (lab > 0)], minlength=n + 1), 1)
 fill_ = (size < 260) | (size < 3500) & (hemmed > .7); fill_[0] = False; tar |= fill_[lab]
+tar &= ~((X > 1572) & (X < 1900) & (Z > 780) & (Z < 1125))  # the yard behind the tower: shade of the terminal and the car park
 tar2 = tar.repeat(K, 0).repeat(K, 1).astype(np.float32); fine = known & (tar.repeat(K, 0).repeat(K, 1) == (vote > .5)); tar2[fine] = np.clip(vote[fine], 0, 1); tar2 = nd.gaussian_filter(tar2, 2.4) > .5; slab2 = paved2 & ~tar2
 # how light each piece is against plain concrete; where planes stood and buildings threw their shade, only the broad run of it
 stop = np.ones((H, W), bool)
@@ -58,7 +62,7 @@ for r in json.load(open(os.environ['GROUND'] + '/vectors.json'))['runways']:
 tone = np.where(paved, v, 0); d, (iz, ix_) = nd.distance_transform_edt(~paved, return_indices=True); under = ~paved & (nd.binary_dilation(tall, iterations=6) & (d < 45) | (d < 2.5)); tone[under] = np.clip(v[iz, ix_][under], .8, 1.1)
 beneath = under.repeat(K, 0).repeat(K, 1) & nd.binary_dilation(tall, iterations=6).repeat(K, 0).repeat(K, 1); paved2 |= beneath; slab2 |= beneath
 about = nd.binary_dilation(tall, iterations=10).repeat(K, 0).repeat(K, 1); paved2 |= nd.binary_closing(paved2, iterations=6) & about; slab2 |= nd.binary_closing(slab2, iterations=6) & about & paved2  # no slits along the walls
-lab, n = nd.label(paved2); paved2 &= np.bincount(lab.ravel())[lab] > 300 * K * K; slab2 &= paved2  # no crumbs in the grass
+lab, n = nd.label(paved2); paved2 &= np.bincount(lab.ravel())[lab] > 900 * K * K; slab2 &= paved2  # no crumbs in the grass
 def signed2(m): return (nd.distance_transform_edt(m) - nd.distance_transform_edt(~m)) / K
 def small(a): return a.reshape(H // STEP, K * STEP, W // STEP, K * STEP).mean((1, 3))
 reach = lambda m: np.clip(128 + small(signed2(m)) * 8, 0, 255)
