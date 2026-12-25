@@ -40,8 +40,8 @@ export class Smoke {
   update(world: World, dt: number, pixels: number): void {
     this.uPixels.value = pixels;
     if (world.time < this.last - 0.05) this.clear(); // a replay was wound back
-    this.last = world.time;
-    for (const p of world.planes) if (world.wet > 0.2 && p.v > THROWS && p.alt < 0.3 && (p.phase === 'roll' || p.phase === 'rollout' || p.phase === 'flare')) this.spray(p, p.v * dt, Math.min(1, world.wet) * Math.min(1, (p.v - THROWS) / 22));
+    const ran = Math.min(0.5, Math.max(0, world.time - this.last)); this.last = world.time; // stands still with the clock, whatever the time on the wall
+    for (const p of world.planes) if (world.wet > 0.2 && p.v > THROWS && p.alt < 0.3 && (p.phase === 'roll' || p.phase === 'rollout' || p.phase === 'flare')) this.spray(p, p.v * ran, Math.min(1, world.wet) * Math.min(1, (p.v - THROWS) / 22));
     for (const p of world.planes) {
       if (p.touchdown === null || this.touched.get(p.id) === p.touchdown) continue;
       this.touched.set(p.id, p.touchdown); if (world.time - p.touchdown > 0.4) continue;

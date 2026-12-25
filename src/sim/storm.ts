@@ -24,11 +24,13 @@ export function strikes(seed: number, rain: number, from: number, to: number): S
   return all;
 }
 
-/** Notices each strike once. A jump in the clock, as when a shift is taken up again, brings none. */
+/** Notices each strike once. A jump in the clock, as when a replay is wound back, brings none. */
 export class Watch {
   private world: World | null = null; private seen = 0;
+  /** The clock did not simply run on: what began before no longer counts. */
+  jumped = false;
   look(w: World): Strike | undefined {
-    const from = w === this.world ? this.seen : w.clock; this.world = w; this.seen = w.clock;
-    return w.clock > from && w.clock - from < 5 ? strikes(w.skySeed, w.sky.rain, from, w.clock)[0] : undefined;
+    const from = w === this.world ? this.seen : w.clock; this.jumped = w !== this.world || w.clock < from || w.clock - from > 5; this.world = w; this.seen = w.clock;
+    return !this.jumped ? strikes(w.skySeed, w.sky.rain, from, w.clock)[0] : undefined;
   }
 }

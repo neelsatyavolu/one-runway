@@ -21,7 +21,7 @@ export function share(g: BufferGeometry): void {
 export function repeating(root: Object3D): BufferGeometry[] {
   const seen = new Set<BufferGeometry>(), out: BufferGeometry[] = [];
   root.traverse((o) => {
-    const g = (o as Mesh).isMesh ? (o as Mesh).geometry : null, n = g?.attributes.position?.count ?? 0; if (!g || seen.has(g) || g.drawRange.start || g.drawRange.count !== Infinity || (g.attributes.position as BufferAttribute | undefined)?.usage === DynamicDrawUsage) return; // one that changes keeps its corners seen.add(g);
+    const g = (o as Mesh).isMesh ? (o as Mesh).geometry : null, n = g?.attributes.position?.count ?? 0; if (!g || seen.has(g) || g.drawRange.start || g.drawRange.count !== Infinity || (g.attributes.position as BufferAttribute | undefined)?.usage === DynamicDrawUsage) return; seen.add(g); // one that changes keeps its corners
     if (n > 60 && (!g.index || n > (g.index.count / 3) * 1.95)) out.push(g);
   });
   return out;

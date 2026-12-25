@@ -159,7 +159,7 @@ function frame(now: number): void {
   const dt = Math.max(0, now - last) / 1000; last = now; // a frame can have begun before the clock was first read
   if (replay) { replay.tick(dt); view.draw(replay, dt); screens.replayTick(replay); }
   else { game.tick(dt); view.draw(game, dt); hud.draw(now); coach?.draw(); }
-  heard += dt; if (heard > 0.025) { sound.update((replay ?? game).world, view.ear, heard, game.paused || (ended && !replay)); heard = 0; } // some thirty times a second is often enough for ears
+  heard += dt; if (heard > 0.025) { sound.update((replay ?? game).world, view.ear, heard, replay ? replay.paused || replay.done : game.paused || ended); heard = 0; } // some thirty times a second is often enough for ears
   if (game.world.over && !ended && !game.demo) finish();
   if (now - savedAt > SAVE_EVERY && !game.paused) void save();
 }

@@ -25,7 +25,7 @@ export class Lightning {
   }
   /** Gives how much brighter the whole picture is for the moment. */
   update(w: World, dt: number, eye: Vector3): number {
-    const s = this.watch.look(w); if (s && !this.calm) this.strike(s, eye);
+    const s = this.watch.look(w); if (this.watch.jumped) this.left = Infinity; if (s && !this.calm) this.strike(s, eye);
     this.left += dt; const now = flash(this.left) * this.strength;
     this.bolt.visible = now > 0.004; this.u.uBright.value = 16 * now; this.glow.w = now;
     return 0.5 * now;

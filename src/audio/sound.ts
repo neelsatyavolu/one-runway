@@ -88,7 +88,7 @@ export class Sound {
   /** Thunder comes after its flash, three seconds for each kilometre; from far off only the low roll of it is left. */
   private thunder(world: World, ear: Ear, quiet: boolean): void {
     if (STORMY && world.sky.rain > 0.3) for (const n of ['thunder', 'roll'] as const) this.samples!.want(this.ctx!, n);
-    const s = this.storm.look(world); if (!s || quiet) return;
+    const s = this.storm.look(world); if (this.storm.jumped) this.forget(); if (!s || quiet) return;
     const dx = Math.cos(s.way) * s.far - ear.x, dz = Math.sin(s.way) * s.far - ear.z, far = Math.hypot(dx, dz), near = far < 4200;
     this.later(() => this.shot(near ? 'thunder' : 'roll', near ? 0.95 - far / 9000 : Math.max(0.2, 0.85 - far / 14000), this.glass, 0.9 + Math.random() * 0.16, Math.max(-0.7, Math.min(0.7, (dx * ear.rx + dz * ear.rz) / far))), (far / 340) * 1000);
   }
@@ -101,7 +101,7 @@ export class Sound {
   }
 
   update(world: World, ear: Ear, dt: number, quiet: boolean): void {
-    if (world !== this.world || (quiet && !this.quiet)) { this.hush(); for (const k of this.coming) clearTimeout(k); this.coming.clear(); }
+    if (world !== this.world || (quiet && !this.quiet)) { this.hush(); this.forget(); }
     this.quiet = quiet;
     if (world !== this.world) { this.world = world; this.events = world.events.length; this.radio = world.radio.length; this.touched.clear(); this.spool.clear(); this.late.clear(); for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); }
     if (this.ctx?.state !== 'running' || !this.samples) { this.events = world.events.length; this.radio = world.radio.length; for (const p of world.planes) if (p.touchdown !== null) this.touched.add(p.id); return; } // before the first click nothing may play, or it would all come at once after it
@@ -133,6 +133,8 @@ export class Sound {
   }
   private tone(f: number, at: number, long: number, gain: number, type: OscillatorType = 'sine'): void { const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0006, t + long); o.connect(g).connect(this.master); o.start(t); o.stop(t + long + 0.05); }
   private readonly coming = new Set<ReturnType<typeof setTimeout>>();
+  /** What is still on its way across the field never arrives. */
+  private forget(): void { for (const k of this.coming) clearTimeout(k); this.coming.clear(); }
   private later(play: () => void, wait: number): void { const k = setTimeout(() => { this.coming.delete(k); if (!this.silent && !this.away) play(); }, wait); this.coming.add(k); }
   /** The squeal of a plane touching down here and now, to be played when it has crossed the field. */
   private chirp(p: Plane, ear: Ear): () => void { const dx = p.x - ear.x, dz = p.z - ear.z, far = Math.hypot(dx, p.alt - ear.y, dz), g = Math.min(1, 160 / (far + 40)) * (1 - 0.8 * Math.min(1, this.world!.wet)), side = Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / (far || 1))); return () => { this.shot('tyre', g * 0.9, this.glass, p.type.wake === 'heavy' ? 0.8 : 0.95 + Math.random() * 0.1, side); this.later(() => this.shot('tyre', g * 0.45, this.glass, 0.85, side), 140); this.burst(90, 1, g * 1.5, 0.4, this.glass); }; }
