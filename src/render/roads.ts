@@ -2,6 +2,7 @@
 // road is raised a slab with barriers on columns.
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { patch } from './shared.ts';
+import { ATL } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 
 /** `p` is x, z, height above ground, over and over; `n` lanes each way, or in all when one-way. `s`: runs of corners, first and last, whose deck comes with the buildings. */
@@ -79,8 +80,8 @@ export function newRoads(roads: readonly Road[], inside: (x: number, z: number) 
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(p, 3)); g.setAttribute('uv', new Float32BufferAttribute(uv, 2)); g.setAttribute('halfW', new Float32BufferAttribute(size, 1)); g.setAttribute('raised', new Float32BufferAttribute(up, 1)); g.setAttribute('normal', new Float32BufferAttribute(nor, 3)); g.setIndex(ix);
   const m = patch(new MeshStandardMaterial({ roughness: 0.9, side: 2, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), {
     key: 'roads', vertexPars: 'attribute float halfW, raised; varying float vHalf, vRaised;', vertex: 'vHalf = halfW; vRaised = raised;', pars: 'varying float vHalf, vRaised; uniform sampler2D uStreets; uniform vec4 uStreetsR;', emissive: 'if (uDark > .01) { float lit = texture2D(uStreets, (vWorld.xz - uStreetsR.xy) / uStreetsR.zw).r; totalEmissiveRadiance += (diffuseColor.rgb + .015) * vec3(1., .74, .46) * lit * lit * 2.2 * uDark; }', normal: 'if (!gl_FrontFacing) normal = -normal;',
-    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r, wide = texture2D(uNoise, vec2(vSurf.x / 60., vSurf.y / 5.)).b; float high = smoothstep(1., 2., vRaised); diffuseColor.rgb = mix(vec3(.066, .067, .07), vec3(.27, .265, .25), high) * (.72 + .3 * n + .25 * wide); float e = vHalf - .9 - abs(vSurf.y);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5), line(e, .08) + line(mod(vSurf.y + vHalf - .9 + 1.75, 3.5) - 1.75, .08) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.5));`,
+    color: `float n = texture2D(uNoise, vWorld.xz / 5.).r, wide = texture2D(uNoise, vec2(vSurf.x / 60., vSurf.y / 5.)).b; float high = smoothstep(1., 2., vRaised); diffuseColor.rgb = mix(${ATL ? 'vec3(.262, .258, .243)' : 'vec3(.066, .067, .07)'}, vec3(.27, .265, .25), high) * (.72 + .3 * n + .25 * wide); float e = vHalf - .9 - abs(vSurf.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${ATL ? '.72' : '.5'}), line(e, .08) + line(mod(vSurf.y + vHalf - .9 + 1.75, 3.5) - 1.75, .08) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.5));`,
   });
   const mesh = new Mesh(g, m), rails = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { key: 'concrete', color: 'diffuseColor.rgb *= .82 + .3 * texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 3.) / 19.).b;' }));
   mesh.receiveShadow = rails.receiveShadow = true; rails.castShadow = true; // the surface itself would only speckle its own ground
