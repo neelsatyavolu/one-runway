@@ -14,13 +14,13 @@ const BRAKE = 0.95;
 const ACCEL = 0.62;
 const PUSH_SPEED = 1.7;
 /** A tug swings the nose no faster than this, in radians a second. */
-const SWING = 0.062;
+const SWING = 0.072;
 /** Metres either side over which the heading is evened out while pushed back. */
-const EVEN = 11, FINE = 0.5;
+const EVEN = 14, FINE = 0.5;
 /** How far the nose wheel can turn in one metre, in radians. */
 const STEERING = 0.12;
 /** How fast the engines and the brakes take hold, m/s3: taxiing, and behind a tug. */
-const TAKES = 0.9, TUG_TAKES = 0.16;
+const TAKES = 1.1, TUG_TAKES = 0.16;
 /** Kept between a stopped nose and the end of the ground it holds. */
 const MARGIN = 9;
 

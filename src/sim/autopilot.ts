@@ -7,6 +7,8 @@ import { CONNECTORS, type Line, type RunwayEnd, crossings, direction, lineNamed,
 import type { Plane } from './plane.ts';
 import { RUNWAY_GAP, type World } from './world.ts';
 
+/** Seconds before a landing on a crossing runway in which a takeoff still gets over it: 42 to be across, and the landing plane makes up its mind 9 before it is there. */
+const OVER = 60;
 export class Autopilot {
   private readonly world: World;
   private last = 0;
@@ -62,7 +64,7 @@ export class Autopilot {
     const wakeOk = (p: Plane) => w.rolls(p).every((r) => w.time - r.at > wakeSeconds(r.plane.type.wake, p.type.wake) + 1), clear = (p: Plane) => !w.acrossFrom(p);
     const send = (p: Plane, how: 'takeoff' | 'immediate') => { give(w, p, how); this.sent.set(line, p); };
     const crosser = w.planes.some((p) => can(w, p, 'cross') && p.v < 0.3 && p.waiting > 40 && CONNECTORS[farSide(p)!.slice(2)]!.line === line.id);
-    if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).length ? 52 : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
+    if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).length ? OVER : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
     const first = queue[0];
     if (!first || crosser) return;
     // nobody lands here: the next one waits on the runway itself for its gap

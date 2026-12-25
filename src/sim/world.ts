@@ -730,7 +730,7 @@ export class World {
       if (first) d.stopAt = Math.min(d.stopAt, d.s + stop); else if (p.takeoff && !ahead) d.stopAt = d.path.length; else if (d.stopAt < p.lineupSpot || ahead) d.stopAt = Math.max(p.lineupSpot, Math.min(d.stopAt, d.s + stop));
       if (tick % 4 === 0) reserve(p, { blocks: this.blocks, claims: this.claims, kept: () => undefined });
       d.clearTo = Infinity; p.blockedBy = first ?? ahead;
-      roll(p, STEP, { quick: p.hustle, accel: p.hustle ? 0.9 : 0.65 });
+      roll(p, STEP, { quick: p.hustle, accel: p.hustle ? 1.1 : 0.85, takes: 1.4 });
       p.flaps = Math.min(0.4, p.flaps + STEP * 0.1);
       const straight = Math.abs(wrap(p.h - heading(p.rwy))) < 0.05 && Math.abs(this.across(p)) < 2;
       if (p.takeoff && straight && !ahead) { this.beginRoll(p); return; }
@@ -747,7 +747,7 @@ export class World {
     for (const b of [...p.held]) { this.blocks.release(b, p.id); p.held.delete(b); }
     const air = p.v + this.headwind;
     p.power = spool(p.power, p.hustle ? 1 : TAKEOFF_POWER, STEP);
-    p.v += Math.max(0, rolling(p.type, p.mass, air, p.power)) * STEP;
+    p.pull = Math.max(0, rolling(p.type, p.mass, air, p.power)); p.v += p.pull * STEP;
     d.s += p.v * STEP;
     follow(p, p.v * STEP);
     const dir = heading(p.rwy);

@@ -50,7 +50,7 @@ export class Tags {
       if (key !== t.key || !t.w) { t.key = key; t.root.hidden = false; t.w = 0; }
       cls(t.root, 'dep', !p.arrival); cls(t.root, 'wants', d.wants); cls(t.root, 'sel', p.id === chosen); cls(t.root, 'bad', hot.has(p.id));
       wanted.add(p.id); if (!t.w) t.w = Math.ceil(t.root.offsetWidth) || 80;
-      labels.push({ id: p.id, x: s.x, y: s.y, w: t.w, h: 24, lift: Math.min(60, 16 + s.size * 0.16) });
+      labels.push({ id: p.id, x: s.x, y: s.y, w: t.w, h: 24, lift: Math.min(120, 16 + s.size * 0.2) });
     }
     const placed = placeLabels(labels, free, taken, this.last); this.last = new Map(placed.map((q) => [q.id, q.spot]));
     let path = ''; const now = performance.now(), drawn: Box[] = [];

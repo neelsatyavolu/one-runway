@@ -117,10 +117,11 @@ export class Fleet {
       c.seen = tick;
       const g = c.group; g.position.set(p.x, p.alt, p.z);
       g.rotation.y = -p.h; g.rotation.z = 0; g.rotation.x = p.roll;
-      // pitch about the main wheels, not the nose
-      if (Math.abs(p.pitch) > 1e-4) {
-        const w = p.type.wheelbase, up = Math.sin(p.pitch) * w, back = (1 - Math.cos(p.pitch)) * w;
-        g.rotation.z = p.pitch; g.position.y += up; g.position.x -= Math.cos(p.h) * back; g.position.z -= Math.sin(p.h) * back;
+      // pitch about the main wheels, not the nose; on the ground the nose dips as the brakes take hold, and lifts a little as the engines do
+      const pitch = p.pitch + (p.alt < 0.1 && p.phase !== 'climb' ? Math.max(-0.007, Math.min(0.003, (p.pull ?? 0) * 0.004)) : 0);
+      if (Math.abs(pitch) > 1e-4) {
+        const w = p.type.wheelbase, up = Math.sin(pitch) * w, back = (1 - Math.cos(pitch)) * w;
+        g.rotation.z = pitch; g.position.y += up; g.position.x -= Math.cos(p.h) * back; g.position.z -= Math.sin(p.h) * back;
       }
       c.engines = !(p.phase === 'gate' || p.phase === 'parked' && world.time - p.since > 20 || p.phase === 'push' && world.time - p.since < 15);
       c.paint.state.set(p.born % 61, p.gear, c.engines ? 1 : 0, 1);

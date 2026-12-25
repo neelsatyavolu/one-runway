@@ -56,7 +56,7 @@ export function placeLabels(list: readonly Label[], free: Box, taken: readonly B
   const best = (l: Label): { box: Box; lead: Lead; spot: number } | null => {
     const before = boxes.get(l.id)?.spot ?? last.get(l.id); let found: { box: Box; lead: Lead; spot: number } | null = null, least = Infinity;
     for (let i = 0; i < AROUND.length; i++) {
-      const [ax, up] = AROUND[i]!, b: Box = { x: l.x + ax * l.w - l.w / 2, y: up <= -1.5 ? l.y + l.lift * 0.8 + (-up - 1.9) * (l.h + 3) : l.y - l.lift - l.h - up * (l.h + 3), w: l.w, h: l.h };
+      const [ax, up] = AROUND[i]!, b: Box = { x: l.x + ax * l.w - l.w / 2, y: up <= -1.5 ? l.y + l.lift + (-up - 1.9) * (l.h + 3) : l.y - l.lift - l.h - up * (l.h + 3), w: l.w, h: l.h };
       if (b.x < free.x || b.x + b.w > free.x + free.w || b.y < free.y || b.y + b.h > free.y + free.h) continue;
       const lead = leadOf(b, l.x, l.y); let cost = Math.hypot(lead[2] - lead[0], lead[3] - lead[1]) + i * 0.8 - (i === before ? STAY : 0); if (cost >= least) continue;
       const near = { x: b.x - 3, y: b.y - 2, w: b.w + 6, h: b.h + 4 };

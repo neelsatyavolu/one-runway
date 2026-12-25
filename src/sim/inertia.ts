@@ -6,7 +6,7 @@ import type { Plane } from './plane.ts';
 /** Seconds by which a crew looks ahead of a change of speed, and in which it closes what is left of one. */
 export const LAG = 0.6;
 /** Metres before a stop from which the brakes are let go little by little. */
-const SOFT = 4;
+const SOFT = 3;
 
 /** The speed from which braking brings a plane to rest in this many metres, with the last of them softer and softer. */
 export function stopping(brake: number, gap: number): number {

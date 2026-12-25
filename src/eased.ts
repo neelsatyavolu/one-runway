@@ -5,7 +5,7 @@ import { wrap } from './sim/geom.ts';
 import type { Plane } from './sim/plane.ts';
 import { STEP, type World } from './sim/world.ts';
 
-const NUMBERS = ['x', 'z', 'alt', 'pitch', 'roll', 'v', 'climb', 'steer', 'gear', 'flaps', 'spoilers', 'reverse'] as const;
+const NUMBERS = ['x', 'z', 'alt', 'pitch', 'roll', 'v', 'climb', 'steer', 'gear', 'flaps', 'spoilers', 'reverse', 'pull'] as const;
 type Pose = Record<(typeof NUMBERS)[number] | 'h', number>;
 /** Further than this in one step is a new place, not a movement. */
 const LEAP = 12;
@@ -21,7 +21,7 @@ export class Eased {
   /** Call just before each step. */
   keep(): void {
     this.at = this.real.time;
-    this.before = new Map(this.real.planes.map((p) => [p.id, { ...Object.fromEntries(NUMBERS.map((k) => [k, p[k]])), h: p.h } as Pose]));
+    this.before = new Map(this.real.planes.map((p) => [p.id, { ...Object.fromEntries(NUMBERS.map((k) => [k, p[k] ?? 0])), h: p.h } as Pose]));
   }
   /** k: how much of a step has gone by since the newest one, 0 to 1. */
   show(k: number): void {
@@ -32,7 +32,7 @@ export class Eased {
       let g = old.get(p.id); if (!g || Object.getPrototypeOf(g) !== p) g = Object.create(p) as Plane;
       this.ghosts.set(p.id, g);
       const a = fresh ? this.before.get(p.id) : undefined, near = a && Math.hypot(p.x - a.x, p.z - a.z) < LEAP;
-      for (const n of NUMBERS) g[n] = near ? a[n] + (p[n] - a[n]) * k : p[n];
+      for (const n of NUMBERS) g[n] = near ? a[n] + ((p[n] ?? 0) - a[n]) * k : p[n] ?? 0;
       g.h = near ? wrap(a.h + wrap(p.h - a.h) * k) : p.h;
       return g;
     });
