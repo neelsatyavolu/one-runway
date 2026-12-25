@@ -53,8 +53,11 @@ export class Service {
     for (const s of Object.values(this.sets)) s.done();
     this.under.done();
   }
+  /** Can anything that stands round here, within some 80 m, be seen? Nothing of it is taller than a truck. */
+  private about(x: number, z: number): boolean { return this.sees(x, z, 130) && 6 * this.sees.pixels(x, z) > 1.6; }
   /** Under a plane: broad and faint below the body, darker between the main wheels. */
   private belly(p: Plane): void {
+    if (!this.about(p.x, p.z)) return;
     const c = Math.cos(p.h), s = Math.sin(p.h), L = p.type.length, at = (f: number, along: number, across: number, dark: number) => this.under.put(p.x + c * f, p.z + s * f, p.h, along, across, dark, 0);
     at(-L * 0.38, L * 0.56, L * 0.13, 0.5); at(-L * 0.4, L * 0.14, L * 0.24, 0.4);
     const w = p.type.wheelbase, r = Math.min(4.4, 2 + L * 0.045); at(0, 1.5, 1.2, 0.8); for (const side of [-1, 1]) this.under.put(p.x - c * w - s * r * side, p.z - s * w + c * r * side, p.h, 2.4, 1.9, 0.8, 0.35); // and under each set of wheels
@@ -78,7 +81,7 @@ export class Service {
     const k = Math.min(1, Math.max(0, (this.here.get(p.id) ?? (p.born < 5 ? 1 : 0)) + (stands ? dt / 26 : -dt / 12))); this.here.set(p.id, k);
     if (p.phase === 'gate' && left < 60) { put('tug', 3.1 + Math.max(0, left - 22) * 0.45, 0); if (left < 20) put('signal', 11, 1.5, Math.PI, VEST[1]); else put('stand', 6, 3, Math.PI, VEST[0]); }
     if (p.phase === 'parked' && world.time - p.since < 20) put('stand', 7, 1, Math.PI, VEST[1]);
-    if (!k || !airliner) return;
+    if (!k || !airliner || !this.about(p.x, p.z)) return;
     this.crew(put, k, id, len, half);
   }
   private sendHome(p: Plane): void {
@@ -125,7 +128,7 @@ export class Service {
   }
   /** Kit left near the wall beside each stand. */
   private waiting(stand: string, busy: boolean): void {
-    const s = STANDS[stand]!; if (!airline(s)) return;
+    const s = STANDS[stand]!; if (!airline(s) || !this.about(s.stop[0], s.stop[1])) return;
     const n = seedOf(stand), c = Math.cos(s.heading), z = Math.sin(s.heading), S = this.sets, first = s.area === 'T1', colour = FLEETS[n % 4]!;
     const put = (kind: Kind, f: number, r: number, turn = 0, tone?: readonly number[]) => S[kind].put(s.stop[0] + c * f - z * r, s.stop[1] + z * f + c * r, s.heading + turn, tone);
     const f = first ? 17.6 : 2, r = first ? 9 : 13.5, side = Math.PI / 2;

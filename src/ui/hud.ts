@@ -138,7 +138,7 @@ export class Hud {
     this.rising.draw(now);
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
     // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame
-    if (now - this.lastStrip > 45 || this.stripFor !== g.selected) { this.lastStrip = now; this.stripFor = g.selected; this.fit = this.ribbon.draw(w, g.plane, hot); }
+    if (now - this.lastStrip > 90 || this.stripFor !== g.selected) { this.lastStrip = now; this.stripFor = g.selected; this.fit = this.ribbon.draw(w, g.plane, hot); }
     const fit = this.fit, sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
     this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,

@@ -10,6 +10,8 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 
 const C = { field: '#3b4d49', house: '#56665f', runway: '#101a19', paint: '#eef2ea', soft: '#a9b8b2', in: '#8ccbe8', out: '#f2b84b', bad: '#ff8a73', desk: '#162322' };
+/** Milliseconds between two drawings of the maps while the player does nothing. */
+const SLOW = 95;
 const NM = 1852, EVERY = 33, RINGS_NM = [3, 6, 9, 12];
 const STILL: ReadonlySet<string> = new Set(['gate', 'parked']);
 
@@ -60,10 +62,15 @@ export class MiniMap {
     return best;
   }
 
+  private asked = ''; private drawn = -Infinity;
   /** `trying`: the route under the pointer in the card, before it is given. */
   draw(now: number, w: World, selected: string | null, hot: ReadonlySet<string>, trying: readonly P2[]): void {
     if (this.folded || now - this.last < EVERY) return;
+    // on the maps the planes creep by a few pixels a second: only what the player does is shown at once
+    const o = this.view.kept, state = `${selected}|${this.hover}|${hot.size}|${trying.length}|${w.end}|${o ? `${Math.round(o.x)},${Math.round(o.z)},${Math.round(o.far)},${o.yaw.toFixed(2)}` : ''}`, asked = state !== this.asked;
+    if (!asked && now - this.drawn < SLOW) return;
     this.last = now; const width = this.field.canvas.clientWidth; if (!width) return;
+    this.asked = state; this.drawn = now;
     this.start(this.sky, skyFrame(width, w.end), w.end, (c, f) => this.air(c, f, w.end)); this.start(this.field, airportFrame(width), w.end, (c, f) => this.ground(c, f));
     const flying = (p: Plane) => p.alt > 1;
     this.fill(this.sky, w.planes.filter(flying), selected, hot, []);
