@@ -196,7 +196,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .top.s2 .weather .more, .top.s3 .run, .top.s4 .weather, .top.s5 .wide { display: none; }
 .top.s6 .views { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; } .top.s6 .views button { flex: none; } .top.s6 .own { position: static; } .top.s6 .grow { display: none; }
 .helper { white-space: nowrap; }
-@media (max-width: 560px) { .top .helper { display: none; } } /* it is in the pause sheet */
+@media (max-width: 420px) { .top .run { display: none; } } /* the score would go to a line of its own */
+@media (max-width: 620px) { .top .helper { display: none; } } /* it is in the pause sheet */
 @media (max-width: 860px) {
   .helper .wide, .top .weather { display: none; } .top .tools button { padding: 0 8px; }
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
@@ -206,11 +207,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .title::before { background: linear-gradient(#162322e0, #16232260 45%, #16232200); } .title { grid-template-columns: 1fr; align-content: safe end; gap: 14px; padding: 16px; overflow: auto; } .sheet .moments { columns: 1; }
 }
 @media (max-width: 560px) {
-  :root { --strip-w: 190px; } .board.open { width: 232px; } /* the whole list stands in for the tags, which are hidden while it is open */
+  :root { --strip-w: 190px; } .board.open { width: 232px; } #hud:has(.ask:not([hidden])) .board.open { top: calc(152px + var(--warn, 0px)); max-height: calc(100% - 160px - var(--warn, 0px) - var(--rib, 80px)); } /* the whole list stands in for the tags, which are hidden while it is open */
   .top { gap: 0 8px; } .top .rwy { display: none; } .top .tools { gap: 0; } .top .score { min-width: 4ch; }
   .alert { white-space: normal; width: calc(100vw - 16px); text-align: center; } .coach { bottom: calc(var(--rib, 76px) + 8px + var(--mini-h, 0px)); font-size: 14px; } .title h1 { font-size: 48px; } .title .lead { font-size: 16px; } .sheet { --pad: 20px; padding: var(--pad) 16px; } .shift:not(.begin) .best { display: none; }
   .card.low { top: auto; left: 0; right: 0; bottom: var(--rib, 76px); width: auto; border-radius: 4px 4px 0 0; max-height: 58vh; overflow: auto; transform: none; padding: 10px; }
-  .mini { right: 8px; width: min(calc(100vw - 16px), 39vh); } #hud:has(.mini:not(.folded)) :is(.radio, .points) { display: none; } /* they would cover who needs you */ #hud:has(.card:not([hidden])) .mini, #hud:has(.board.open) .mini { display: none; } /* the card needs the room */
+  .mini { right: 8px; width: min(calc(100vw - 16px), 39vh); } #hud:has(.mini:not(.folded)) :is(.radio, .points), #hud:has(.board.open) :is(.radio, .points) { display: none; } /* they would cover who needs you */ #hud:has(.card:not([hidden])) .mini, #hud:has(.board.open) .mini { display: none; } /* the card needs the room */
   .radio { bottom: calc(var(--rib, 76px) + 8px + var(--mini-h, 0px)); }
   .points { top: auto; bottom: calc(var(--rib, 76px) + 68px + var(--mini-h, 0px)); right: auto; left: 8px; text-align: left; } /* above the radio: at the top it hid who needs you */
   .sheet .figures { grid-template-columns: 1fr 1fr; }

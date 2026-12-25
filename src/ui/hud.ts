@@ -61,7 +61,7 @@ export class Hud {
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, this.helper, sound, this.pauseButton), this.calls, this.run, this.score);
     this.root.replaceChildren(this.board.root, this.asks.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, this.strip);
     // on a small screen the list makes room for a warning, however many lines it takes
-    const warn = (): void => this.root.style.setProperty('--warn', `${this.alert.offsetHeight ? this.alert.offsetHeight + 6 : 0}px`); warn(); new ResizeObserver(warn).observe(this.alert);
+    const warn = (): void => this.root.style.setProperty('--warn', `${this.alert.offsetHeight ? this.alert.offsetHeight + 6 : 0}px`); warn(); new ResizeObserver(warn).observe(this.alert); void document.fonts?.ready.then(() => { this.topFor = ''; }); // measured in the real typeface
     this.strip.append(this.stripFold, this.ribbon.canvas); this.stripFold.onclick = () => this.foldStrip(!this.ribbon.folded); this.foldStrip(!store.settings().strip);
     this.weather.append(this.sky, this.wind, this.soon);
     this.root.hidden = this.labels.hidden = game.demo !== null;

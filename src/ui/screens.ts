@@ -102,7 +102,7 @@ function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasEl
 
 export function sheet(name: string, body: string, close: () => void): void {
   const b = h('button.cmd.main', { type: 'button', onclick: close }, 'Close');
-  box().append(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': name }, h('h2', {}, name), h('pre', {}, body), b)));
+  box().append(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': name }, h('h2', {}, name), h('pre', {}, body), h('div.row', {}, b))));
   b.focus({ preventScroll: true });
 }
 export function loading(done: number, what: string): void {
