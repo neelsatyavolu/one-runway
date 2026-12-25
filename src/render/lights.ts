@@ -85,15 +85,18 @@ export const MASTS: readonly V3[] = SURVEYED ? (await (ATL ? import('../../data/
 ];
 
 /** Where blue lamps belong: beside taxiways, not runways, and not along the ramps. */
-const taxiEdge = (x: number, z: number): boolean => (SURVEYED ? LINES.every((l) => { const [s, t] = onLine(l, x, z); return Math.abs(t) > 36 || s < -62 || s > l.length + 62; }) && (ATL ? !(z > 545 && x < 1540) && !(z > 520 && x > 1660) && !(z < -190 && x > 700 && x < 2000) && z > -230 && z < 1500 : !(z > 395 && x < 1712) && !(z < -205 && x < 1690)) : Math.abs(z) > 36 && z > -215 && z < 200);
+/** Atlanta's other three runways, which the game leaves to the tower's south side, are lit like its own. */
+const far = (low: string, high: string, x0: number, x1: number, z: number): Line => ({ id: `${low}/${high}`, low, high, origin: [x0, z], u: [1, 0], length: x1 - x0, width: 46, thresholds: { [low]: 0, [high]: x1 - x0 }, glide: {} });
+const LIT: readonly Line[] = ATL ? [...LINES, far('09L', '27R', -830, 2944, 1645), far('09R', '27L', -829, 1910, 1964.5), far('10', '28', -816, 1918, 3244)] : LINES;
+const taxiEdge = (x: number, z: number): boolean => (SURVEYED ? LIT.every((l) => { const [s, t] = onLine(l, x, z); return Math.abs(t) > 36 || s < -62 || s > l.length + 62; }) && (ATL ? !(z > 545 && x < 1540) && !(z > 520 && x > 1660) && !(z < -190 && x > 700 && x < 2000) && z > -230 && (z < 1500 || !(z > 2060 && z < 3130) && z < 3420) : !(z > 395 && x < 1712) && !(z < -205 && x < 1690)) : Math.abs(z) > 36 && z > -215 && z < 200);
 /** Rows of approach lights: runway end, how many bars 30 m apart, and how far out the flashers begin. */
-const APPROACH: Readonly<Record<string, number>> = { '28R': 24, '28L': 24, '19L': 14, '08L': 24, '26R': 24, '26L': 24 };
+const APPROACH: Readonly<Record<string, number>> = { '28R': 24, '28L': 24, '19L': 14, '08L': 24, '26R': 24, '26L': 24, '09R': 24, '27L': 24, '10': 24, '28': 24 };
 /** How far past the runway's end the water begins, and with it the walkway; and the end with red rows beside the last 300 metres, for landing in thick fog. */
 const SHORE: Readonly<Record<string, number>> = { '28R': 110, '28L': 110, '19L': 150 }, ROWS = ATL ? '08L' : '28R';
 /** Edge, centre, threshold and slope lamps of any runway, and the approach lights of those that have them. */
 function runwayLamps(s: Lamps, l: Line): void {
   const L = l.length, way = (k: number): V3 => [l.u[0] * k, 0.05, l.u[1] * k], put = (a: number, t: number, y: number): V3 => { const [x, z] = offLine(l, a, t); return [x, y, z]; };
-  const crossed = (a: number, t: number) => LINES.some((m) => m !== l && Math.abs(onLine(m, ...offLine(l, a, t))[1]) < 31);
+  const crossed = (a: number, t: number) => LIT.some((m) => m !== l && Math.abs(onLine(m, ...offLine(l, a, t))[1]) < 31);
   for (let a = 0; a <= L; a += 60) for (const t of [-32, 32]) if (!crossed(a, t)) { s.put(put(a, t, 0.5), a < 610 ? AMBER : WHITE, 0.5, 0, 0, way(1), 0.1); s.put(put(a, t, 0.5), a > L - 610 ? AMBER : WHITE, 0.5, 0, 0, way(-1), 0.1); }
   for (let a = 60; a < L - 40; a += 30.48) s.put(put(a, 0.4, 0.1), WHITE, 0.28, 0, 0, undefined, 0.03);
   for (const [end, out] of [[l.high, 1], [l.low, -1]] as const) {
@@ -105,12 +108,18 @@ function runwayLamps(s: Lamps, l: Line): void {
 }
 /** Green along the middle of the lettered taxiways, there to be followed in fog; none between the piers. */
 function taxiLamps(s: Lamps): void {
-  const onRunway = (x: number, z: number) => LINES.some((l) => { const [a, t] = onLine(l, x, z); return Math.abs(t) < 31 && a > -5 && a < l.length + 5; });
+  const onRunway = (x: number, z: number) => LIT.some((l) => { const [a, t] = onLine(l, x, z); return Math.abs(t) < 31 && a > -5 && a < l.length + 5; });
   for (const e of EDGES) {
     if (!/^[A-NV]\d{0,2}$/.test(e.via)) continue; let left = TAXI_GAP / 2;
     for (let i = 1; i < e.points.length; i++) { const [ax, az] = e.points[i - 1]!, [bx, bz] = e.points[i]!, far = Math.hypot(bx - ax, bz - az); let at = left;
       for (; at < far; at += TAXI_GAP) { const x = ax + ((bx - ax) * at) / far, z = az + ((bz - az) * at) / far; if (!onRunway(x, z)) s.put([x, 0.08, z], LEAD, 0.26, 0, 0, undefined, 0); }
       left = at - far; }
+  }
+  const put = new Set<string>(); // the southern planes' ways run over one another
+  for (const way of SOUTH?.ways ?? []) for (let i = 2, left = TAXI_GAP / 2; i + 1 < way.length; i += 2) {
+    const [ax, az, bx, bz] = way.slice(i - 2, i + 2) as [number, number, number, number], far = Math.hypot(bx - ax, bz - az); let at = left;
+    for (; at < far; at += TAXI_GAP) { const x = ax + ((bx - ax) * at) / far, z = az + ((bz - az) * at) / far, u = Math.round(x / TAXI_GAP), v = Math.round(z / TAXI_GAP); if (z < 1420 || onRunway(x, z) || [-1, 0, 1].some((k) => [-1, 0, 1].some((m) => put.has(`${u + k} ${v + m}`)))) continue; put.add(`${u} ${v}`); s.put([x, 0.08, z], LEAD, 0.26, 0, 0, undefined, 0); }
+    left = at - far;
   }
 }
 const pierTop = (l: Line, a: number): number => (!ATL && a > l.length + (SHORE[l.high] ?? 20) ? 2 : 0.5);
@@ -127,7 +136,7 @@ function trestles(): Mesh {
 /** Atlanta's approach lights stand on short frames; the ground falls away east of the field, and there on taller ones. */
 function stakes(): Mesh {
   const b = new Builder(), steel: RGB = [0.62, 0.3, 0.09];
-  for (const l of LINES) for (const [end, out] of [[l.high, 1], [l.low, -1]] as const) for (let k = 1; k <= (APPROACH[end] ?? 0); k++) {
+  for (const l of LIT) for (const [end, out] of [[l.high, 1], [l.low, -1]] as const) for (let k = 1; k <= (APPROACH[end] ?? 0); k++) {
     const [x, z] = offLine(l, l.thresholds[end]! + out * k * 30.5, 0), wide = k === 10 || (end === ROWS && k < 10) ? 29 : 5; b.box(x, 0.32, z, 0.14, 0.12, wide, steel); for (const t of wide > 9 ? [-13, -5, 5, 13] : [-2, 2]) b.tube(x, -22, z + t, 0.09, 22.3, steel, 0.09, 5);
   }
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { key: 'frames' })); m.castShadow = true; return m;
@@ -137,7 +146,7 @@ export class AirfieldLights {
   private readonly still = new Lamps(SURVEYED ? 9600 : 4200); private readonly moving = new Lamps(1400);
   constructor(scene: Scene, streets: readonly StreetLamp[], decks: readonly V3[], masts: readonly { x: number; y: number; z: number }[]) {
     const s = this.still; s.begin();
-    if (SURVEYED) { for (const l of LINES) runwayLamps(s, l); taxiLamps(s); } else this.oneRunway(s);
+    if (SURVEYED) { for (const l of LIT) runwayLamps(s, l); taxiLamps(s); } else this.oneRunway(s);
     // blue along every edge of the taxiways, not on the ramps, not where two mapped pieces of pavement meet
     const blue: [number, number][] = [], cells = new Map<string, [number, number][]>(), cell = (x: number, z: number) => `${Math.floor(x / 10)} ${Math.floor(z / 10)}`;
     const crowded = (x: number, z: number) => [-10, 0, 10].some((u) => [-10, 0, 10].some((v) => cells.get(cell(x + u, z + v))?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)));

@@ -82,6 +82,8 @@ function pose(q: Trip, flow: Flow, t: number, base: number): Pose | null {
 export class Southside {
   private readonly trips = (['west', 'east'] as const).map((f) => (ways[f] as Way[]).map((w) => trip(w, f))); readonly planes: readonly Plane[]; private readonly gates: readonly (readonly [number, number, number])[];
   private flow: Flow | null = null; private readonly waits: boolean[];
+  /** Their ways over the taxiways, as points one after another: x, z, x, z. */
+  readonly ways: readonly number[][] = [...ways.west, ...ways.east].flatMap((w) => [w.out, w.in]);
   static readonly gates: readonly string[] = ways.west.map((w) => w.gate);
   /** The planes that stand at `Southside.gates`, in the same order. */
   constructor(planes: readonly Plane[]) { this.planes = planes; this.gates = planes.map((p) => [p.x, p.z, p.h]); this.waits = planes.map(() => false); }
