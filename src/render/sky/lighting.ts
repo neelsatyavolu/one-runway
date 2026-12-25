@@ -103,7 +103,8 @@ export function lateness(minutes: number): number {
 function keyLight({ sun, moon, conditions }: Moment): Lighting['key'] {
   // scattered cloud leaves the sun alone; a mostly cloudy sky dims it a little
   const clouded = (1 - 0.86 * conditions.overcast) * (1 - 0.7 * conditions.fog)
-    * (1 - 0.3 * Math.max(0, conditions.cumulus - 0.45));
+    * (1 - 0.3 * Math.max(0, conditions.cumulus - 0.45))
+    * (1 - 0.9 * Math.min(1, conditions.rain * 1.6)); // no sun comes through a cloud that rains, and wet ground would show it
   // a half moon gives far less than half the light of a full one
   const moonlight = MOON_INTENSITY * moon.fraction ** MOON_PHASE_POWER * smooth(3, 20, moon.elevation) * smooth(-4, -9, sun.elevation)
     * (1 - 0.92 * conditions.overcast) * (1 - 0.8 * conditions.fog);
