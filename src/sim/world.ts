@@ -440,7 +440,7 @@ export class World {
     setDrive(p, makeDrive(way, { radius: 26 }), this.blocks);
     p.drive!.clearTo = Math.max(p.drive!.clearTo, 0);
     this.enter(p, 'ready');
-    p.delay = 6;
+    p.delay = 9; // the tug unhooks and gets out of the way first
     if (!this.helped) this.say(p, `${p.id}, gate ${p.stand}, ready to taxi`);
   }
 

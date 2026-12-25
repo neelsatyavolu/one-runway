@@ -85,7 +85,7 @@ export function lanes(p: Plane, lead: readonly P2[]): Lane[] {
       cutPts.push(b); left -= L;
     }
     const outward = [...lead].reverse().slice(1, -1).filter((q) => dist(q, s.stop) > wb + 2);
-    out.push({ edge: e, way: plain([start, ...outward, ...cutPts]), options: { reverse: true, radius: 24, brake: 0.2 }, blocks, node: s.node, heading, turn });
+    out.push({ edge: e, way: plain([start, ...outward, ...cutPts]), options: { reverse: true, radius: 24, brake: 0.32 }, blocks, node: s.node, heading, turn });
   }
   return out;
 }

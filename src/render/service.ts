@@ -29,7 +29,7 @@ const seedOf = (id: string): number => { let h = 7; for (const c of id) h = (h *
 /** A tug on its way back to its stand after a push: from the nose, forward and round to the wall. */
 interface Homeward { from: V2; by: V2; to: V2; length: number; gone: number; wait: number }
 type V2 = readonly [number, number];
-const TUG = 3.1, TUG_SPEED = 4.5, UNHOOK = 5;
+const TUG = 3.1, TUG_SPEED = 4.5, UNHOOK = 4;
 
 export class Service {
   readonly group = new Group();
