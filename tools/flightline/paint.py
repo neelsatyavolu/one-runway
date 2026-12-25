@@ -7,7 +7,7 @@ import collections, gzip, json, os, sys
 import numpy as np, shapely
 from mapbox_earcut import triangulate_float64 as earcut
 from concurrent.futures import ProcessPoolExecutor
-from ground import ATL, DATA, LEVEL, WORLD, ours, pieces
+from ground import AREA, ATL, DATA, LEVEL, WORLD, ours, pieces
 TILE, FINE = 256, 32
 COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue', 'ground_road'][:4 if ATL else 6]  # painted in this order, but for the service roads' own surface, which lies under it all
 
@@ -55,6 +55,31 @@ def lead():
     u = (a - b) / np.linalg.norm(a - b); k = np.linalg.solve(np.stack([u, d], 1), stop - a); corner = a + u * k[0]; n = min(k[0], 9); t = np.linspace(0, 1, 12)[:, None]
     bend = (1 - t) ** 2 * (corner - u * n) + 2 * t * (1 - t) * corner + t ** 2 * (corner + d * n); return shapely.linestrings(np.concatenate([[a], bend, [stop]])), shapely.linestrings(ours([[-1460.8, 23.6], [-1466.3, 26.2], [-1491.9, 75.0]]))
 
+def missed_hold(parts, name):
+    """The hold line east of the round island by 26R: the survey made a stray stroke and a red square of it. The photograph shows the one on the west side, mirrored about the island."""
+    bar = shapely.LineString([(1443, -103.1), (1481, -79.4)]).buffer(2.4, cap_style='flat'); stray = shapely.box(1512, -97.5, 1530, -76); flip = lambda g: shapely.transform(g, lambda v: v * [-1, 1] + [2 * 1496.6, 0])
+    left = [(c, p) for c, p in parts if not (stray.contains(p) and name in ('paint_yellow', 'paint_red'))]; print(name, len(parts) - len(left), 'strays')
+    if name == 'paint_red': return left
+    whole = lambda g: [q for q in shapely.get_parts(g) if q.geom_type == 'Polygon' and q.area > .03]
+    # the two meet in a point: neither goes on past the other
+    east = shapely.LineString([(1530, -106.3), (1543.2, -98)]).buffer(2.6, cap_style='flat').intersection(shapely.box(1500, -120, 1543.2, -80)); left = [(c, q) for c, p in left for q in (whole(p.difference(east)) if p.intersects(east) else [p])]
+    new = [g for _, p in parts if p.intersects(bar) for g in whole(flip(p.intersection(bar)).intersection(shapely.box(1500, -120, 1543.2, -70)))]
+    return left + [(tuple(np.floor(np.array(g.centroid.coords[0]) / TILE).astype(int)), g) for g in new]
+
+def along_grass(parts, black):
+    """Atlanta's survey took the edge of the grass for a painted line in places. The real ones along a taxiway lie where its shoulder begins, some ten metres from the grass."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as nd
+    x0, z0, x1, z1 = AREA; im = Image.new('1', ((x1 - x0) * 2, (z1 - z0) * 2)); d = ImageDraw.Draw(im); tall = np.array(Image.open(DATA + '/tall.png')) > 0
+    for m, at, _, ix, _ in pieces('pavement'):
+        if m in ('asphalt_taxiway', 'asphalt_apron', 'concrete_apron', 'asphalt_runway'):
+            for q in ((at[ix] - [x0, z0]) * 2).reshape(-1, 6).tolist(): d.polygon(q, fill=1)
+    turf = ~np.array(im); turf[:tall.shape[0] * 2, :tall.shape[1] * 2] &= ~nd.binary_dilation(tall, iterations=4).repeat(2, 0).repeat(2, 1)[:turf.shape[0], :turf.shape[1]]; turf = nd.binary_opening(turf, iterations=3)
+    near = nd.binary_dilation(turf, iterations=4) & nd.binary_dilation(~turf, iterations=4); edged = shapely.STRtree(black)
+    def wrong(p):
+        i = ((np.array(p.exterior.segmentize(1).coords) - [x0, z0]) * 2).astype(int).clip(0, [im.width - 1, im.height - 1]); return near[i[:, 1], i[:, 0]].mean() > .6 and not len(edged.query(p, predicate='dwithin', distance=.1))
+    left = [(c, p) for c, p in parts if not wrong(p)]; print(len(parts) - len(left), 'yellow lines along the grass left out'); return left
+
 def streets():
     """The roads and car parks the survey has, one flat shape each."""
     return shapely.STRtree(np.concatenate([shapely.polygons(np.concatenate([at[ix], at[ix][:, :1]], 1)) for m, at, _, ix, _ in pieces('pavement') if m in ('ground_street', 'ground_lot')]))
@@ -84,6 +109,9 @@ if __name__ == '__main__':
             elif name in ('paint_yellow', 'paint_black'):
                 gone, new = theirs.buffer(.45), path.buffer(.075 if name == 'paint_yellow' else .15, cap_style='flat'); near = lambda p: p.intersects(gone)
                 parts = [(c, q) for c, p in parts for q in (shapely.get_parts(p.difference(gone)) if near(p) else [p]) if q.area > .03] + [(tuple(np.floor(np.array(new.centroid.coords[0]) / TILE).astype(int)), new)]
+            if ATL and name != 'paint_white': parts = missed_hold(parts, name)
+            if name == 'paint_black': black = [p for _, p in parts]
+            if ATL and name == 'paint_yellow': parts = along_grass(parts, black)
             mid = shapely.points([p.representative_point().coords[0] for _, p in parts]); out = np.zeros(len(parts), bool); out[town.query(mid, predicate='within')[0]] = True; ours_ = np.zeros(len(parts), bool); ours_[has.query(mid, predicate='within')[0]] = True; out &= ours_ | ~shapely.within(mid, level)
             for (c, p), gone in zip(parts, out):
                 x, z = p.representative_point().coords[0]
