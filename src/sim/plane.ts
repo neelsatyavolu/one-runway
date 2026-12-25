@@ -57,6 +57,8 @@ export interface Plane {
   steer: number;
   v: number; // over the ground
   climb: number; // flight path angle
+  /** How fast the speed, the nose and the wings are changing just now. */
+  pull?: number; nodding?: number; tipping?: number;
   power: number; flaps: number; gear: number; brakes: number; spoilers: number; reverse: number;
   mass: number;
 

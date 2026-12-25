@@ -2,6 +2,7 @@
 // reserving blocks, and the main wheels cutting corners behind the nose wheel.
 import type { Blocks, Claim } from './blocks.ts';
 import { Path, type P2, clamp, wrap } from './geom.ts';
+import { LAG, halt, pull, stopping } from './inertia.ts';
 import type { Drive, Plane } from './plane.ts';
 import { tailLength } from './plane.ts';
 import { type BlockSpan, type Route, routeBlocks, routePoints } from './routes.ts';
@@ -18,6 +19,8 @@ const SWING = 0.062;
 const EVEN = 11, FINE = 0.5;
 /** How far the nose wheel can turn in one metre, in radians. */
 const STEERING = 0.12;
+/** How fast the engines and the brakes take hold, m/s3: taxiing, and behind a tug. */
+const TAKES = 0.9, TUG_TAKES = 0.16;
 /** Kept between a stopped nose and the end of the ground it holds. */
 const MARGIN = 9;
 
@@ -169,23 +172,26 @@ const limitAt = (d: Drive, s: number): number => {
   return Math.min(d.limits[i]!, d.limits[Math.min(i + 1, d.limits.length - 1)]!);
 };
 
-/** One step along the ground. */
-export function roll(p: Plane, dt: number, options: { accel?: number; brake?: number; coast?: number; quick?: boolean } = {}): void {
-  const d = p.drive!;
-  const brake = options.brake ?? d.brake;
-  const gap = (p.holdPosition || d.brakeFor) && !d.reverse ? Math.min(room(p), (p.v * p.v) / (2 * brake)) : room(p);
-  const target = Math.min(limitAt(d, d.s) * (options.quick ? 1.2 : 1), Math.sqrt(2 * brake * 0.92 * Math.max(0, gap)));
-  const before = p.v;
-  if (target >= p.v) p.v = Math.min(target, p.v + (options.accel ?? (d.reverse ? 0.13 : ACCEL)) * dt);
-  else p.v = Math.max(target, p.v - Math.max(brake * 1.25, options.coast ?? 0) * dt);
-  if (p.v < 0.12 && gap < 0.4) p.v = 0;
+/** One step along the ground. `drag`: slowed by at least this much whatever the way ahead allows. */
+export function roll(p: Plane, dt: number, options: { accel?: number; brake?: number; drag?: number; quick?: boolean; takes?: number } = {}): void {
+  const d = p.drive!, gap = room(p);
+  if (p.v === 0 && gap < 0.4) { halt(p); p.brakes = 0; return; }
+  const brake = options.brake ?? d.brake, hard = brake * 1.25, takes = options.takes ?? (d.reverse ? TUG_TAKES : TAKES), before = p.v;
+  // the crew looks a moment ahead, so that the brakes have taken hold by the time they are needed
+  const on = p.v * LAG, target = Math.min(Math.min(limitAt(d, d.s), limitAt(d, d.s + on)) * (options.quick ? 1.2 : 1), stopping(brake * 0.92, gap - on));
+  let want = clamp((target - p.v) / LAG, -hard, options.accel ?? (d.reverse ? 0.13 : ACCEL));
+  if ((p.holdPosition || d.brakeFor) && !d.reverse) want = Math.min(want, -Math.min(hard, 0.25 + p.v * 0.9)); // told to stop: brakes on, let go as it comes to rest
+  if (options.drag) want = Math.min(want, -options.drag);
+  const must = gap > 0.05 ? (p.v * p.v) / (2 * gap) : 0;
+  if (must > hard) { p.pull = -must; p.v = Math.max(0, p.v - must * dt); } else pull(p, want, want < 0 ? takes * Math.max(1, brake * 1.6) : takes, dt);
+  if (p.v < 0.025 && (gap < 0.12 || want < 0)) halt(p);
   p.brakes = clamp((before - p.v) / dt / 2.5, 0, 1);
-  d.s = Math.min(d.s + p.v * dt, d.s + Math.max(0, gap) + 0.02);
-  follow(p, p.v * dt);
+  const go = Math.min(p.v * dt, Math.max(0, gap) + 0.02);
+  d.s += go; follow(p, go, dt);
 }
 
 /** Put the body where the wheels are. */
-export function follow(p: Plane, moved: number): void {
+export function follow(p: Plane, moved: number, dt = 0.05): void {
   const d = p.drive!;
   const q = d.path.at(d.s);
   if (d.reverse) {
@@ -198,8 +204,9 @@ export function follow(p: Plane, moved: number): void {
     return;
   }
   p.x = q.x; p.z = q.z;
-  const off = wrap(q.h - p.h);
-  p.steer += clamp(clamp(off, -1.2, 1.2) - p.steer, -STEERING * Math.min(moved, 0.3), STEERING * Math.min(moved, 0.3));
+  // the faster it goes, the more gently the wheel is turned
+  const off = wrap(q.h - p.h), much = (STEERING * Math.min(moved, 0.3)) / (1 + (moved / dt / 12) ** 2);
+  p.steer += clamp(clamp(off, -1.2, 1.2) - p.steer, -much, much);
   p.h = wrap(p.h + (Math.sin(p.steer) * moved) / p.type.wheelbase);
 }
 

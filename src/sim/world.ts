@@ -13,6 +13,7 @@ import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
 import { Lookout } from './lookout.ts';
+import { bank, halt, nod } from './inertia.ts';
 import { committed, holdFor, inFront, offInTime, steerOn } from './entry.ts';
 import { longHaul } from './range.ts';
 import { watch } from './watch.ts';
@@ -435,7 +436,7 @@ export class World {
       ...lane.slice().reverse().map((id, i, all) => ({ id, from: -rear + (i * (rear + L - 20)) / all.length, to: -rear + ((i + 1) * (rear + L - 20)) / all.length })),
     ];
     const way = join({ points: [[p.x, p.z], node], spans, nodes: [], route: null }, along(q.route));
-    p.v = 0;
+    halt(p);
     setDrive(p, makeDrive(way, { radius: 26 }), this.blocks);
     p.drive!.clearTo = Math.max(p.drive!.clearTo, 0);
     this.enter(p, 'ready');
@@ -467,7 +468,7 @@ export class World {
   cancelTakeoff(p: Plane): boolean {
     p.takeoff = false; p.hustle = false;
     const d = p.drive!, before = this.atHold.get(p.id);
-    if (p.phase === 'entering' && !committed(p) && before) { p.v = 0; setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
+    if (p.phase === 'entering' && !committed(p) && before) { setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
     if (p.phase === 'entering') d.stopAt = Math.max(p.lineupSpot, d.s + (p.v * p.v) / 1.6);
     return p.phase === 'lined';
   }
@@ -546,7 +547,7 @@ export class World {
       case 'push': {
         const d = p.drive!;
         roll(p, STEP);
-        if (d.path.length - d.s < 0.15 && p.v < 0.12) this.finishPush(p);
+        if (d.path.length - d.s < 0.4 && p.v === 0) this.finishPush(p);
         break;
       }
       case 'ready':
@@ -558,7 +559,7 @@ export class World {
       case 'taxiOut': {
         this.ground(p, tick);
         const d = p.drive!;
-        if (p.v > 0.3 || d.stopAt - d.s > AT_LINE) break;
+        if (p.v > 0 || d.stopAt - d.s > AT_LINE) break;
         if (crossingAhead(p)) this.waitFor(p, true, `${p.id}, holding short, ready to cross`, 45);
         else {
           this.enter(p, 'holding');
@@ -567,7 +568,7 @@ export class World {
         break;
       }
       case 'holding':
-        p.v = 0;
+        if (p.v > 0) { p.pull = -0.8; p.v = Math.max(0, p.v - 0.8 * STEP); p.x += Math.cos(p.h) * p.v * STEP; p.z += Math.sin(p.h) * p.v * STEP; } else halt(p); // called back just as it moved off
         this.waitFor(p, true, `${p.id}, still ready at ${p.drive!.nodes.at(-1)!.id.slice(2)}`, 75);
         if (p.takeoff) this.startEntering(p);
         break;
@@ -601,10 +602,10 @@ export class World {
         p.power = spool(p.power, air > 190 * KT ? powerFor(p.type, shape) : 1, STEP);
         p.v += flying(p.type, { ...shape, power: p.power }) * STEP;
         a.s += p.v * Math.cos(p.climb) * STEP; p.alt += p.v * Math.sin(p.climb) * STEP;
-        const q = a.path.at(a.s); p.x = q.x; p.z = q.z; p.h = q.h;
-        p.pitch += (p.climb + 0.09 - p.pitch) * STEP;
+        const q = a.path.at(a.s); p.x = q.x; p.z = q.z; p.h = wrap(p.h + wrap(q.h - p.h) * STEP * 1.4);
+        nod(p, p.climb + 0.09, 1, STEP);
         const next = a.path.at(a.s + 60);
-        p.roll += (clamp(Math.atan((p.v * p.v * wrap(next.h - q.h)) / 60 / 9.81), -0.45, 0.45) - p.roll) * STEP;
+        bank(p, clamp(Math.atan((p.v * p.v * wrap(next.h - q.h)) / 60 / 9.81), -0.45, 0.45), 1, STEP);
         return;
       }
       this.enter(p, 'pattern');
@@ -649,10 +650,9 @@ export class World {
     p.x += Math.cos(h) * p.v * STEP; p.z += Math.sin(h) * p.v * STEP; this.centre(p, STEP * 0.3);
     p.alt = Math.max(0, p.alt - next * STEP);
     p.h = h;
-    p.roll += (gust * 0.015 - p.roll) * STEP;
-    p.pitch += (0.085 - p.pitch) * STEP * 0.6;
+    bank(p, gust * 0.015, 1, STEP); nod(p, 0.085, 1.7, STEP);
     if (p.alt > 0) return;
-    p.touchdown = this.time; p.climb = 0; p.roll = 0;
+    p.touchdown = this.time; p.climb = 0; p.pull = -0.8;
     this.enter(p, 'rollout');
     if (!p.exit || !this.exits(p, p.hustle ? 2.9 : 2.5).some((e) => e.id === p.exit)) {
       const was = p.exit;
@@ -667,17 +667,15 @@ export class World {
 
   private rollout(p: Plane, tick: number): void {
     const d = p.drive!;
-    p.pitch += (0 - p.pitch) * STEP * 0.9;
+    nod(p, 0, 2, STEP); bank(p, 0, 0.5, STEP); // the nose is let down gently
     const air = p.v + this.headwind;
     p.reverse = p.v > 32 ? Math.min(1, p.reverse + STEP * 0.5) : Math.max(0, p.reverse - STEP * 0.5);
     p.spoilers = p.v > 18 ? Math.min(1, p.spoilers + STEP * 1.6) : Math.max(0, p.spoilers - STEP);
     const free = this.time - p.touchdown! > 1.6;
     // no harder braking than it takes to make the exit, and no rolling along slower than needed
-    const natural = p.v > 36 ? slowing(p.type, p.mass, air, p.reverse > 0.3) : 0.12;
+    const natural = slowing(p.type, p.mass, air, p.reverse > 0.3) * clamp((p.v - 34) / 6, 0, 1);
     this.lookout.look(p, tick);
-    const before = p.v;
-    roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) * grip(this) : 0.95, accel: p.v < 9 ? 0.5 : 0 });
-    if (free && before > 36) p.v = Math.max(34, Math.min(p.v, before - natural * STEP));
+    roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) * grip(this) : 0.95, accel: p.v < 9 ? 0.5 : 0, drag: free ? natural : 0, takes: 1.4 });
     p.power = spool(p.power, p.reverse > 0.5 ? 0.45 : 0.06, STEP);
     if (!this.onRunway(p) && Math.abs(this.across(p)) > 60) {
       p.spoilers = 0; p.reverse = 0;
@@ -695,14 +693,14 @@ export class World {
     if (d.path.length - d.s > 90 || p.v > 4) this.ground(p, tick, { quick: p.hustle && p.phase === 'crossing' });
     else this.ground(p, tick, { accel: 0.4 });
     p.flaps = Math.max(0, p.flaps - STEP * 0.04);
-    const stopped = p.v < 0.2 && d.stopAt - d.s < AT_LINE;
+    const stopped = p.v < 0.05 && d.stopAt - d.s < AT_LINE;
     if (p.phase === 'crossing' && p.crossTo && !this.onRunway(p, this.crossingLine(p)!) && this.pastHold(p, p.crossTo)) { p.crossTo = null; this.enter(p, p.arrival ? 'taxiIn' : 'taxiOut'); this.stopWhereDue(p); }
     if (stopped && d.stopAt < d.path.length - 2) {
       const atHold = d.nodes.some((n) => n.id.startsWith('H:') && Math.abs(n.s - p.type.nose - 2 - d.stopAt) < 1);
       this.waitFor(p, true, atHold ? `${p.id}, holding short, ready to cross` : `${p.id}, waiting for taxi to gate ${p.stand}`, 45);
     }
-    if (d.path.length - d.s < 0.4 && p.v < 0.3) {
-      p.v = 0; p.hustle = false;
+    if (d.path.length - d.s < 0.4 && p.v === 0) {
+      p.hustle = false;
       for (const b of [...p.held]) if (b !== `s:${p.stand}`) { this.blocks.release(b, p.id); p.held.delete(b); }
       this.enter(p, 'parked');
       const late = this.time - p.due;
@@ -736,7 +734,7 @@ export class World {
       p.flaps = Math.min(0.4, p.flaps + STEP * 0.1);
       const straight = Math.abs(wrap(p.h - heading(p.rwy))) < 0.05 && Math.abs(this.across(p)) < 2;
       if (p.takeoff && straight && !ahead) { this.beginRoll(p); return; }
-      if (!first && (!p.takeoff || ahead) && p.lineupSpot - d.s < 0.5 && p.v < 0.3) { p.v = 0; this.enter(p, 'lined'); p.delay = p.hustle ? 0.5 : 3; }
+      if (!first && (!p.takeoff || ahead) && p.lineupSpot - d.s < 0.5 && p.v === 0) { this.enter(p, 'lined'); p.delay = p.hustle ? 0.5 : 3; }
       return;
     }
     if (p.phase === 'lined') {
@@ -754,7 +752,7 @@ export class World {
     follow(p, p.v * STEP);
     const dir = heading(p.rwy);
     if (Math.abs(wrap(p.h - dir)) < 0.02) { p.h = wrap(p.h + wrap(dir - p.h) * STEP); this.centre(p, STEP); }
-    if (air >= p.type.rotate) p.pitch = Math.min(0.16, p.pitch + STEP * 0.05);
+    if (air >= p.type.rotate) { p.nodding = (p.nodding ?? 0) + (0.058 - (p.nodding ?? 0)) * STEP * 2.5; p.pitch += p.nodding * STEP; }
     if (p.pitch > 0.11) { this.enter(p, 'climb'); p.alt = 0.05; p.climb = 0.01; this.departed(p); }
   }
 

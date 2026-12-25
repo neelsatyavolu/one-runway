@@ -1,6 +1,7 @@
 import { KT } from './aircraft.ts';
 import { TAKEOFF_POWER, flying, spool } from './flight.ts';
 import { clamp, wrap } from './geom.ts';
+import { bank as lean, nod } from './inertia.ts';
 import { heading, lineOf, onLine } from './network.ts';
 import type { Plane } from './plane.ts';
 
@@ -20,10 +21,10 @@ export function climbOut(p: Plane, gust: number, headwind: number, dt: number): 
   const dir = heading(p.rwy);
   const turn = past > 1400 && p.alt > 180 ? wrap(dir + p.leave - p.h) : 0;
   const bank = clamp(turn * 1.4, -0.36, 0.36);
-  p.roll += (bank + gust * 0.03 - p.roll) * dt * 0.7;
+  lean(p, bank + gust * 0.03, 1.8, dt);
   p.h = wrap(p.h + ((9.81 * Math.tan(p.roll)) / Math.max(p.v, 50)) * dt * (turn ? 1 : 0));
   const flat = p.v * Math.cos(p.climb) * dt;
   p.x += Math.cos(p.h) * flat; p.z += Math.sin(p.h) * flat;
   p.alt += p.v * Math.sin(p.climb) * dt;
-  p.pitch += (p.climb + 0.07 - p.pitch) * dt * 0.9;
+  nod(p, p.climb + 0.07 + 0.09 * Math.exp(-p.alt / 40), 1.1, dt); // the nose keeps coming up as the wheels leave the ground
 }

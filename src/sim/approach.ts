@@ -3,6 +3,7 @@ import { arrivals } from './airport.ts';
 import { FT, KT, NM } from './aircraft.ts';
 import { flying, powerFor, spool } from './flight.ts';
 import { type P2, Path, clamp, lerp, wrap } from './geom.ts';
+import { bank, nod } from './inertia.ts';
 import { type RunwayEnd, direction, heading, lineOf, offLine, onLine } from './network.ts';
 import type { Air, Plane } from './plane.ts';
 
@@ -105,9 +106,9 @@ export function flyIn(p: Plane, headwind: number, gust: number, dt: number): voi
   p.x = q.x; p.z = q.z;
   const turn = wrap(next.h - q.h) / 60;
   p.h = wrap(p.h + wrap(q.h - p.h) * Math.min(1, dt * 1.4));
-  p.roll += (clamp(Math.atan((p.v * p.v * turn) / 9.81), -0.5, 0.5) + gust * 0.02 - p.roll) * Math.min(1, dt * 0.9);
+  bank(p, clamp(Math.atan((p.v * p.v * turn) / 9.81), -0.5, 0.5) + gust * 0.02, 1.1, dt);
   // nose up more when slow
-  p.pitch += (p.climb + 0.035 + 0.075 * p.flaps + gust * 0.004 - p.pitch) * Math.min(1, dt * 1.2);
+  nod(p, p.climb + 0.035 + 0.075 * p.flaps + gust * 0.004, 0.8, dt);
 }
 
 export const milesOut = (p: Plane): number => (p.air ? (p.air.threshold - p.air.s) / NM : 0);
