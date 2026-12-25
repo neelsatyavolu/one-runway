@@ -60,6 +60,8 @@ export class Hud {
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, this.helper, sound, this.pauseButton), this.calls, this.run, this.score);
     this.root.replaceChildren(this.board.root, this.asks.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, this.strip);
+    // on a small screen the list makes room for a warning, however many lines it takes
+    const warn = (): void => this.root.style.setProperty('--warn', `${this.alert.offsetHeight ? this.alert.offsetHeight + 6 : 0}px`); warn(); new ResizeObserver(warn).observe(this.alert);
     this.strip.append(this.stripFold, this.ribbon.canvas); this.stripFold.onclick = () => this.foldStrip(!this.ribbon.folded); this.foldStrip(!store.settings().strip);
     this.weather.append(this.sky, this.wind, this.soon);
     this.root.hidden = this.labels.hidden = game.demo !== null;
@@ -160,7 +162,7 @@ export class Hud {
   private drawAlert(): void {
     const a = this.game.world.alerts.find((x) => x.severe) ?? this.game.world.alerts[0];
     if (a) { text(this.alert, a.text); cls(this.alert, 'soft', !a.severe); }
-    if (this.alert.hidden !== !a) { this.alert.hidden = !a; this.root.style.setProperty('--warn', `${a ? this.alert.offsetHeight + 6 : 0}px`); }
+    if (this.alert.hidden !== !a) this.alert.hidden = !a;
     const g = this.game, wait = g.world.quiet, on = g.skipping || wait > 120, at = Math.ceil((g.world.clock + wait) / 60) % 1440;
     if (this.quiet.hidden === on) this.quiet.hidden = !on;
     if (on) text(this.quiet, g.skipping ? 'Skipping ahead' : `Quiet until ${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}. Skip ahead`);

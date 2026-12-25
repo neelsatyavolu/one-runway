@@ -226,4 +226,5 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .radio { left: 8px; } .radio > :not(:last-child), #hud:has(.mini:not(.folded)) .radio, #hud:has(.board .group:not([hidden])) .radio { display: none; } .shift .best { display: none; }
   .title { grid-template-columns: 1fr minmax(300px, 46%); align-content: start; align-items: start; gap: 12px 24px; padding: 16px; overflow: auto; } .title > div:first-child { display: block; } .title .fine { margin: 12px 0 0; } .title h1 { font-size: 48px; } .title .lead { font-size: 16px; margin-top: 12px; }
 }
+@media (max-height: 500px) and (min-width: 561px) and (max-width: 860px) { .board { top: calc(52px + var(--warn, 0px)); max-height: calc(100% - 136px - var(--warn, 0px)); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
