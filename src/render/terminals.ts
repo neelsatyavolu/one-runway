@@ -3,7 +3,7 @@ import { Mesh, ShapeUtils, Vector2 } from 'three';
 import { type P2, lerp } from '../sim/geom.ts';
 import { type Outline, type Step, bars, facade, lid, skin, sweep } from './facade.ts';
 import { type Block, block } from './rig.ts';
-import { SFO, SHAPES, type Shape, TERMINALS } from './site.ts';
+import { SURVEYED, SHAPES, type Shape, TERMINALS } from './site.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
 export { SHAPES, TERMINALS };
@@ -19,7 +19,7 @@ const heightOf = (s: Shape): number => (s.name === 'Terminal 1' ? T1.roof : s.na
 export const inside = (x: number, z: number, p: Outline): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i]!, b = p[j]!; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) on = !on; } return on; };
 
 /** Outlines and roof heights, for the camera to stay out of. */
-export const solids = (): Block[] => SFO ? SHAPES.filter((s) => s.top).map((s) => block(s.p, s.top! + 1.5)) : [
+export const solids = (): Block[] => SURVEYED ? SHAPES.filter((s) => s.top).map((s) => block(s.p, s.top! + 1.5)) : [
   ...SHAPES.filter((s) => s.kind !== 'bridge').map((s) => block(s.p, heightOf(s) + 1.5)), block(T1.spine, T1.spineTop + 1.5), block(T1.hall, T1.hallTop + 2), block(CAR_PARK, 14.5),
 ];
 

@@ -1,13 +1,13 @@
-// San Francisco's buildings again for further off, from the packed ones: corners closer than a pixel there become one, and small tiles are drawn
-// together. Writes public/world-sfo/buildings.far.bin: node --experimental-strip-types tools/flightline/far.ts
+// An airport's buildings again for further off, from the packed ones: corners closer than a pixel there become one, and small tiles are drawn
+// together. Writes public/world-*/buildings.far.bin: AIRPORT=ksfo node --experimental-strip-types tools/flightline/far.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { BufferAttribute, BufferGeometry } from 'three';
 import { coarse } from '../../src/render/coarse.ts';
 import { type StructureTile, unpackStructures } from '../../src/render/structuresFile.ts';
 import { packStructures } from './packing.ts';
-const CELL = Number(process.argv[2] ?? 2), STEP = 16, OUT = 'public/world-sfo/buildings.far.bin';
-const all = unpackStructures(new Uint8Array(gunzipSync(readFileSync('public/world-sfo/buildings.bin'))).buffer); let was = 0, now = 0;
+const CELL = Number(process.argv[2] ?? 2), STEP = 16, WORLD = process.env.AIRPORT === 'katl' ? 'world-atl' : 'world-sfo', OUT = `public/${WORLD}/buildings.far.bin`;
+const all = unpackStructures(new Uint8Array(gunzipSync(readFileSync(`public/${WORLD}/buildings.bin`))).buffer); let was = 0, now = 0;
 const tiles = all.map((t): StructureTile => {
   const n = t.position.length / 4, at = new Float32Array(n * 3), what = new Float32Array(n), normal = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { at[i * 3 + k] = t.position[i * 4 + k]! * t.step; normal[i * 3 + k] = t.normal[i * 4 + k]! / 127; } what[i] = t.position[i * 4 + 3]!; }

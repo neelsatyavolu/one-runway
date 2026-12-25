@@ -37,16 +37,26 @@ WAYS = {
     '28L': [dict(id='BDEGA4', of='north', fixes='BDEGA CORKK BRIXX', side=1, across=4.2),
             dict(id='YOSEM3', of='east', fixes='SOOIE FAITH', join=25.0, side=1),
             dict(id='SERFR4', of='south', fixes='FOLET EDDYY', join=10.0, side=1),
-            dict(id='PIRAT3', of='ocean', fixes='BRINY ARGGG', join=10.5, side=1)]}}[AIRPORT]
-LEVEL = {'ksan': {'27': 4000, '09': 3000}, 'ksfo': {'28R': 3000, '28L': 3000}}[AIRPORT]  # feet, where the glide path is met
+            dict(id='PIRAT3', of='ocean', fixes='BRINY ARGGG', join=10.5, side=1)]},
+  'katl': {
+    '26R': [dict(id='CHPPR1', of='northwest', fixes='MRCHH HIDRO RAIIN KLOWD', side=-1, across=5.0),
+            dict(id='ONDRE1', of='northeast', fixes='SMELY VOLTS', join=15.4, side=-1),
+            dict(id='OZZZI2', of='east', fixes='CALLA POSEY', join=15.4, side=-1),
+            dict(id='GLAVN2', of='west', fixes='STHRN HOGGG RAIIN KLOWD', side=-1, across=5.0)],
+    '08L': [dict(id='CHPPR1', of='northwest', fixes='MRCHH JAGRR', join=13.6, side=-1),
+            dict(id='GLAVN2', of='west', fixes='STHRN YABBA NAVVY', join=13.6, side=-1),
+            dict(id='ONDRE1', of='northeast', fixes='SMELY GAASS', side=-1, across=5.0),
+            dict(id='OZZZI2', of='east', fixes='HAARY KILRR GAASS', side=-1, across=5.0)]}}[AIRPORT]
+LEVEL = {'ksan': {'27': 4000, '09': 3000}, 'ksfo': {'28R': 3000, '28L': 3000}, 'katl': {'26R': 4000, '08L': 4000}}[AIRPORT]  # feet, where the glide path is met
 # true bearings of the places whose flights take each arrival
-FROM = {'ksan': [('east', 5, 180), ('ocean', 180, 295), ('north', 295, 365)], 'ksfo': [('east', 40, 118), ('south', 118, 200), ('ocean', 200, 290), ('north', 290, 400)]}[AIRPORT]
+FROM = {'ksan': [('east', 5, 180), ('ocean', 180, 295), ('north', 295, 365)], 'ksfo': [('east', 40, 118), ('south', 118, 200), ('ocean', 200, 290), ('north', 290, 400)], 'katl': [('northeast', 0, 58), ('east', 58, 160), ('west', 230, 300), ('northwest', 300, 361)]}[AIRPORT]
 
 AKA = {'Tokyo Narita': 'NRT', 'Tokyo': 'HND', 'London Heathrow': 'LHR', 'London': 'LHR', 'Bend': 'RDM', 'Sun Valley': 'SUN', 'Los Cabos': 'SJD', 'SJ-Costa Rica': 'SJO', 'Montreal': 'YUL', 'Washington': 'IAD', 'New York': 'JFK', 'Kona': 'KOA',
        'Paris': 'CDG', 'Dallas': 'DFW', 'Columbus': 'CMH', 'Portland': 'PDX', 'San Jose': 'SJC', 'Pasco': 'PSC', 'Melbourne': 'MEL', 'Bishop': 'BIH', 'Panama City': 'PTY', 'Mexico City': 'MEX', 'Santa Rosa': 'STS', 'Raleigh': 'RDU', 'Arcata': 'ACV',
        'North Bend': 'OTH', 'Jackson': 'JAC', 'Nashville': 'BNA', 'Aspen': 'ASE', 'Ontario': 'ONT', 'Santa Ana': 'SNA', 'Burbank': 'BUR', 'Birmingham': 'BHM', 'Kansas City': 'MCI', 'Jacksonville': 'JAX', 'Monterrey': 'MTY', 'Monterey': 'MRY',
        'Nadi': 'NAN', 'Papeete': 'PPT', 'Sapporo': 'CTS', 'Osaka': 'KIX', 'Loreto': 'LTO', 'Seoul': 'ICN', 'Ho Chi Minh City': 'SGN', 'Cincinnati': 'CVG', 'Kalispell': 'FCA', 'Newark': 'EWR', 'Lihue': 'LIH', 'Kahului': 'OGG', 'Eugene': 'EUG', 'Redding': 'RDD',
        'St. Louis': 'STL', 'Cancun': 'CUN', 'Chicago': 'ORD', 'Houston': 'IAH', 'Delhi': 'DEL', 'Frankfurt': 'FRA', 'Zurich': 'ZRH', 'Istanbul': 'IST', 'Shanghai': 'PVG', 'Taipei': 'TPE', 'Copenhagen': 'CPH', 'Lisbon': 'LIS', 'Tel Aviv': 'TLV', 'Santa Barbara': 'SBA', 'San Luis Obispo': 'SBP', 'Guadalajara': 'GDL', 'Guatemala City': 'GUA', 'San Salvador': 'SAL', 'Manila': 'MNL', 'Singapore': 'SIN', 'Hong Kong': 'HKG'}
+if AIRPORT == 'katl': AKA = {**AKA, 'Allentown': 'ABE', 'Bristol': 'TRI', 'Columbia': 'CAE', 'Fayetteville': 'XNA', 'Greer': 'GSP', 'Jacksonville': 'OAJ', 'Knoxville': 'TYS', 'Providence': 'PVD', 'Rochester': 'ROC', 'Springfield': 'SGF'}
 ports = [r for r in csv.DictReader(open(sys.argv[2], encoding='utf8')) if r['iata_code'] and r['type'] in ('large_airport', 'medium_airport') and r['scheduled_service'] == 'yes']
 code = {r['iata_code']: r for r in ports}
 rank = lambda r: (r['type'] != 'large_airport', r['iso_country'] != 'US', r['ident'])

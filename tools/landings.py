@@ -11,8 +11,8 @@ ROOT, WIDE = Path(__file__).resolve().parent.parent, {'a332', 'a333', 'a339', 'a
 FAR, FEW, LATEST, SOONEST = 2200, 5, -15, 30  # miles; days it has to have flown; and later than that its plane would miss its next flight
 mins = lambda t: int(t.zfill(4)[:2]) * 60 + int(t.zfill(4)[2:])
 apart = lambda a, b: (a - b + 720) % 1440 - 720
-rows = [r for r in csv.DictReader(open(sys.argv[1], encoding='latin1')) if r['Dest'] in ('SAN', 'SFO') and r['WheelsOn']]
-for name, dot in (('ksan', 'SAN'), ('ksfo', 'SFO')):
+rows = [r for r in csv.DictReader(open(sys.argv[1], encoding='latin1')) if r['Dest'] in ('SAN', 'SFO', 'ATL') and r['WheelsOn']]
+for name, dot in (('ksan', 'SAN'), ('ksfo', 'SFO'), ('katl', 'ATL')):
     path = ROOT / f'data/{name}/timetable.json'; table = json.load(open(path)); days = collections.defaultdict(list); every, far = [], []
     for r in rows:
         if r['Dest'] != dot: continue

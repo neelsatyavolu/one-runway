@@ -1,9 +1,9 @@
 // The radio: recorded voices through a narrow band, with the click and hiss of a transmitter being keyed.
 import { stamped } from '../stamp.ts';
 import { CODE } from '../sim/airport.ts';
-import { type Side, TOWER, pieces, pilotOf } from './phrases.ts';
+import { ASSISTANT, type Side, TOWER, pieces, pilotOf } from './phrases.ts';
 
-const VOICES = CODE === 'ksfo' ? '/voices-sfo' : '/voices';
+const VOICES = { ksan: '/voices', ksfo: '/voices-sfo', katl: '/voices-atl' }[CODE];
 /** Where each piece lies in its file: start and length in seconds. */
 type Cuts = Record<string, readonly [number, number]>;
 interface Index { banks: Record<string, Cuts>; flights: Record<string, readonly [number, number][]> }
@@ -11,6 +11,8 @@ interface Line { text: string; side: Side; plane: string; at: number }
 const SLOTS = ['tower', 'first', 'last'];
 /** Seconds after which a line is old news, and how many may wait. */
 const STALE = 9, WAITING = 4;
+
+const voiceOf = (side: Side, plane: string): string => (side === 'ground' ? ASSISTANT : side === 'tower' ? TOWER : pilotOf(plane));
 
 export class Radio {
   private readonly line: Line[] = []; private busy = false; private index: Promise<Index> | null = null; private readonly files = new Map<string, Promise<AudioBuffer | null>>(); private playing: AudioScheduledSourceNode[] = [];
@@ -32,7 +34,8 @@ export class Radio {
   set(level: number): void { this.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05); if (!level) this.hush(); }
   hush(): void { this.turn++; this.until = 0; this.line.length = 0; this.busy = false; for (const s of this.playing) try { s.stop(); } catch { /* it had already ended */ } this.playing = []; }
   say(text: string, side: Side, plane: string): void {
-    void this.flight(plane); void this.voice(side === 'tower' ? TOWER : pilotOf(plane));
+    if (side === 'ground' && CODE !== 'katl') return; // recorded only where there is one from the start
+    void this.flight(plane); void this.voice(voiceOf(side, plane));
     this.line.push({ text, side, plane, at: this.ctx.currentTime });
     // when the frequency is full, calls give way to the exchange going on
     while (this.line.length > WAITING) this.line.shift();
@@ -47,7 +50,7 @@ export class Radio {
   /** Plays one line; how long it takes, or 0. */
   private async transmit(l: Line, turn: number): Promise<number> {
     const parts = pieces(l.text, l.side, l.plane); if (!parts) return 0;
-    const voice = l.side === 'tower' ? TOWER : pilotOf(l.plane), [index, words, own] = await Promise.race([Promise.all([this.cuts(), this.voice(voice), this.flight(l.plane)]), new Promise<never>((_, no) => { setTimeout(() => no(new Error('the voices are slow to load')), STALE * 1000); })]);
+    const voice = voiceOf(l.side, l.plane), [index, words, own] = await Promise.race([Promise.all([this.cuts(), this.voice(voice), this.flight(l.plane)]), new Promise<never>((_, no) => { setTimeout(() => no(new Error('the voices are slow to load')), STALE * 1000); })]);
     if (turn !== this.turn || !words) return 0;
     let t = this.ctx.currentTime + 0.12; const start = t;
     for (const p of parts) {
@@ -68,7 +71,7 @@ export class Radio {
   }
   private cuts(): Promise<Index> { return (this.index ??= fetch(stamped(`${VOICES}/index.json`)).then((r) => { if (!r.ok) throw new Error(`voices: ${r.status}`); return r.json() as Promise<Index>; }).catch((e) => { this.index = null; throw e; })); }
   private voice(name: string): Promise<AudioBuffer | null> { return this.file(`${VOICES}/${name}.mp3`); }
-  private flight(id: string): Promise<AudioBuffer | null> { return this.file(`${VOICES}/flights/${id}.mp3`); }
+  private flight(id: string): Promise<AudioBuffer | null> { return !id ? Promise.resolve(null) : this.file(`${VOICES}/flights/${id}.mp3`); }
   /** Unpacked at the 24 kHz they were recorded in, half the memory of the speakers' own rate, and only the last few used are kept. */
   private file(path: string): Promise<AudioBuffer | null> {
     const was = this.files.get(path); if (was) { this.files.delete(path); this.files.set(path, was); return was; }

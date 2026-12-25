@@ -9,15 +9,16 @@ import csv, json, random, re, sys
 from pathlib import Path
 from statistics import median
 ROOT, DAY = Path(__file__).resolve().parent.parent, '2026-09-24'
-CODE = {'WN': 'SWA', 'AS': 'ASA', 'OO': 'SKW', 'UA': 'UAL', 'DL': 'DAL', 'AA': 'AAL', 'F9': 'FFT', 'B6': 'JBU', 'HA': 'HAL'}
+CODE = {'WN': 'SWA', 'AS': 'ASA', 'OO': 'SKW', 'UA': 'UAL', 'DL': 'DAL', 'AA': 'AAL', 'F9': 'FFT', 'B6': 'JBU', 'HA': 'HAL', 'YX': 'RPA', 'OH': 'JIA', 'MQ': 'ENY'}
 HALF = 8  # minutes either side that count as "around then"
 # enough: flights one way around then; busy: real ones both ways around then, from which nothing is added; apart: least minutes between two
 # hours: when passengers fly, arrivals and departures; dim: minutes at both ends of that day with half as many; night: minutes between two at night, arrivals and departures
 PORTS = {
     'ksan': dict(dot='SAN', seed=3, enough=4, busy=10, apart=3, hours=((350, 1480), (382, 1385)), night=(20, None)),  # no takeoffs from 23:30 to 6:30
+    'katl': dict(dot='ATL', seed=7, enough=5, busy=14, apart=2, hours=((350, 1480), (350, 1440)), night=(17, 21)),
     'ksfo': dict(dot='SFO', seed=5, enough=5, busy=16, apart=2, hours=((350, 1480), (350, 1450)), night=(17, 21)),
 }
-SMALL = {'b737', 'b738', 'b739', 'b38m', 'b39m', 'a319', 'a320', 'a321', 'a20n', 'a21n', 'bcs3', 'e75l', 'b752', 'crj2', 'crj7', 'crj9'}
+SMALL = {'b737', 'b738', 'b712', 'b739', 'b38m', 'b39m', 'a319', 'a320', 'a321', 'a20n', 'a21n', 'bcs3', 'e75l', 'b752', 'crj2', 'crj7', 'crj9'}
 OWN = {'FDX': [('b763', 1)], 'EJA': [('c68a', 2), ('e55p', 1)]}
 mins = lambda t: int(t.zfill(4)[:2]) * 60 + int(t.zfill(4)[2:])
 near = lambda a, b: abs((a - b + 720) % 1440 - 720)

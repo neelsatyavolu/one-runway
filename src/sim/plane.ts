@@ -77,6 +77,7 @@ export interface Plane {
   lineupSpot: number; // path distance where it stops when only lining up
   waiting: number; // seconds spent waiting for the player
   blockedBy: string | null;
+  stood?: number; // seconds at a standstill on the taxiways
   due: number; // departure: planned pushback; arrival: planned landing
   leave: number; // departure: heading after takeoff
   asked: number; // last time the pilot called about waiting

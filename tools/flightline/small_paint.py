@@ -1,8 +1,9 @@
-"""public/world-sfo/paint.small.bin: the painted lines as they are drawn from afar, and the service roads: all the opening view shows. The game starts on it and fetches paint.bin once it is open.
+"""public/world-*/paint.small.bin: the painted lines as they are drawn from afar, and the service roads: all the opening view shows. The game starts on it and fetches paint.bin once it is open.
 Same layout as paint.bin (see paint.py, which runs this at its end)."""
-import gzip, os
+import gzip
 import numpy as np
-WORLD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + '/public/world-sfo/'; ROAD = 5
+from ground import WORLD as FOLDER
+WORLD = FOLDER + '/'; ROAD = 5
 
 def main():
     raw = gzip.open(WORLD + 'paint.bin').read(); n = int(np.frombuffer(raw, '<u4', 1)[0]); heads = np.frombuffer(raw, '<i4', n * 4, 4).reshape(n, 4); rings, total = heads[:, 2].sum(), heads[:, 3].sum(); o = 4 + n * 16

@@ -22,6 +22,7 @@ export interface Scenario {
   changes?: boolean;
   curfew: number | null; // seconds since midnight
   assist: boolean; // planes taxi by the usual route when not told otherwise
+  calm?: boolean; // no pilot asks for anything out of turn
   switchAt: number | null; // seconds into the shift when the wind turns
   target: number; // score for a good shift
   /** Flights come and go at their real times, rather than at the shift's own pace. */
@@ -52,7 +53,16 @@ const KSFO: readonly Scenario[] = [
   { id: 'sfo-red-eye', name: 'Red Eye', line: 'The last big wave, to Sydney, Taipei and Seoul, in the dark', seed: 19, start: at(22, 50), minutes: 22, runway: 'west', wind: 7, gust: 0.1, arrivals: [165, 190], departures: [82, 66], parked: 47, queue: 9, heavies: 0.35, fog: 0, cloud: 0.15, curfew: null, assist: false, switchAt: null, target: 2300 },
   { id: 'open-shift', name: 'Open Shift', line: 'The real day from first light, and it never ends', seed: 0, start: at(6, 30), minutes: Infinity, runway: 'west', wind: 11, gust: 0.3, arrivals: [100, 80], departures: [84, 66], parked: 56, queue: 10, heavies: 0.12, fog: 0, cloud: 0.3, curfew: null, assist: false, switchAt: null, target: 4500 },
 ];
-export const SCENARIOS: readonly Scenario[] = CODE === 'ksfo' ? KSFO : KSAN;
+/** Atlanta: only its two northern runways, at the pace of the real thing, with somebody else on ground control. */
+const KATL: readonly Scenario[] = [
+  { id: 'atl-peach', name: 'Sweet Tea', line: 'A gentle start: 26R lands, 26L departs, and landings cross behind takeoffs', seed: 2, start: at(20, 5), minutes: 12, runway: 'west', wind: 6, gust: 0.1, arrivals: [140, 118], departures: [120, 100], parked: 50, queue: 6, heavies: 0.05, fog: 0, cloud: 0.25, curfew: null, assist: false, calm: true, switchAt: null, target: 1500 },
+  { id: 'atl-bank', name: 'The Bank', line: 'The morning wave: a plane down, a plane out, every minute and a half', seed: 5, start: at(8, 35), minutes: 15, runway: 'west', wind: 8, gust: 0.25, arrivals: [112, 98], departures: [98, 84], parked: 66, queue: 9, heavies: 0.04, fog: 0, cloud: 0.4, curfew: null, assist: false, switchAt: null, target: 2200 },
+  { id: 'atl-storm', name: 'Thunderstorm', line: 'An afternoon storm soaks the runways and slows everyone down', seed: 7, start: at(16, 30), minutes: 15, runway: 'west', wind: 15, gust: 0.8, arrivals: [140, 122], departures: [115, 98], parked: 58, queue: 9, heavies: 0.12, fog: 0.12, cloud: 1, rain: 0.85, curfew: null, assist: false, switchAt: null, target: 2000 },
+  { id: 'atl-transatlantic', name: 'Transatlantic', line: 'The evening departures to Europe, heavy after heavy', seed: 9, start: at(17, 0), minutes: 22, runway: 'west', wind: 7, gust: 0.15, arrivals: [128, 110], departures: [105, 90], parked: 58, queue: 9, heavies: 0.35, fog: 0, cloud: 0.3, curfew: null, assist: false, switchAt: null, target: 2700 },
+  { id: 'atl-switch', name: 'About Face', line: 'The wind goes round to the east, and so does the airport', seed: 11, start: at(12, 10), minutes: 20, runway: 'west', wind: 7, gust: 0.4, arrivals: [130, 112], departures: [112, 95], parked: 58, queue: 8, heavies: 0.08, fog: 0, cloud: 0.6, curfew: null, assist: false, switchAt: 4 * 60, target: 2300 },
+  { id: 'open-shift', name: 'Open Shift', line: 'The real day from first light, and it never ends', seed: 0, start: at(6, 30), minutes: Infinity, runway: 'west', wind: 8, gust: 0.2, arrivals: [115, 98], departures: [98, 84], parked: 60, queue: 10, heavies: 0.08, fog: 0, cloud: 0.3, curfew: null, assist: false, switchAt: null, target: 4500 },
+];
+export const SCENARIOS: readonly Scenario[] = { ksan: KSAN, ksfo: KSFO, katl: KATL }[CODE];
 export const scenarioOf = (id: string): Scenario => SCENARIOS.find((s) => s.id === id) ?? SCENARIOS[1]!;
 
 /** What the player picks for an open shift, and what each pick means. */

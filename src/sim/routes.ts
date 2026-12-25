@@ -1,5 +1,5 @@
 // Finding ways across the airport, and the small set of named routes the player chooses between.
-import { BLOCKS, CONNECTORS, EDGES, NODES, TASTES, edgesAt, isCrossing, leaving, other, pointsFrom, reaching } from './network.ts';
+import { AROUND, BLOCKS, CONNECTORS, EDGES, LINES, NODES, TASTES, edgesAt, isCrossing, leaving, onLine, other, pointsFrom, reaching } from './network.ts';
 import { type P2, wrap } from './geom.ts';
 
 export interface Leg { edge: number; from: string }
@@ -32,6 +32,8 @@ export interface Search {
 export function findRoute({ from, heading, to, span, prefer = {}, crossing = false, avoid }: Search): Route | null {
   interface Seen { cost: number; leg: Leg; back: string | null; node: string }
   const best = new Map<string, Seen>();
+  // nobody crosses a runway that both ends of the way lie on the same side of
+  const side = (l: (typeof LINES)[number], node: string) => Math.sign(onLine(l, ...NODES[node]!)[1]), between = new Set(crossing ? LINES.filter((l) => side(l, from) !== side(l, to)).map((l) => l.id) : []);
   const open: { key: string; cost: number }[] = [];
   const offer = (leg: Leg, cost: number, back: string | null) => {
     const key = `${leg.edge}:${leg.from}`;
@@ -42,7 +44,7 @@ export function findRoute({ from, heading, to, span, prefer = {}, crossing = fal
   };
   const expand = (node: string, h: number, cost: number, back: string | null) => {
     for (const e of edgesAt(node)) {
-      if (e.span < span || (isCrossing(e) && !crossing) || avoid?.has(other(e, node))) continue;
+      if (e.span < span || (isCrossing(e) && !between.has(CONNECTORS[e.a.slice(2)]!.line)) || avoid?.has(other(e, node))) continue;
       // hold lines are ends of the road, except for the plane going there or across
       const next = other(e, node);
       if (next.startsWith('H:') && next !== to && !crossing) continue;
@@ -138,6 +140,13 @@ export function choices(search: Omit<Search, 'prefer'>, label: string, limit = 3
     if (kept.length === limit) break;
   }
   return kept.map((route) => ({ id: route.nodes.join('>'), label, route, target: search.to }));
+}
+
+/** Ways to a gate: over a runway only when there is no other, or when the other is the long way round its end. */
+export function waysHome(search: Omit<Search, 'prefer' | 'crossing'>, label: string): Choice[] {
+  const dry = choices(search, label); if (dry.length && !AROUND) return dry;
+  const over = choices({ ...search, crossing: true }, label, 2); if (!dry.length) return over;
+  return [...over.filter((c) => c.route.crosses), ...dry.slice(0, 2)].sort((a, b) => a.route.length - b.route.length);
 }
 
 export const holdNode = (connector: string): string => `H:${connector}`;

@@ -3,6 +3,7 @@ import { isHeavy } from '../sim/aircraft.ts';
 import { BASE, milesOut, moveTo, moves } from '../sim/approach.ts';
 import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
 import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
+import type { Choice } from '../sim/routes.ts';
 import type { Plane, SpeedMode } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
@@ -83,6 +84,14 @@ const SPEED_TALK: Record<SpeedMode, [string, string]> = {
 
 export interface Reply { ok: boolean; text: string }
 
+const early = (p: Plane): boolean => p.arrival && p.phase !== 'taxiIn' && !turnedOff(p);
+/** Sends a plane on its way over the ground, or keeps the way for when it is off the runway. */
+export function route(world: World, p: Plane, pick: Choice): void {
+  if (!early(p)) { world.assign(p, pick.route); return; }
+  world.chosenIn.set(p.id, pick.route); p.routed = true; if (p.exit) p.exitChosen = true; // the way goes with its exit, so the pilot keeps to it
+  if (p.phase === 'rollout') world.buildRollout(p);
+}
+
 /** Say it. `choice` is an exit for 'exit', or a route id for 'taxi'. */
 export function give(world: World, p: Plane, id: CommandId, choice?: string): Reply {
   if (!commandsFor(world, p).some((c) => c.id === id)) return { ok: false, text: 'Not possible now' };
@@ -135,16 +144,12 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     case 'taxi': {
       const list = world.taxiChoices(p), pick = list.find((c) => c.id === choice) ?? (choice ? undefined : list[0]);
       if (!pick) return { ok: false, text: 'That route is no longer open' };
-      const early = p.arrival && p.phase !== 'taxiIn' && !turnedOff(p);
-      if (!early) {
+      if (!early(p)) {
         const by = world.routeBlocked(p, pick.route);
         if (by) return { ok: false, text: `Blocked by ${by}: they would meet head-on` };
       }
       const words = readOut(pick.route.via.filter((v) => !/^(T\d|cross)/.test(v)));
-      if (early) {
-        world.chosenIn.set(me, pick.route); p.routed = true; if (p.exit) p.exitChosen = true; // the way goes with its exit, so the pilot keeps to it
-        if (p.phase === 'rollout') world.buildRollout(p);
-      } else world.assign(p, pick.route);
+      route(world, p, pick);
       const by = words ? ` via ${words}` : '';
       return said(p.arrival ? `taxi to gate ${p.stand}${by}` : `runway ${p.rwy} at ${pick.target.slice(2)}, taxi${by}`, words ? `via ${words}` : p.arrival ? `gate ${p.stand}` : `runway ${p.rwy}`);
     }

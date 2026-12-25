@@ -2,7 +2,7 @@
 import type { Box } from '../ui/layout.ts';
 import { type P2, clamp } from '../sim/geom.ts';
 import { EDGES, LINES, offLine, STANDS } from '../sim/network.ts';
-import { MIDDLE, RINGS, SFO, TOWER } from './site.ts';
+import { MIDDLE, RINGS, SURVEYED, TOWER } from './site.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { CameraMode, Spot, Shown, View } from '../view.ts';
 
@@ -15,7 +15,7 @@ export class MapView implements View {
   private readonly c = this.canvas.getContext('2d')!;
   private readonly shape = new Path2D();
   private readonly lines = new Path2D();
-  private scale = 0.4; private cx = MIDDLE[0] + (SFO ? 0 : 30); private cz = MIDDLE[1] + (SFO ? 0 : 60);
+  private scale = 0.4; private cx = MIDDLE[0] + (SURVEYED ? 0 : 30); private cz = MIDDLE[1] + (SURVEYED ? 0 : 60);
   private routes: { on: readonly P2[] | null; others: readonly (readonly P2[])[] } = { on: null, others: [] };
   private spots = new Map<string, Spot>();
 

@@ -8,4 +8,5 @@ data/ksan/raw/streets.json
 data/ksan/raw/lots.json
 __pycache__/
 data/ksfo/raw/
+data/katl/raw/
 .carried

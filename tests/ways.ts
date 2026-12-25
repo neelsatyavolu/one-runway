@@ -1,4 +1,4 @@
-// What both airports ask of the ways in. The airport comes from AIRPORT, set before this is loaded.
+// What every airport asks of the ways in. The airport comes from AIRPORT, set before this is loaded.
 import { expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { comeIn, heightAt, LEFT, moves, moveTo, WAYS, waysOf } from '../src/sim/approach.ts';
@@ -23,6 +23,9 @@ export function ways(): void {
     const { w, p } = alone(end, way); let last = { x: p.x, z: p.z, h: p.h }; const start = w.time;
     while (p.phase !== 'rollout' && w.time - start < 600) { w.step(); if (p.phase === 'final' && !p.cleared) give(w, p, 'land'); expect(Math.hypot(p.x - last.x, p.z - last.z)).toBeLessThan(8); expect(Math.abs(Math.atan2(Math.sin(p.h - last.h), Math.cos(p.h - last.h)))).toBeLessThan(0.02); last = { x: p.x, z: p.z, h: p.h }; }
     expect(p.phase).toBe('rollout'); expect(p.goarounds).toBe(0); expect(w.time - start).toBeGreaterThan(240);
+  });
+  it('a downwind leg stays on the side its route comes in on, and never goes over the field', () => {
+    for (const { end, way } of all) if (way.across) { const [, x, z] = way.fixes.at(-1)!; expect(Math.sign(onLine(lineOf(end), x, z)[1]), `${end} ${way.id}`).toBe(way.side); }
   });
   it('every plane can be sent the long way round, and the short way once it was', () => {
     for (const { end, way } of all) {

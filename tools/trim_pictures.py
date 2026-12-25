@@ -1,15 +1,15 @@
 """Smooths over what the ground's pictures show where they are never seen: under pavement the game draws itself, under the
 bay, and in the wide picture under the close one. The files get smaller; nothing on screen changes. Run
 straight after build_scene.py's pictures, saved at quality 100 so nothing is packed twice (QUALITY=100):
-small_pictures.py comes after it. Usage: trim_pictures.py sfo (numpy, pillow, scipy, cwebp)."""
+small_pictures.py comes after it. Usage: trim_pictures.py sfo|atl|san (numpy, pillow, scipy, cwebp)."""
 import os, subprocess, sys, tempfile
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '')
-P={'sfo':dict(near=[-700,-1480,5120,3840],mid=[-6392,-5744,16384,12288],field=[-340,-1120,4060,3040]),'san':dict(near=[-1130,-1280,5120,2560],mid=[-6760,-6144,16384,12288],field=[-260,-640,3360,1320])}
+P={'sfo':dict(near=[-700,-1480,5120,3840],mid=[-6392,-5744,16384,12288],field=[-340,-1120,4060,3040]),'atl':dict(near=[-1100,-1000,5120,3840],mid=[-6692,-5144,16384,12288],field=[-940,-640,4160,3040]),'san':dict(near=[-1130,-1280,5120,2560],mid=[-6760,-6144,16384,12288],field=[-260,-640,3360,1320])}
 for a in sys.argv[1:]:
-    W=R+'public/world'+('-sfo' if a=='sfo' else '')+'/'; p=P[a]
+    W=R+'public/world'+{'san':'','sfo':'-sfo','atl':'-atl'}[a]+'/'; p=P[a]
     for n in ('near','mid'):
         im=np.asarray(Image.open(W+n+'.webp').convert('RGB')).astype(np.float32); h,w=im.shape[:2]; x0,z0,ww,hh=p[n]
         X,Z=np.meshgrid(x0+(np.arange(w)+.5)*ww/w, z0+(np.arange(h)+.5)*hh/h)

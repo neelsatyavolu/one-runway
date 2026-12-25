@@ -34,8 +34,9 @@ group('files the game asks for', () => {
 
 group('what was saved', () => {
   it('ignores settings and scores that make no sense', () => {
-    expect(sensible({ volume: 'loud', voice: 7, quality: 'ultra', autoTaxi: 'false', folded: 1, mini: 'no', open: 3 })).toEqual(sensible(undefined));
-    expect(sensible({ volume: 0, voice: 1, quality: 'low', autoTaxi: true, folded: false })).toMatchObject({ volume: 0, voice: 1, music: 0.5, quality: 'low', autoTaxi: true, folded: false });
+    expect(sensible({ volume: 'loud', voice: 7, quality: 'ultra', autoTaxi: 'false', help: { ksan: 'all', kjfk: 'ground' }, folded: 1, mini: 'no', open: 3 })).toEqual(sensible(undefined));
+    expect(sensible({ volume: 0, voice: 1, quality: 'low', autoTaxi: true, folded: false })).toMatchObject({ volume: 0, voice: 1, music: 0.5, quality: 'low', help: { ksan: 'ground' }, folded: false });
+    expect(sensible({ help: { katl: 'off' } }).help).toEqual({ katl: 'off' });
     expect(scores({ a: 900, b: '99999', c: NaN, d: -1 })).toEqual({ a: 900 }); expect(scores(null)).toEqual({}); expect(scores('x')).toEqual({});
   });
 });

@@ -9,16 +9,16 @@ import type { Sight } from './scatter.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { patch } from './shared.ts';
-import { SFO } from './site.ts';
+import { ATL, SURVEYED } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 import { TERMINALS } from './terminals.ts';
 
 interface Door { back: number; side: number; sill: number }
 /** `spare` ones belong to no gate of ours, and stay where they were surveyed. */
 interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; floor: number; out: number; door: Door; spare?: { sill: number; face: number }; teal?: boolean }
-/** San Francisco's hubs, from the survey: tools/flightline/structures.py. */
+/** The hubs, from the survey: tools/flightline/structures.py. */
 interface Surveyed { gate: string; hub: [number, number, number]; cab: [number, number, number]; face: number; teal?: 1 }
-const REAL: readonly Surveyed[] = SFO ? (await import('../../data/ksfo/bridges.json', { with: { type: 'json' } })).default as unknown as Surveyed[] : [];
+const REAL: readonly Surveyed[] = SURVEYED ? (await (ATL ? import('../../data/katl/bridges.json', { with: { type: 'json' } }) : import('../../data/ksfo/bridges.json', { with: { type: 'json' } }))).default as unknown as Surveyed[] : [];
 const FLOOR = 4.6, SHELL: RGB = [0.62, 0.62, 0.6], DARK: RGB = [0.05, 0.053, 0.058], STEEL: RGB = [0.3, 0.31, 0.32], YELLOW: RGB = [0.75, 0.48, 0.05], TEAL: RGB = [0.16, 0.26, 0.31];
 const PALE = new Color(1, 1, 1), BLUISH = new Color(0, 1, 1); // which coat a bridge's walls have: not a colour to multiply by
 /** Metres from the nose gear back to the front door, and the door sill's height, by size. */

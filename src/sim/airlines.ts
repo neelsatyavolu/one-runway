@@ -77,4 +77,25 @@ const KSFO: readonly Line[] = [
   { code: 'FDX', call: 'FedEx', area: 'cargo', share: 1, heavy: true, types: [['b763', 1]] },
   { code: 'EJA', call: 'ExecJet', area: 'ga', share: 2, types: [['c68a', 2], ['e55p', 1]] },
 ];
-export const AIRLINES = CODE === 'ksfo' ? KSFO : KSAN;
+/** Atlanta's north side: what comes from the north, and goes there. */
+const KATL: readonly Line[] = [
+  { code: 'DAL', call: 'Delta', area: 'T/A/B/C/D/E/F', share: 74, types: [['b739', 214], ['a321', 158], ['b712', 137], ['a320', 47], ['b752', 32], ['a319', 30], ['b738', 21], ['e75l', 12], ['a339', 8], ['b763', 8], ['a359', 7], ['b753', 6], ['b764', 6], ['a333', 3], ['bcs3', 1]] },
+  { code: 'AAL', call: 'American', area: 'T', share: 7, types: [['e75l', 21], ['a319', 19], ['b738', 9], ['crj9', 9], ['a321', 2], ['b38m', 1]] },
+  { code: 'FFT', call: 'Frontier', area: 'D', share: 6, types: [['a321', 37], ['a20n', 17], ['a320', 4]] },
+  { code: 'SWA', call: 'Southwest', area: 'C', share: 5, types: [['b737', 27], ['b738', 11], ['b38m', 11]] },
+  { code: 'UAL', call: 'United', area: 'D', share: 4, types: [['b738', 12], ['b739', 8], ['a319', 7], ['b39m', 7], ['a320', 2], ['b737', 1]] },
+  { code: 'JBU', call: 'JetBlue', area: 'D', share: 1, types: [['a320', 11]] },
+  { code: 'ASA', call: 'Alaska', area: 'D', share: 1, types: [['b739', 3], ['b39m', 1], ['b738', 1]] },
+  { code: 'ACA', call: 'Air Canada', area: 'D', share: 1, types: [['bcs3', 4], ['crj9', 2]] },
+  { code: 'AFR', call: 'Air France', area: 'E/F', share: 1, heavy: true, types: [['a359', 2]] },
+  { code: 'KLM', call: 'KLM', area: 'E/F', share: 1, heavy: true, types: [['b78x', 2]] },
+  { code: 'VIR', call: 'Virgin', area: 'E/F', share: 1, heavy: true, types: [['a35k', 2]] },
+  { code: 'BAW', call: 'Speedbird', area: 'E/F', share: 1, heavy: true, types: [['b772', 2]] },
+  { code: 'DLH', call: 'Lufthansa', area: 'E/F', share: 1, heavy: true, types: [['a359', 2]] },
+  { code: 'THY', call: 'Turkish', area: 'E/F', share: 1, heavy: true, types: [['b789', 2]] },
+  { code: 'KAL', call: 'Korean Air', area: 'E/F', share: 1, heavy: true, types: [['b77w', 2]] },
+  { code: 'QTR', call: 'Qatari', area: 'E/F', share: 1, heavy: true, types: [['a35k', 2]] },
+  { code: 'FDX', call: 'FedEx', area: 'cargo', share: 1, heavy: true, types: [['b763', 1]] },
+  { code: 'EJA', call: 'ExecJet', area: 'ga', share: 2, types: [['c68a', 2], ['e55p', 1]] },
+];
+export const AIRLINES = { ksan: KSAN, ksfo: KSFO, katl: KATL }[CODE];

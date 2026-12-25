@@ -1,4 +1,4 @@
-// What both airports ask of the flights made up for quiet spells. The airport comes from AIRPORT, set before this is loaded.
+// What every airport asks of the flights made up for quiet spells. The airport comes from AIRPORT, set before this is loaded.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SCENARIOS } from '../src/sim/scenario.ts';

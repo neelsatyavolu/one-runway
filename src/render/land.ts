@@ -6,7 +6,8 @@ import { type IUniform, BufferAttribute, BufferGeometry, LinearFilter, RedFormat
 import { RUNWAY } from '../sim/network.ts';
 import { KEPT_PARS, KeptGround, kept } from './keptGround.ts';
 import { THRIFT, patch, thrifty, waves } from './shared.ts';
-import { PICTURES, SFO } from './site.ts';
+import { ATL, PICTURES, SFO, SURVEYED } from './site.ts';
+import { ATL_COLOR, ATL_LAMPS } from './landAtl.ts';
 import { SFO_COLOR, SFO_LAMPS } from './landSfo.ts';
 
 const rect = (x0: number, z0: number, w: number, h: number) => ({ value: new Vector4(x0, z0, w, h) });
@@ -91,7 +92,8 @@ float runwayPaint(vec2 p, vec2 t, float L) {
 `;
 
 const T27 = RUNWAY.thresholds[RUNWAY.high]!.toFixed(1), T09 = RUNWAY.thresholds[RUNWAY.low]!.toFixed(1);
-const COLOR = SFO ? SFO_COLOR.replace('/*GRAIN*/', GRAIN) : /* glsl */ `
+const LAMPS = ATL ? ATL_LAMPS : SFO_LAMPS;
+const COLOR = SURVEYED ? (ATL ? ATL_COLOR : SFO_COLOR).replace('/*GRAIN*/', GRAIN) : /* glsl */ `
   vec2 p = vWorld.xz;
   vec2 un = inside(p, uNearR), um = inside(p, uMidR), uf = inside(p, uFieldR);
   float inNear = within(un), inMid = within(um), inField = within(uf);
@@ -324,7 +326,7 @@ const NORMAL = /* glsl */ `
 `;
 const EMISSIVE = /* glsl */ `
   // what the planes' own lights show of the ground ahead of them
-  if (uDark > .01 && abs(vWorld.z - ${SFO ? '400' : '0'}.) < ${SFO ? '1500' : '700'}.) for (int i = 0; i < 6; i++) {
+  if (uDark > .01 && abs(vWorld.z - ${ATL ? '900' : SFO ? '400' : '0'}.) < ${ATL ? '1700' : SFO ? '1500' : '700'}.) for (int i = 0; i < 6; i++) {
     vec4 b = uBeams[i]; if (b.w <= 0.) continue; vec2 d = vWorld.xz - b.xy, w = uBeamAt[i].xy; float ahead = dot(d, w), off = dot(d, vec2(-w.y, w.x)), wide = 2.5 + ahead * .2;
     if (ahead > 0. && ahead < b.z * 3.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .95, .84) * b.w * uDark * smoothstep(2., 14., ahead) * exp(-ahead / b.z) * (1. - smoothstep(b.z * 1.2, b.z * 3., ahead)) * exp(-off * off / (wide * wide));
   }
@@ -344,15 +346,15 @@ const EMISSIVE = /* glsl */ `
     float px = max(fwidth(vWorld.x), fwidth(vWorld.z)), r = max(3.2, px * .7);
     vec2 ls = (vWorld.xz - uStreetsR.xy) / uStreetsR.zw; float mapped = step(0., min(min(ls.x, ls.y), min(1. - ls.x, 1. - ls.y))), street = texture2D(uStreets, ls).r * mapped;
     // off the mapped streets a few porch and yard lamps, none on the parade ground
-    float some = mix(.45, .72, mapped)${SFO ? '' : ' + step(60., vWorld.x) * step(vWorld.x, 1330.) * step(-800., vWorld.z) * step(vWorld.z, -330.)'};
-    if (${SFO ? SFO_LAMPS.town : 'vWorld.z > -1500. && vWorld.z < 1350. && (vWorld.x > 2990. && vWorld.x < 7300. || vWorld.x > -4000. && vWorld.x < -330.)'}) some = max(some, .92); // side streets there have lamps of their own
+    float some = mix(.45, .72, mapped)${SURVEYED ? '' : ' + step(60., vWorld.x) * step(vWorld.x, 1330.) * step(-800., vWorld.z) * step(vWorld.z, -330.)'};
+    if (${SURVEYED ? LAMPS.town : 'vWorld.z > -1500. && vWorld.z < 1350. && (vWorld.x > 2990. && vWorld.x < 7300. || vWorld.x > -4000. && vWorld.x < -330.)'}) some = max(some, .92); // side streets there have lamps of their own
     float lamp = step(some, hash12(cell)) * exp(-pow(length(vWorld.xz - at) / r, 2.)) * smoothstep(.12, .2, lum) * (3.2 / r) * (3.2 / r + .25);
-    float outside = 1. - smoothstep(-40., 0., ${SFO ? SFO_LAMPS.inside : 'min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z))'});
+    float outside = 1. - smoothstep(-40., 0., ${SURVEYED ? LAMPS.inside : 'min(min(vWorld.x + 150., 2950. - vWorld.x), min(vWorld.z + 330., 640. - vWorld.z))'});
     // from close by a lamp lights a wide patch of ground; from far off it is a point
     float by = 1. - smoothstep(.12, .6, px), patchy = step(some, hash12(cell)) * smoothstep(.12, .2, lum) / (1. + pow(length(vWorld.xz - at) / 6.5, 2.)) * (1. - smoothstep(8., 17., length(vWorld.xz - at)));
     lamp *= 1. - by; totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .44) * patchy * by * uDark * outside * 1.1;
     totalEmissiveRadiance += (diffuseColor.rgb + .02) * vec3(1., .72, .42) * street * street * 1.5 * uDark;
-    totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * mix(.075, .02, smoothstep(${SFO ? '9000., 9900.' : '1500., 2100.'}, vWorld.z))) * uDark * outside;
+    totalEmissiveRadiance += (vec3(1., .66, .34) * lamp * 1.5 + diffuseColor.rgb * vec3(1., .72, .42) * mix(.075, .02, smoothstep(${SURVEYED ? '9000., 9900.' : '1500., 2100.'}, vWorld.z))) * uDark * outside;
   }
 `;
 

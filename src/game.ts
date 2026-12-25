@@ -1,6 +1,7 @@
 // One shift being played: the world, what is selected, the speed, and the player's commands.
 import { CODE } from './sim/airport.ts';
 import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
+import { Assistant, type Help } from './sim/assistant.ts';
 import { Autopilot } from './sim/autopilot.ts';
 import type { P2 } from './sim/geom.ts';
 import { CONNECTORS, EDGES, called, readOut } from './sim/network.ts';
@@ -15,7 +16,7 @@ export type MenuKind = 'exits' | 'routes';
 export interface MenuItem { id: string; title: string; detail: string; figure: string; blocked: string | null; route: Route | null; points: P2[] }
 export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: number }
 
-const HANDOVER = CODE === 'ksfo' ? 420 : 200; // seconds; the taxi ways at San Francisco are long
+const HANDOVER = CODE === 'ksan' ? 200 : 420; // seconds; the taxi ways at the others are long
 const SPEEDS = [1, 2, 4] as const;
 
 /** The first way that is open, or the first of all when none is. */
@@ -35,9 +36,12 @@ export class Game {
   get seen(): World { return this.eased.world; }
   onReply: (r: Reply) => void = () => {};
 
-  constructor(scenario: Scenario, demo = false, seed?: number, saved?: World) {
+  /** Who sees to the ground, when the player would rather not. */
+  readonly assistant: Assistant;
+  constructor(scenario: Scenario, demo = false, seed?: number, saved?: World, help: Help = 'off') {
     this.world = saved ?? ((demo || scenario.assist) && CODE === 'ksan' ? new World(scenario, seed) : Game.running(scenario, seed ?? scenario.seed));
     this.demo = demo ? new Autopilot(this.world) : null;
+    this.assistant = new Assistant(this.world, demo ? 'off' : help);
     this.eased = new Eased(this.world); this.eased.show(1);
   }
 
@@ -69,7 +73,7 @@ export class Game {
   skipping = false;
   private skip(): void {
     const until = performance.now() + 10;
-    while (this.skipping && performance.now() < until) for (let i = 0; i < 20; i++) { if (this.world.over || this.world.quiet < 20) { this.skipping = false; break; } this.world.step(); this.tape.take(this.world); }
+    while (this.skipping && performance.now() < until) for (let i = 0; i < 20; i++) { if (this.world.over || this.world.quiet < 20) { this.skipping = false; break; } this.world.step(); this.assistant.step(); this.tape.take(this.world); }
     this.eased.keep(); this.eased.show(1);
   }
   tick(dt: number): void {
@@ -79,7 +83,7 @@ export class Game {
     while (this.rest >= STEP) {
       this.rest -= STEP;
       this.eased.keep(); this.world.step();
-      this.demo?.step();
+      this.demo?.step(); this.assistant.step();
       if (!this.demo) this.tape.take(this.world);
     }
     this.eased.show(this.rest / STEP);

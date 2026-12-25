@@ -43,7 +43,7 @@ import { PALMS, landside, underRoofs } from './landside.ts';
 import { newRoads, offRoads } from './roads.ts';
 import { LAMP_HEIGHT, lampPosts, lightStreets, streetLamps } from './streets.ts';
 import { cityMesh, seated } from './buildings.ts';
-import { MIDDLE, SFO, TOWER, WORLD } from './site.ts';
+import { ATL, MIDDLE, SFO, SURVEYED, TOWER, WORLD } from './site.ts';
 import { type Orbit, block } from './rig.ts';
 import { apron } from './apron.ts';
 import { JetBridges } from './bridges.ts';
@@ -68,7 +68,7 @@ import { heading } from '../sim/network.ts';
 export type Quality = 'high' | 'medium' | 'low';
 /** Nearer than this, a plane never comes to a gate or leaves it by itself in view: metres. */
 const SEEN_FROM = 700;
-const FIRST = SFO ? ['b739', 'b39m', 'b738', 'a320', 'a21n', 'e75l', 'b77w', 'b789'] : ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
+const FIRST = ATL ? ['b739', 'b712', 'a321', 'a21n', 'b752', 'b738', 'bcs1', 'crj9'] : SFO ? ['b739', 'b39m', 'b738', 'a320', 'a21n', 'e75l', 'b77w', 'b789'] : ['b737', 'b738', 'b38m', 'b739', 'b39m', 'a320', 'a321', 'a21n'];
 
 /** Ground of the new Terminal 1, where the picture still shows the old one. */
 const loop = (x: number, z: number) => x > 738 && x < 880 && z > 512 && z + (x - 230) * 0.289 < 812; // inside the ramp that climbs to the car park
@@ -80,7 +80,7 @@ const around = (x: number, z: number) => Math.hypot(x - MIDDLE[0], z - MIDDLE[1]
 const LOTS: readonly Lot[] = [...YARD_LOTS, { x: 884, z: 515, y: 13.4, bays: 152, rows: 5, pitch: 2.7, row: 17, full: 0.62 }];
 
 /** Lit by masts of its own. */
-const apronOrKerb = (x: number, z: number): boolean => SFO ? x > 420 && x < 3700 && z > -700 && z < 900 && !(x > 930 && x < 1420 && z > 720) : x > -60 && x < 2930 && z > -200 && z < (x < 1560 ? 505 : 200);
+const apronOrKerb = (x: number, z: number): boolean => ATL ? x > -900 && x < 3250 && z > -640 && z < 2400 : SFO ? x > 420 && x < 3700 && z > -700 && z < 900 && !(x > 930 && x < 1420 && z > 720) : x > -60 && x < 2930 && z > -200 && z < (x < 1560 ? 505 : 200);
 /** A missing file must fail here, where there is something to fall back on. */
 export class Airport implements View {
   readonly renderer: WebGLRenderer;
@@ -125,11 +125,11 @@ export class Airport implements View {
   static async create(stage: HTMLElement, quality: Quality, progress: (done: number, what: string) => void): Promise<Airport> {
     const a = new Airport(stage, quality), base = import.meta.env.BASE_URL, max = a.renderer.capabilities.getMaxAnisotropy();
     const movers = new Set(a.scene.children); // the sun, the sky and the smoke
-    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SFO ? 15.7 : 11.7), `Rolling out ${SFO ? 'San Francisco' : 'San Diego'}`); return v; });
+    let done = 0; const step = <T>(p: Promise<T>): Promise<T> => p.then((v) => { progress(++done / (SURVEYED ? 15.7 : 11.7), `Rolling out ${ATL ? 'Atlanta' : SFO ? 'San Francisco' : 'San Diego'}`); return v; });
     const pic = (n: string, colour: boolean, grey = false) => step(picture(`${base}${n.startsWith('detail') ? 'world' : WORLD}/${n}.webp`, colour, max, grey));
     const [paint, wear, blocks, roofs, land, near, mid, far, mask, maskFar, field, detail, , { things: mapped, roads, homes: estate, streets: lanes, hedges: bushes = [], lots, rails = null }] = await Promise.all([
-      SFO ? step(fetchPaint(`${base}${WORLD}/paint.small.bin`)) : null, SFO ? pic('wear.small', false) : undefined, SFO ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SFO ? pic('roofs.small', true) : null,
-      step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near.small', true), pic('mid.small', true), pic('far.small', true), pic('mask', false, !SFO), pic('mask-far', false, true), pic('field.small', false), pic('detail.small', false), step(a.fleet.load(FIRST, () => {})), step(fetchTown(`${base}${WORLD}/town.bin`)),
+      SURVEYED ? step(fetchPaint(`${base}${WORLD}/paint.small.bin`)) : null, SURVEYED ? pic('wear.small', false) : undefined, SURVEYED ? step(fetchStructures(`${base}${WORLD}/buildings.bin`)) : null, SURVEYED ? pic('roofs.small', true) : null,
+      step(get(`${base}${WORLD}/land.bin`).then((r) => r.arrayBuffer())), pic('near.small', true), pic('mid.small', true), pic('far.small', true), pic('mask', false, !SURVEYED), pic('mask-far', false, true), pic('field.small', false), pic('detail.small', false), step(a.fleet.load(FIRST, () => {})), step(fetchTown(`${base}${WORLD}/town.bin`)),
     ]);
     // built in slices, so the page stays alive and the bar keeps moving
     let slices = 0; const door = new MessageChannel(), rest = (): Promise<void> => { progress(1 - 0.08 * Math.exp(-++slices / 16), 'Setting up the field'); return new Promise((go) => { door.port1.onmessage = () => { go(); }; door.port2.postMessage(0); }); }; // a timer would wait 4 ms each time
@@ -138,7 +138,7 @@ export class Airport implements View {
     await rest(); const { mesh, height, kept } = landMesh(land, { near: close, mid: wide, far: beyond, mask, maskFar, field: kinds, wear: worn, detail: grain }, quality === 'low');
     const things = seated({ ...mapped, buildings: [...mapped.buildings, ...estate.blocks.map((b) => ({ ...b, y: 0, k: 1 }))] }, height);
     await rest(); const built = blocks && roofs ? (a.built = new Structures(blocks.tiles, roofs)) : terminalMesh(); a.tower = built.tower;
-    a.cameras.setBlocks([...solids(), ...(SFO ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SFO ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
+    a.cameras.setBlocks([...solids(), ...(SURVEYED ? [] : [block(PLAZA_OUTLINE, PLAZA_TOP), ...PLAZA_STAIRS.map((o) => block(o, 16.1)), block([[1310, -408], [1370, -408], [1370, -290], [1300, -290]], 13), block([[1393, -344], [1440, -344], [1440, -304], [1393, -304]], 8.6)]), ...things.buildings.filter((b) => b.h > 3 && Math.hypot(b.p[0]! - TOWER.x, b.p[1]! - TOWER.z) > (SURVEYED ? 12 : 40)).map((b) => { const p: [number, number][] = []; for (let k = 0; k < b.p.length; k += 2) p.push([b.p[k]!, b.p[k + 1]!]); return block(p, b.y + b.h); })]);
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
     await rest(); a.bridges = new JetBridges(); await rest(); a.service = new Service();
     a.height = height; a.ground = kept; a.scene.add(mesh, lotsIn.ground);
@@ -146,17 +146,17 @@ export class Airport implements View {
     await rest(); a.scene.add('group' in built ? built.group : built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);
-    await rest(); a.cars = new Cars(roads, height, share(0.4, 1), SFO ? [] : [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
-    await rest(); a.scene.add(newRoads(roads, around, height)); if (rails) { a.trains = new Trains(rails, height); movers.add(a.trains.group); a.scene.add(viaducts(rails, height), a.trains.group); } if (!SFO) a.scene.add(portalMesh(portals(roads, CAR_PARK)), newRoads(YARD_ROADS, () => true, height));
-    await rest(); if (!SFO) a.scene.add(yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings));
-    await rest(); const planted = SFO ? [] : [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
-    const wild = SFO ? northern([...things.trees, ...yardTrees(estate, height)]) : null; await rest(); a.scatters = [...homes(estate, height, share(0.5, 1)), ...boats, ...lotsIn.cars, ...(SFO ? stores(things.stores ?? [], height, share(0.4, 1)) : []), ...(SFO ? [...grove([...(things.grove ?? []), ...wild!.pines], height, share(0.6, 1)), boulders(things.banks ?? [], height, share(0.5, 1))] : [hedges(bushes, height, share(0.5, 1))]), ...trees(wild ? wild.round : [...things.trees, ...yardTrees(estate, height)], SFO ? [] : PALMS, share(0.35, 1), wild ? 0.96 : undefined), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
+    await rest(); a.cars = new Cars(roads, height, share(0.4, 1), SURVEYED ? [] : [...park(LOTS), ...underRoofs(things.buildings), ...plazaCars()]); a.scene.add(a.cars.group);
+    await rest(); a.scene.add(newRoads(roads, around, height)); if (rails) { a.trains = new Trains(rails, height); movers.add(a.trains.group); a.scene.add(viaducts(rails, height), a.trains.group); } if (!SURVEYED) a.scene.add(portalMesh(portals(roads, CAR_PARK)), newRoads(YARD_ROADS, () => true, height));
+    await rest(); if (!SURVEYED) a.scene.add(yard(), cargo(), storage((x, z) => outer(x, z) && !paved(x, z) && clear(x, z) && !walls(x, z)), fence(fenceLine(outer, (x, z) => clear(x, z) && !walls(x, z))), plaza(), landside(things.buildings));
+    await rest(); const planted = SURVEYED ? [] : [...beds((x, z) => onSite(x, z) && !paved(x, z) && clearOfWings(x, z, 2), offRoads(roads, onSite, 2), [640, 374, 1700, 506], share(150, 520)), ...beds(verge, offRoads(roads, verge, 2), VERGE, share(90, 420)), ...beds(loop, offRoads(roads, loop, 2), [738, 512, 886, 672], share(40, 170)), ...beds(towerBed, offRoads(YARD_ROADS, towerBed, 2.5), TOWER_BEDS, share(24, 80))];
+    const wild = SURVEYED ? northern([...things.trees, ...yardTrees(estate, height)]) : null; await rest(); a.scatters = [...homes(estate, height, share(0.5, 1)), ...boats, ...lotsIn.cars, ...(SURVEYED ? stores(things.stores ?? [], height, share(0.4, 1)) : []), ...(SURVEYED ? [...grove([...(things.grove ?? []), ...wild!.pines], height, share(0.6, 1)), boulders(things.banks ?? [], height, share(0.5, 1))] : [hedges(bushes, height, share(0.5, 1))]), ...trees(wild ? wild.round : [...things.trees, ...yardTrees(estate, height)], SURVEYED ? [] : PALMS, share(0.35, 1), ATL ? 2 : wild ? 0.96 : undefined), ...planted]; a.scene.add(...a.scatters.map((s) => s.group));
     await rest(); const lamps = streetLamps(roads, height, apronOrKerb, share(80, 46)); lightStreets(lamps); const posts = lampPosts(lamps); a.scatters.push(posts); a.scene.add(posts.group);
     a.sailing = new Sailing(); a.scene.add(a.sailing.group); for (const o of a.scene.children) if (!movers.has(o) && o !== a.sailing.group && o !== a.routes.group) freeze(o);
     let since = performance.now(); const each = async <T>(all: readonly T[], work: (one: T) => void): Promise<void> => { for (const one of all) { if (performance.now() - since > 7) { await rest(); since = performance.now(); } work(one); } }; // as much as a frame has room for at a time
     await each(repeating(a.scene), joinCorners); await each(bulky(a.scene), slim); a.scene.updateMatrixWorld(); a.parcels = []; await each([mesh, ...a.scene.children.filter((o) => !movers.has(o) && o !== mesh && o !== a.sailing!.group && o !== a.routes.group).flatMap((o) => { const l: Mesh[] = []; o.traverse((m) => { if ('isMesh' in m) l.push(m as Mesh); }); return l; })], (m) => { const p = Parcel.of(m, m === mesh ? 1 : 3); if (p) a.parcels.push(p); });
     const deckLamps = Array.from({ length: (lots.lamps?.length ?? 0) / 3 }, (_, i) => [lots.lamps![i * 3]! / 10, lots.lamps![i * 3 + 1]! / 10, lots.lamps![i * 3 + 2]! / 10] as [number, number, number]);
-    a.lights = new AirfieldLights(a.scene, [...lamps, ...(SFO ? [] : plazaLamps()), ...(SFO ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
+    a.lights = new AirfieldLights(a.scene, [...lamps, ...(SURVEYED ? [] : plazaLamps()), ...(SURVEYED ? deckLamps : ROOF_LAMPS.map(([x, z]) => [x, 20.4, z] as const)).map(([x, y, z]) => ({ x, y: y - LAMP_HEIGHT, z, ax: 0, az: 0, fast: false }))], deckLamps, things.buildings.filter((b) => b.h > 70).map((b) => ({ x: b.p[0]!, y: b.y + b.h + 8, z: b.p[1]! })));
     // pictures to the graphics card one at a time, and every shader made ready, before anything is drawn: later it would show as a stumble
     for (const t of [near, mid, far, mask, maskFar, field, detail, ...(wear ? [wear] : []), ...(roofs ? [roofs] : [])]) { await rest(); a.renderer.initTexture(t); }
     for (const t of [near, mid, far, ...(roofs ? [roofs] : [])]) { await rest(); a.packer.pack(t); }

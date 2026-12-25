@@ -5,6 +5,7 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource-variable/martian-mono/wdth.css';
 import './ui/style.css';
 import { Game } from './game.ts';
+import { CODE } from './sim/airport.ts';
 import { Autopilot } from './sim/autopilot.ts';
 import { STEP, type World } from './sim/world.ts';
 import { MapView } from './render/map2d.ts';
@@ -30,18 +31,18 @@ const query = new URLSearchParams(location.search);
 let view: View; // not there yet while the airport loads
 let game: Game, hud: Hud, playing: Scenario, ended = false, best = false, coach: Coach | null = null, replay: Replay | null = null;
 const sound = new Sound();
-const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice, now.music); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
+const change = (s: Partial<store.Settings>) => { const now = store.change(s); sound.set(now.volume, now.voice, now.music); if (s.help && game) game.assistant.help = store.help(); if (s.quality && view instanceof Airport) view.setQuality(now.quality); return now; };
 { const s = store.settings(); sound.set(s.volume, s.voice, s.music); }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.wake());
 const soundSoon = () => setTimeout(() => { sound.open(); sound.fetch(); }, 1500); // while the title is up
 
-const helped = (s: Scenario, demo: boolean): Scenario => ({ ...s, assist: s.assist || store.settings().autoTaxi || demo });
+const helped = (s: Scenario, demo: boolean): Scenario => ({ ...s, assist: s.assist || demo });
 const DEMO_SEED = 7;
 function begin(scenario: Scenario, demo = false, from?: World): void {
   playing = scenario; // as chosen, before the settings are applied
   const seed = Number(query.get('seed')) || (demo ? DEMO_SEED : scenario.id === 'open-shift' ? Math.floor(Math.random() * 1e6) : scenario.seed);
-  if (from) from.scenario = { ...from.scenario, assist: store.settings().autoTaxi };
-  game = new Game(helped(scenario, demo), demo, seed, from); savedAt = performance.now();
+  if (from) from.scenario = { ...from.scenario, assist: false };
+  game = new Game(helped(scenario, demo), demo, seed, from, store.help()); savedAt = performance.now();
   ended = false; reach(true); document.body.classList.remove('ended');
   hud = new Hud(game, view, { pause, sound: () => sound.toggle(), muted: sound.muted });
   view.setRoutes(null, []);
@@ -63,8 +64,8 @@ async function goOn(a: saved.About): Promise<void> {
   if (w) { begin(a.scenario, false, w); return; }
   begin({ ...a.scenario, start: a.clock }); Object.assign(game.world, { score: a.score, stats: { ...game.world.stats, ...a.stats } });
 }
-/** Behind the title: Terminal 1's gates just after sunset. */
-const TITLE_VIEW = { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };
+/** Behind the title: gates just after sunset. */
+const TITLE_VIEW = CODE === 'katl' ? { x: 720, y: 5, z: 640, far: 330, yaw: -0.75, tilt: 0.24, fov: 42 } : { x: 1490, y: 5, z: 232, far: 190, yaw: 2.74, tilt: 0.25, fov: 42 };
 function title(): void {
   behind(); menu();
 }

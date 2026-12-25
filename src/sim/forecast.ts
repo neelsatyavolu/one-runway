@@ -1,6 +1,6 @@
 // When the runway will be in use, as far as anyone can tell now.
 import { wakeSeconds, isHeavy } from './aircraft.ts';
-import { beside, crossings, lineOf, type RunwayEnd } from './network.ts';
+import { beside, crossings, direction, lineOf, onLine, type RunwayEnd } from './network.ts';
 import { toCrossing, willCross } from './crossing.ts';
 import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
@@ -56,10 +56,15 @@ export function slots(world: World, end: RunwayEnd = world.end): Slot[] {
 
 /** The order that fits right now, if any does. */
 export const advised = (f: Fit | null): 'takeoff' | 'lineup' | 'immediate' | null => (!f ? null : f.ok ? 'takeoff' : f.lineUp ? 'lineup' : f.quick ? 'immediate' : null);
+/** Is this plane also getting ready to leave, but behind the first, which goes before it? */
+function behind(p: Plane, q: Plane | undefined): boolean {
+  if (!q || p.phase === 'holding' || q.rwy !== p.rwy || (q.phase !== 'entering' && q.phase !== 'lined')) return false;
+  const l = lineOf(p.rwy), ahead = (onLine(l, p.x, p.z)[0] - onLine(l, q.x, q.z)[0]) * direction(p.rwy); return Math.abs(ahead) > 45 ? ahead > 0 : p.phase === q.phase ? q.since > p.since : p.phase === 'lined';
+}
 /** Would this departure fit if it were cleared this moment? */
 export function fitNow(world: World, p: Plane, hurry = false): Fit | null {
   if (p.phase !== 'holding' && p.phase !== 'lined' && p.phase !== 'entering') return null;
-  const all = slots(world, p.rwy).filter((s) => s.plane !== p.id);
+  const all = slots(world, p.rwy).filter((s) => s.plane !== p.id && !behind(p, world.plane(s.plane)));
   const getOn = p.phase === 'holding' ? (hurry ? 16 : 22) + (isHeavy(p.type.wake) ? TURN_ON : 0) : p.phase === 'lined' ? 3 : 10;
   const free = Math.max(0, ...all.filter((s) => s.from <= 0).map((s) => s.to));
   const wake = Math.max(0, ...world.rolls(p).map((last) => wakeSeconds(last.plane.type.wake, p.type.wake) - (world.time - last.at) - Math.min(getOn, p.phase === 'holding' ? 22 : p.phase === 'lined' ? 1 : 5)));

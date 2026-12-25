@@ -6,11 +6,14 @@ import { Asks, Rising } from './asks.ts';
 import { Board } from './board.ts';
 import { Card } from './card.ts';
 import { choose } from './choose.ts';
+import { HELPS } from './helps.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
 import { MiniMap } from './minimap.ts';
 import { KT } from '../sim/aircraft.ts';
+import { CODE } from '../sim/airport.ts';
+import { HELP } from '../sim/assistant.ts';
 import { LINES } from '../sim/network.ts';
 import { kindOf, outlook } from '../sim/weather.ts';
 import type { Fit } from '../sim/forecast.ts';
@@ -20,7 +23,7 @@ import { Tags } from './tags.ts';
 import { ViewBar } from './viewbar.ts';
 
 export interface HudActions { pause(): void; sound(): boolean; muted: boolean }
-const NARROW = 860, OPEN = LINES.length > 1 ? 124 : 76, SHUT = 32; // the runway strip's height, open and folded
+const NARROW = 860, OPEN = LINES.length > 2 ? 124 : LINES.length > 1 ? 80 : 76, SHUT = 32; // the runway strip's height, open and folded
 
 export class Hud {
   private readonly root = document.getElementById('hud')!;
@@ -31,6 +34,7 @@ export class Hud {
   private readonly score = h('span.score.code'); private readonly calls = h('span.calls.code'); private readonly run = h('span.run', { title: 'Landings and takeoffs in a row without a slip. Every five earn a bonus' });
   private readonly speed = h('button', { type: 'button', title: 'Speed (, and .)' });
   private readonly pauseButton = h('button', { type: 'button', title: 'Pause (Space)' }, 'Pause');
+  private readonly helper = h('button.helper', { type: 'button' });
   private readonly alert = h('div.alert', { role: 'alert', hidden: true });
   private readonly quiet = h('button.quiet', { type: 'button', hidden: true });
   private readonly radio = h('div.radio', { 'aria-live': 'polite' });
@@ -50,16 +54,18 @@ export class Hud {
     this.card = new Card(game, view); this.tags = new Tags(this.labels, game, view); this.views = new ViewBar(view, () => game.selected);
     this.asks = new Asks(game); this.rising = new Rising(this.labels, game, view); this.seenEvents = game.world.events.length;
     this.mini = new MiniMap(view, (id) => choose(game, id), !(store.settings().mini ?? (innerWidth > 560 && innerHeight > 500)), (folded) => { store.change({ mini: !folded }); this.measure(); });
-    this.speed.onclick = () => game.nextSpeed();
+    this.speed.onclick = () => game.nextSpeed(); this.helper.onclick = () => { store.change({ help: { ...store.settings().help, [CODE]: HELP[(HELP.indexOf(store.help()) + 1) % HELP.length]! } }); game.assistant.help = store.help(); this.nameHelp(); }; this.nameHelp();
     this.pauseButton.onclick = act.pause; this.quiet.onclick = () => { game.skipping = !game.skipping; };
     const sound = h('button.sound', { type: 'button', title: 'Sound (V)', 'aria-pressed': String(act.muted) }, act.muted ? 'Muted' : 'Sound');
     sound.onclick = () => { const off = act.sound(); text(sound, off ? 'Muted' : 'Sound'); sound.setAttribute('aria-pressed', String(off)); };
-    this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.run, this.score);
+    this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, this.helper, sound, this.pauseButton), this.calls, this.run, this.score);
     this.root.replaceChildren(this.board.root, this.asks.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, this.strip);
     this.strip.append(this.stripFold, this.ribbon.canvas); this.stripFold.onclick = () => this.foldStrip(!this.ribbon.folded); this.foldStrip(!store.settings().strip);
     this.weather.append(this.sky, this.wind, this.soon);
     this.root.hidden = this.labels.hidden = game.demo !== null;
   }
+
+  private nameHelp(): void { this.helper.hidden = this.game.world.scenario.assist; const l = HELPS[this.game.assistant.help]; this.helper.replaceChildren(l.short[0], h('span.wide', {}, l.short[1])); this.helper.title = `${l.about} Click to change`; }
 
   /** Folds the runway strip away, or brings it back; the airport and the panels above it take the room. */
   private foldStrip(folded: boolean): void {

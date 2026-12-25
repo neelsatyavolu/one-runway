@@ -108,7 +108,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 /* radio and alerts */
 .radio { position: absolute; left: calc(var(--strip-w) + 24px); bottom: calc(var(--rib, 76px) + 8px); width: min(460px, 40vw); font-size: 14px; line-height: 20px; }
 .radio p { margin: 2px 0 0; padding: 3px 10px; background: #162322d9; width: fit-content; max-width: 100%; border-radius: 2px; transition: opacity .6s; }
-.radio p.pilot { margin-left: 20px; color: var(--ink); } .radio p.tower { color: var(--ink-soft); }
+.radio p.pilot { margin-left: 20px; color: var(--ink); } .radio p.tower { color: var(--ink-soft); } .radio p.ground::before { content: 'Assistant: '; color: var(--ink-soft); }
 .radio p.old { opacity: .55; }
 .alert { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); padding: 9px 16px; background: var(--conflict); color: var(--desk); font: 600 16px var(--tight); border-radius: 2px; white-space: nowrap; }
 .alert.soft { background: var(--desk); color: var(--conflict); box-shadow: inset 0 0 0 1px var(--conflict); }
@@ -152,7 +152,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .title .fine { margin: 12px 0 0; padding: 6px 14px; background: #162322d9; font-size: 12px; color: var(--ink-soft); max-width: 64ch; }
 .title .slow { font-size: 14px; color: var(--ink); }
 .title .fine button, .title .fine a { color: var(--ink); text-decoration: underline; }
-.places { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-bottom: 14px; } .places button { padding: 10px 16px; min-height: 60px; background: var(--glass); border-radius: 2px; text-align: left; } .places button:hover { background: var(--glass-lift); } .places b { display: block; font: 600 20px/24px var(--tight); } .places span { font-size: 14px; color: var(--ink-soft); } .places [aria-pressed='true'] { background: var(--desk); box-shadow: inset 0 -3px var(--ink); }
+.places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-bottom: 14px; } .places button { padding: 10px 12px; min-height: 60px; background: var(--glass); border-radius: 2px; text-align: left; } .places button:hover { background: var(--glass-lift); } .places b { display: block; font: 600 18px/24px var(--tight); white-space: nowrap; } @media (max-width: 1100px) { .places button { padding: 10px; } .places b { font-size: 16px; } } .places span { font-size: 14px; color: var(--ink-soft); } .places [aria-pressed='true'] { background: var(--desk); box-shadow: inset 0 -3px var(--ink); }
 .shifts h2 { margin: 0; padding: 10px 14px; background: var(--desk); font: 600 16px var(--tight); color: var(--ink-soft); }
 .shifts button.shift { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 12px 16px; margin-top: 2px; background: var(--glass); border-radius: 2px; position: relative; transition: background .15s; }
 .shifts button.shift.begin { background: var(--ink); color: var(--desk); } .shift.begin span, .shift.begin .best { color: var(--desk); } .shifts button.shift.begin:hover { background: #fff; }
@@ -187,8 +187,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .strip small, .top .weather .more { display: none; } .title { grid-template-columns: 1fr 360px; gap: 24px; padding: 28px; }
   .top { gap: 12px; } .views button, .top .tools button { padding: 0 8px; }
 }
-@media (max-width: 1100px) { .views .wide, .top .weather { display: none; } }
+@media (max-width: 1100px) { .views .wide, .helper .wide, .top .weather { display: none; } .top { gap: 16px; } .views button, .top .tools button { padding: 0 8px; } }
+.helper { white-space: nowrap; }
 @media (min-width: 861px) and (max-width: 1180px) { .top .run { display: none; } }
+@media (max-width: 560px) { .top .helper { display: none; } } /* it is in the pause sheet */
 @media (max-width: 860px) {
   .title > div:first-child { display: contents; } .title .fine { order: 3; margin: 0; }
   .top { height: 88px; flex-wrap: wrap; gap: 0 12px; padding: 0 8px; align-content: center; } .views { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .views button { flex: none; min-width: 0; padding: 0 8px; } .views .wide { display: none; }

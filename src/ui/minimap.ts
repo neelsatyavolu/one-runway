@@ -4,7 +4,7 @@ import { LINES, RUNWAY, lineOf, offLine } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import { eyeOf } from '../render/rig.ts';
-import { RINGS, SFO, TERMINALS } from '../render/site.ts';
+import { ATL, RINGS, SFO, SURVEYED, TERMINALS } from '../render/site.ts';
 import type { View } from '../view.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
@@ -16,7 +16,7 @@ const STILL: ReadonlySet<string> = new Set(['gate', 'parked']);
 /** A piece of ground drawn to scale, north up. */
 export interface Frame { w: number; h: number; scale: number; x0: number; z0: number }
 const frame = (w: number, x0: number, x1: number, z0: number, z1: number): Frame => { const scale = w / (x1 - x0); return { w, h: Math.round((z1 - z0) * scale), scale, x0, z0 }; };
-export const airportFrame = (w: number): Frame => (SFO ? frame(w, -330, 3700, -1010, 1880) : frame(w, -330, 2960, -600, 620));
+export const airportFrame = (w: number): Frame => (ATL ? frame(w, -620, 3260, -420, 1560) : SFO ? frame(w, -330, 3700, -1010, 1880) : frame(w, -330, 2960, -600, 620));
 /** From where planes join to where they leave, with the room on the side they come from. */
 export const skyFrame = (w: number, end: World['end']): Frame => (lineOf(end).high === end ? frame(w, -5500, 29500, -9200, 9200) : frame(w, RUNWAY.length - 29500, RUNWAY.length + 5500, -11800, 10000));
 export const toMap = (f: Frame, x: number, z: number): P2 => [(x - f.x0) * f.scale, (z - f.z0) * f.scale];
@@ -103,7 +103,7 @@ export class MiniMap {
     c.fillStyle = C.field; c.fill(shape, 'evenodd');
     c.fillStyle = C.house; for (const t of TERMINALS) { c.beginPath(); t.p.forEach(([x, z], i) => { const [u, v] = toMap(f, x, z); if (i) c.lineTo(u, v); else c.moveTo(u, v); }); c.fill(); }
     const bar = (l: (typeof LINES)[number], inset: number) => { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, inset / f.scale, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length - inset / f.scale, 0))); c.stroke(); };
-    c.strokeStyle = C.runway; c.lineWidth = SFO ? 5.5 : 7; for (const l of LINES) bar(l, 0);
+    c.strokeStyle = C.runway; c.lineWidth = SURVEYED ? 5.5 : 7; for (const l of LINES) bar(l, 0);
     c.strokeStyle = C.paint; c.lineWidth = 1; c.setLineDash([5, 4]); for (const l of LINES) bar(l, 3);
   }
   private air(c: CanvasRenderingContext2D, f: Frame, end: World['end']): void {
@@ -112,7 +112,7 @@ export class MiniMap {
     for (const n of RINGS_NM) { c.beginPath(); c.arc(t, y, n * NM * f.scale, 0, 7); c.stroke(); }
     c.setLineDash([2, 3]); c.beginPath(); c.moveTo(t, y); c.lineTo(out > 0 ? f.w : 0, y); c.stroke(); c.setLineDash([]);
     for (const n of RINGS_NM) { const u = toMap(f, from + out * n * NM, 0)[0]; c.fillStyle = C.desk; c.fillRect(u - (n === 12 ? 15 : 9), y + 5, n === 12 ? 30 : 18, 13); c.fillStyle = C.soft; c.fillText(n === 12 ? '12 nm' : String(n), u, y + 15); }
-    c.strokeStyle = C.paint; c.lineWidth = SFO ? 1.6 : 3; for (const l of LINES) { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, 0, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length, 0))); c.stroke(); }
+    c.strokeStyle = C.paint; c.lineWidth = SURVEYED ? 1.6 : 3; for (const l of LINES) { c.beginPath(); c.moveTo(...toMap(f, ...offLine(l, 0, 0))); c.lineTo(...toMap(f, ...offLine(l, l.length, 0))); c.stroke(); }
   }
   /** Where the camera stands and which way it faces. */
   private looking(c: CanvasRenderingContext2D, f: Frame): void {

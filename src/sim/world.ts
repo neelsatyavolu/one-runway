@@ -8,7 +8,7 @@ import { beforeRunway, headOn } from './headon.ts';
 import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
-import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, lineOf, offLine, onLine, called } from './network.ts';
+import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, LINES, lineOf, offLine, onLine, called } from './network.ts';
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
@@ -19,7 +19,7 @@ import { watch } from './watch.ts';
 import { pushPlan } from './pushback.ts';
 import { type Drive, type Phase, type Plane, tailLength } from './plane.ts';
 import { Random } from './random.ts';
-import { type Choice, type Route, choices, findRoute, holdNode, routeBlocks } from './routes.ts';
+import { type Choice, type Route, choices, waysHome, findRoute, holdNode, routeBlocks } from './routes.ts';
 import { Requests } from './requests.ts';
 import type { Scenario } from './scenario.ts';
 import { flowAt, grip, type Sky, skyAt, stepWeather } from './weather.ts';
@@ -39,7 +39,7 @@ const BREAK_OFF = 1750;
 
 export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch' | 'request' | 'run' | 'hour' | 'sky';
 export interface GameEvent { at: number; kind: EventKind; planes: string[]; text: string; points: number }
-export interface RadioLine { at: number; from: 'tower' | 'pilot'; plane: string; text: string }
+export interface RadioLine { at: number; from: 'tower' | 'pilot' | 'ground'; plane: string; text: string }
 export interface RunwayUse { plane: string; line: string; from: number; to: number | null; kind: 'land' | 'depart' | 'cross' }
 export interface Alert { planes: string[]; text: string; severe: boolean }
 
@@ -144,6 +144,9 @@ export class World {
   // ---- talking
   say(p: Plane, text: string): void { this.radio.push({ at: this.time, from: 'pilot', plane: p.id, text: called(text) }); }
   tell(p: Plane, text: string): void { this.radio.push({ at: this.time, from: 'tower', plane: p.id, text: called(text) }); }
+  /** Somebody else has the ground, so pilots ask for the way on another frequency. */ helped = false;
+  /** The assistant, to the player: heard, but meant for no plane. */
+  advise(text: string): void { this.radio.push({ at: this.time, from: 'ground', plane: '', text }); }
   note(kind: EventKind, planes: string[], text: string, points: number): void {
     this.events.push({ at: this.time, kind, planes, text, points });
     this.score = Math.max(0, this.score + points);
@@ -185,7 +188,7 @@ export class World {
     for (const p of this.planes) {
       if (p.id === id || !p.exit || p.drive?.brakeFor === id) continue; // the one it has stopped behind goes first
       if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
-      if (!this.landing(p)) continue;
+      if (!this.landing(p) || p.phase === 'final' && asks?.phase === 'taxiIn' && (asks.stood ?? 0) > 45) continue; // one landing after another would keep it waiting for good
       // one that has had to stop there keeps its way as far as the next runway: nobody new sets out across it
       const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null; if (asks?.phase === 'crossing' && !stuck) continue; // told to cross: it must be let off the runway
       const { near, way } = stuck ? { near: beforeRunway(claimOf(p).ahead), way: claimOf(p).ahead } : this.exitBlocks(p);
@@ -217,8 +220,7 @@ export class World {
   }
   routesIn(p: Plane, exit: string): Choice[] {
     const c = CONNECTORS[exit]!, to = STANDS[p.stand]!.node, search = { from: holdNode(exit), heading: this.exitHeading(c, p.rwy), to, span: p.type.span };
-    const plainOnes = choices(search, `Gate ${p.stand}`);
-    return plainOnes.length ? plainOnes : choices({ ...search, crossing: true }, `Gate ${p.stand}`, 2);
+    return waysHome(search, `Gate ${p.stand}`);
   }
 
   /** Would the way in from an exit run head-on into somebody already on the move? */
@@ -312,8 +314,7 @@ export class World {
       const at = this.decision(p);
       if (!at) return [];
       const search = { from: at.node, heading: at.heading, to: STANDS[p.stand]!.node, span: p.type.span };
-      const direct = choices(search, `Gate ${p.stand}`);
-      return direct.length ? direct : choices({ ...search, crossing: true }, `Gate ${p.stand}`, 2);
+      return waysHome(search, `Gate ${p.stand}`);
     }
     if (p.phase !== 'ready' && p.phase !== 'taxiOut') return [];
     const at = this.decision(p);
@@ -321,7 +322,7 @@ export class World {
     return this.departureChoices(p, at.node, at.heading);
   }
   departureChoices(p: Plane, from: string, heading: number): Choice[] {
-    const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, over = many && side < 0, out: Choice[] = [], far = this.mustUse(p) !== null; // from the north side every way goes over the 28s
+    const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, over = LINES.length > 1 && side < 0, out: Choice[] = [], far = this.mustUse(p) !== null; // from the north side every way goes over a runway
     for (const [i, s] of this.flow.spots.filter((q) => (!q.from || q.from === side) && far === !!q.big).entries()) {
       const crossing = !!s.crossing;
       if (!crossing && !this.longEnough(p, s.at)) continue;
@@ -439,7 +440,7 @@ export class World {
     p.drive!.clearTo = Math.max(p.drive!.clearTo, 0);
     this.enter(p, 'ready');
     p.delay = 6;
-    this.say(p, `${p.id}, gate ${p.stand}, ready to taxi`);
+    if (!this.helped) this.say(p, `${p.id}, gate ${p.stand}, ready to taxi`);
   }
 
   // ---- onto the runway
@@ -681,7 +682,7 @@ export class World {
     if (!this.onRunway(p) && Math.abs(this.across(p)) > 60) {
       p.spoilers = 0; p.reverse = 0;
       this.enter(p, 'taxiIn');
-      if (!p.routed && !this.scenario.assist) this.say(p, `${p.id}, clear at ${p.exit}, taxi to gate ${p.stand}?`);
+      if (!p.routed && !this.scenario.assist && !this.helped) this.say(p, `${p.id}, clear at ${p.exit}, taxi to gate ${p.stand}?`);
     }
   }
   private turnOff(p: Plane): number {

@@ -2,10 +2,11 @@
 import json, math, os
 AIRPORT = os.environ.get('AIRPORT', 'ksan')
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', AIRPORT)
-WORLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', {'ksan': 'world', 'ksfo': 'world-sfo'}[AIRPORT])
-LENGTH = {'ksan': 2865.4, 'ksfo': 11870 * .3048}[AIRPORT]
+WORLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'public', {'ksan': 'world', 'ksfo': 'world-sfo', 'katl': 'world-atl'}[AIRPORT])
+LENGTH = {'ksan': 2865.4, 'ksfo': 11870 * .3048, 'katl': 9000 * .3048}[AIRPORT]
 # San Francisco is laid out along 10L/28R, whose pavement ends are surveyed (FAA NASR, 26 Nov 2026)
-SURVEYED = {'ksfo': ((37.62873872, -122.39339186), (37.61353361, -122.35714111))}
+SURVEYED = {'ksfo': ((37.62873872, -122.39339186), (37.61353361, -122.35714111)),
+            'katl': ((33.64953438, -84.43902563), (33.64954208, -84.40945391))}   # and Atlanta along 8L/26R
 
 def load(name):
     p = os.path.join(ROOT, 'raw', name + '.json')

@@ -26,6 +26,7 @@ export class Lookout {
   look(p: Plane, tick: number): void {
     const w = this.world;
     if (tick % 4 !== 0 && p.v <= 15) return;
+    p.stood = p.v < 0.1 ? (p.stood ?? 0) + STEP * 4 : 0;
     reserve(p, { blocks: w.blocks, claims: w.claims, kept: w.kept });
     const reach = (p.v * p.v) / 1.7 + 4, was = this.faced.get(p.id), fast = p.v >= 15;
     // who is on the runway is the tower's business; anyone standing in the exit ahead the crew sees from afar, and slows down in time

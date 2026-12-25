@@ -32,7 +32,7 @@ export class Autopilot {
   }
   /** With several runways to leave from, planes go where fewer wait. */
   private queue(target: string): number { const w = this.world; return target.startsWith('H:') && w.flow.depart.length > 1 ? w.planes.filter((q) => !q.arrival && q.routed && q.phase !== 'climb' && q.rwy === w.endAt(target.slice(2))).length : 0; }
-  private bringIn(end: RunwayEnd): void {
+  bringIn(end: RunwayEnd): void {
     const w = this.world, inbound = w.planes.filter((p) => (p.phase === 'pattern' || p.phase === 'final') && p.rwy === end).sort((a, b) => toGo(a) - toGo(b));
     inbound.forEach((p, i) => {
       const lead = inbound[i - 1];

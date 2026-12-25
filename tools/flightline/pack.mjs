@@ -1,9 +1,9 @@
-// Squeezes what structures.py wrote into public/world-sfo/buildings.bin, and its parts too thin to see at first into buildings.fine.bin: node --experimental-strip-types tools/flightline/pack.mjs <folder>
+// Squeezes what structures.py wrote into public/world-*/buildings.bin, and its parts too thin to see at first into buildings.fine.bin: AIRPORT=ksfo node --experimental-strip-types tools/flightline/pack.mjs <folder>
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { packStructures, part } from './packing.ts';
-await MeshoptEncoder.ready;
+await MeshoptEncoder.ready; const WORLD = process.env.AIRPORT === 'katl' ? 'world-atl' : 'world-sfo';
 const dir = process.argv[2], index = JSON.parse(readFileSync(`${dir}/index.json`)), raw = readFileSync(`${dir}/raw.bin`);
 const tiles = index.tiles.map((t) => {
   const n = t.corners, corners = t.runs.reduce((a, b) => a + b, 0), take = (from, size) => new Uint8Array(raw.buffer.slice(raw.byteOffset + from, raw.byteOffset + from + size));
@@ -17,5 +17,5 @@ const tiles = index.tiles.map((t) => {
 });
 for (const [name, thin] of [['buildings', false], ['buildings.fine', true]]) {
   const plain = packStructures(tiles.map((t) => part(t, thin)), index.step), out = gzipSync(plain, { level: 9 });
-  writeFileSync(`public/world-sfo/${name}.bin`, out); console.log(name, (plain.length / 1e6).toFixed(2), 'MB, zipped', (out.length / 1e6).toFixed(2));
+  writeFileSync(`public/${WORLD}/${name}.bin`, out); console.log(name, (plain.length / 1e6).toFixed(2), 'MB, zipped', (out.length / 1e6).toFixed(2));
 }

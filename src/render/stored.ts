@@ -2,7 +2,7 @@
 import { typeOf } from '../sim/aircraft.ts';
 import { CLOSED } from '../sim/network.ts';
 import type { Plane } from '../sim/plane.ts';
-import { SFO } from './site.ts';
+import { ATL, SFO } from './site.ts';
 
 const still = (n: number, airline: string, typeId: string, x: number, z: number, h: number): Plane => ({
   id: `stored-${n}`, airline, type: typeOf(typeId), city: '', arrival: true, rwy: '', phase: 'parked', since: -1e6, born: n * 7,
@@ -20,7 +20,13 @@ const sfo = (): Plane[] => [
   still(34, 'UAL', 'b772', 1010, -380, NORTH), still(35, 'UAL', 'b739', 1100, -380, NORTH), still(36, 'UAL', 'b789', 1200, -400, NORTH), still(37, 'UAL', 'a320', 1240, -520, 0), still(38, 'UAL', 'b752', 1120, -520, 0.1),
   still(41, 'EJA', 'c68a', 690, -262, NORTH), still(42, 'EJA', 'e55p', 716, -262, NORTH), still(43, 'EJA', 'c68a', 742, -262, NORTH),
 ];
-export const STORED: readonly Plane[] = SFO ? sfo() : [
+/** At Atlanta: the southern half of every concourse, which the other tower crew looks after, and the freight and business ramps' own. */
+const FLEET: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+  T: [['DAL', 'b712'], ['AAL', 'b738'], ['DAL', 'a321']], A: [['DAL', 'b739'], ['DAL', 'a321'], ['DAL', 'b752']], B: [['DAL', 'b739'], ['DAL', 'b712'], ['DAL', 'a320']], C: [['DAL', 'crj9'], ['SWA', 'b738'], ['DAL', 'b712'], ['SWA', 'b737']],
+  D: [['DAL', 'crj9'], ['DAL', 'b739'], ['DAL', 'bcs1']], E: [['DAL', 'a333'], ['DAL', 'b764'], ['DAL', 'b763']], F: [['DAL', 'a359'], ['KAL', 'b77w'], ['DAL', 'a339']],
+};
+const atl = (): Plane[] => [...CLOSED.map((s, i) => { const all = FLEET[s.id[0]!]!, [line, type] = all[i % all.length]!; return still(i + 1, line, type, s.stop[0], s.stop[1], s.heading); })];
+export const STORED: readonly Plane[] = ATL ? atl() : SFO ? sfo() : [
   still(1, 'SWA', 'b738', 1696, -212, NORTH), still(2, 'SWA', 'b38m', 1417, -212, NORTH), still(3, 'ASA', 'b39m', 1604, -212, NORTH), still(4, 'UAL', 'b739', 1650, -212, NORTH), still(5, 'DAL', 'a321', 1742, -212, NORTH), still(6, 'EJA', 'c68a', 1800, -206, NORTH + 0.5), still(7, 'EJA', 'c68a', 1826, -206, NORTH + 0.5), still(8, 'EJA', 'e55p', 1850, -206, NORTH + 0.5),
   still(11, 'EJA', 'c68a', 1458, -204, NORTH + 0.6), still(12, 'EJA', 'e55p', 1482, -204, NORTH + 0.6), still(13, 'EJA', 'c68a', 1505, -204, NORTH + 0.6),
   still(9, 'FDX', 'b763', 1670, -528, -1.8), still(10, 'FDX', 'b763', 1588, -592, -1.85),

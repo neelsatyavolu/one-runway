@@ -37,7 +37,7 @@ export class Requests {
   /** Once a second. Only for a player: a shift that is still being prepared has none, nor has a lesson. */
   step(w: World): void {
     if (!w.opened) return; this.hours(w);
-    if (w.scenario.assist && !w.scenario.extended) return;
+    if ((w.scenario.assist || w.scenario.calm) && !w.scenario.extended) return;
     if (this.next < 0) this.next = w.time + this.random.between(...FIRST);
     if (this.now) { this.check(w, this.now); return; }
     if (w.time < this.next || w.turning !== null || w.scenario.minutes * 60 - (w.time - w.opened) < 300) return;

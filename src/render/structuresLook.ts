@@ -1,7 +1,8 @@
-// What San Francisco's buildings are made of. The numbers of the kinds are those of tools/flightline/structures.py.
+// What the surveyed buildings are made of. The numbers of the kinds are those of tools/flightline/structures.py.
 import { type Material, MeshStandardMaterial, type Texture } from 'three';
 import { PARS as GLASS } from './facade.ts';
 import { patch } from './shared.ts';
+import { ATL } from './site.ts';
 
 const VERTEX = 'attribute vec4 made; varying float vKind;', KIND = 'vKind = made.w;';
 const PLAIN = /* glsl */ `varying float vKind; float gRough = .8, gMetal = 0., gGlow = 0.;
@@ -20,13 +21,16 @@ export function plainLook(): Material {
 
 /** Places on the roofs' sheet are kept as -1..1. */
 export function onSheet(sheet: Texture): void { sheet.repeat.set(0.5, 0.5); sheet.offset.set(0.5, 0.5); }
+/** The picture of a garage's roof shows the cars of one day; here it is bare, with its bays painted, for cars of our own. */
+const DECK = /* glsl */ `
+      if (gHigh > .5) { diffuseColor.rgb = vec3(.36, .355, .335) * (1. + stain * .3 + broad * .25) * (.9 + .2 * texture2D(uNoise, p / 3.3).r); diffuseColor.rgb *= 1. - .3 * max(stripe(p.x, 18.3, 0., .1), stripe(p.y, 18.3, 0., .1)) * shown(1.); }`;
 export function roofLook(sheet: Texture): MeshStandardMaterial {
   onSheet(sheet);
   return patch(new MeshStandardMaterial({ map: sheet, roughness: 0.86, envMapIntensity: 0.8 }), {
     key: 'sfo-roof', vertexPars: VERTEX, vertex: KIND, pars: 'varying float vKind;',
     color: `vec2 p = vWorld.xz; float stain = texture2D(uNoise, p / 19.).b - .5, broad = texture2D(uNoise, p.yx / 67. + .37).g - .5;
       diffuseColor.rgb *= 1. + (texture2D(uNoise, p / .83).r - .5) * .3 * shown(.12) + (texture2D(uNoise, p / 4.1).r - .5) * .2 * shown(.6) + stain * .15 + broad * .1;
-      diffuseColor.rgb *= 1. - .12 * smoothstep(.66, .84, texture2D(uNoise, p / 31. + .11).g) * smoothstep(.7, .98, vWorldN.y); gHigh = step(.5, vKind);`, // a car park's deck has lamps of its own
+      diffuseColor.rgb *= 1. - .12 * smoothstep(.66, .84, texture2D(uNoise, p / 31. + .11).g) * smoothstep(.7, .98, vWorldN.y); gHigh = step(.5, vKind);${ATL ? DECK : ''}`, // a car park's deck has lamps of its own
     emissive: 'totalEmissiveRadiance += vec3(.0076, .0086, .0104) * uDark * smoothstep(.2, .8, vWorldN.y);',
   });
 }

@@ -5,7 +5,9 @@ import { AIRPORT, AIRPORTS, CODE, type Code, KEPT } from '../sim/airport.ts';
 import { LINES } from '../sim/network.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
-import { type Settings, best, moves } from '../store.ts';
+import { type Settings, best, help as helpNow, moves, settings } from '../store.ts';
+import { HELP, type Help } from '../sim/assistant.ts';
+import { HELPS } from './helps.ts';
 import type { About } from '../saved.ts';
 import { h } from './dom.ts';
 import { career, grade, lamps, wanting } from './rank.ts';
@@ -20,7 +22,7 @@ const ago = (at: number): string => { const m = Math.round((Date.now() - at) / 6
 const credits = `Not affiliated with, or endorsed by, any airline, airport or the FAA. Names and liveries belong to their owners. Not for real-world navigation.`;
 
 /** Another airport is another page: its ground and flights are loaded afresh. */
-function move(to: Code): void { if (to === CODE) return; try { localStorage.setItem(KEPT, to); } catch { /* the address says it as well */ } location.assign(to === 'ksfo' ? '?airport=sfo' : '?airport=san'); }
+function move(to: Code): void { if (to === CODE) return; try { localStorage.setItem(KEPT, to); } catch { /* the address says it as well */ } location.assign(`?airport=${to.slice(1)}`); }
 export function title(settings: Settings, change: (s: Partial<Settings>) => void, start: (s: Scenario) => void, saved: { about: About; go: () => void } | null, showCredits: () => void, slow = false): void {
   const panel = h('div.settings', { hidden: true }, ...settingRows(settings, change));
   const own = h('div.settings', { hidden: true }, ...ownRows(settings.open, (open) => { change({ open }); settings = { ...settings, open }; }), ...(saved ? [h('p.fine', {}, 'A new open shift takes the place of the one you saved.')] : []), h('button.cmd.main', { type: 'button', onclick: () => start(openShift(settings.open)) }, 'Start'));
@@ -45,8 +47,8 @@ function ownRows(now: OpenShift, change: (o: OpenShift) => void): HTMLElement[] 
 function settingRows(s: Settings, change: (s: Partial<Settings>) => void): HTMLElement[] {
   const slider = (name: string, key: 'volume' | 'voice' | 'music') => h('label', {}, name, h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(s[key]), oninput: (e: Event) => change({ [key]: Number((e.target as HTMLInputElement).value) }) }));
   const quality = h('select', { onchange: (e: Event) => change({ quality: (e.target as HTMLSelectElement).value as Settings['quality'] }) }, ...(['auto', 'high', 'medium', 'low'] as const).map((q) => h('option', { value: q, selected: q === s.quality }, q[0]!.toUpperCase() + q.slice(1))));
-  const taxi = h('input', { type: 'checkbox', checked: s.autoTaxi, onchange: (e: Event) => change({ autoTaxi: (e.target as HTMLInputElement).checked }) });
-  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), slider('Music', 'music'), h('label', {}, 'Graphics', quality), h('p.fine', {}, 'A new choice for graphics shows in full the next time you open the game.'), h('label', {}, 'Planes taxi by the usual route on their own', taxi)];
+  const help = h('select', { onchange: (e: Event) => change({ help: { ...settings().help, [CODE]: (e.target as HTMLSelectElement).value as Help } }) }, ...HELP.map((l) => h('option', { value: l, selected: l === helpNow() }, HELPS[l].name)));
+  return [slider('Sound', 'volume'), slider('Radio voices', 'voice'), slider('Music', 'music'), h('label', {}, 'Graphics', quality), h('p.fine', {}, 'A new choice for graphics shows in full the next time you open the game.'), h('label', {}, 'Assistant', help), h('p.fine', {}, 'The assistant sends planes to their gates and to the runway, and can bring in the landings too. Crossings and takeoffs stay yours.')];
 }
 
 export function paused(settings: Settings, change: (s: Partial<Settings>) => void, resume: () => void, restart: () => void, leave: () => void, putAway: (() => void) | null): void {

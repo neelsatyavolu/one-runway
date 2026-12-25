@@ -23,7 +23,7 @@ export const FLIGHTS: readonly Flight[] = (timetable.flights as Row[]).map(fligh
 export const EXTRAS: readonly Flight[] = (extras.flights as Row[]).map((r) => ({ ...flight(r), extra: true }));
 const ALL = [...FLIGHTS, ...EXTRAS].sort((a, b) => a.at - b.at);
 /** With this many real flights within eight minutes, the airport has enough to do. */
-const BUSY = CODE === 'ksfo' ? 16 : 10;
+const BUSY = { ksan: 10, ksfo: 16, katl: 14 }[CODE];
 const GATES = timetable.gates as Readonly<Record<string, readonly string[]>>;
 /** Cargo and private flights, as a share of all. */
 const UNLISTED = 0.05;

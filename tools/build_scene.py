@@ -6,13 +6,14 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from osm_frame import Frame, load
-from areas import AREAS, SITE, DATA, WORLD, SFO
+from areas import AREAS, SITE, DATA, WORLD, SFO, HUB, CODE
 Image.MAX_IMAGE_PIXELS = None
 CACHE = sys.argv[1]; OUT = WORLD; os.makedirs(OUT, exist_ok=True)
 air, ctx = load('airfield'), load('context')
 f = Frame(air); R = 6378137.0
 FIELD = SITE['field']    # metres above the sea of the pavement; the scene's zero
 WATER = -4.6   # where the bay is drawn
+LOW = -60 if CODE == 'katl' else -3.6  # no land lies lower
 
 def merc(x, z):
     e, n = x * f.ux + z * f.un, x * f.un - z * f.ux
@@ -54,7 +55,9 @@ def lines(tag, value):
     for e in ctx + air:
         if e.get('tags', {}).get(tag) == value and e.get('geometry'): yield [f(g['lat'], g['lon']) for g in e['geometry'] if g]
 def water(name, m, wide):
-    a = AREAS[name]; X, Z = grid(a, m); h = elevation(X, Z); low = h < 0.6
+    a = AREAS[name]; X, Z = grid(a, m)
+    if CODE == 'katl': return np.zeros(X.shape, bool)  # far from any sea
+    h = elevation(X, Z); low = h < 0.6
     px = lambda p: ((p[0] - a['x0']) / m, (p[1] - a['z0']) / m)
     if wide: return low
     img = Image.new('L', (X.shape[1], X.shape[0]), 0); d = ImageDraw.Draw(img)
@@ -101,8 +104,8 @@ if 'land' in step:
     X, Z = np.meshgrid(xs, zs); h = elevation(X, Z) - FIELD
     # flat where planes roll
     d = np.maximum(np.maximum(SITE['flat'][0] - X, X - SITE['flat'][1]), np.maximum(SITE['flat'][2] - Z, Z - SITE['flat'][3])); flat = np.clip(d / 260, 0, 1); flat = flat * flat * (3 - 2 * flat)
-    if not SFO: diag = np.maximum(np.hypot(X - 1565, Z + 525) - 330, 0); fl2 = np.clip(diag / 200, 0, 1); flat = np.minimum(flat, fl2 * fl2 * (3 - 2 * fl2))
-    h = np.maximum(h, -3.6) * flat
+    if not HUB: diag = np.maximum(np.hypot(X - 1565, Z + 525) - 330, 0); fl2 = np.clip(diag / 200, 0, 1); flat = np.minimum(flat, fl2 * fl2 * (3 - 2 * fl2))
+    h = np.maximum(h, LOW) * flat
     def at(w, a, m): return nd.map_coordinates(w.astype(float), [(Z - a['z0']) / m - .5, (X - a['x0']) / m - .5], order=1, mode='constant', cval=-1)
     near = at(wm, a, M); far = at(wf, AREAS['far'], 60.0); w = np.where(near >= 0, near, far)
     h = np.where(w > .5, WATER, h)
@@ -119,7 +122,7 @@ if 'things' in step:
     rng = np.random.default_rng(5); out = []; seen = set(); polys = []
     pavement = [Polygon(p).buffer(0) for p in json.load(open(DATA + '/airfield.json'))['pavement'] if len(p) > 3]
     af = json.load(open(DATA + '/airfield.json')); holes = [Polygon(p).buffer(0) for p in af.get('holes', []) if len(p) > 3]
-    OWN = [Polygon(o['p']).buffer(2) for o in json.load(open(DATA + '/terminals.json')) if o['kind'] != 'bridge' and len(o['p']) > 2] + [Point(1412, 865).buffer(16)] if SFO else []
+    OWN = [Polygon(o['p']).buffer(2) for o in json.load(open(DATA + '/terminals.json')) if o['kind'] != 'bridge' and len(o['p']) > 2] + [Point(*((1604, 862) if CODE == 'katl' else (1412, 865))).buffer(16)] if HUB else []
     for e in air + ctx:
         t = e.get('tags', {}); g = e.get('geometry')
         if not g or e['type'] != 'way' or not (t.get('building') or t.get('building:part')) or e['id'] in seen: continue
@@ -142,7 +145,7 @@ if 'things' in step:
         else: base = 1
         i, j = int((c.x - a['x0']) / M), int((c.y - a['z0']) / M); roof = pic[max(0, j - 1):j + 2, max(0, i - 1):i + 2].reshape(-1, 3).mean(0)
         flat = SITE['flat'][0] < c.x < SITE['flat'][1] and SITE['flat'][2] < c.y < SITE['flat'][3]
-        out.append({'p': [round(v, 1) for q in list(poly.exterior.coords)[:-1] for v in q], 'h': round(h, 1), 'y': 0 if flat else round(max(-3.5, ground(c.x, c.y)), 1), 'c': [int(v) for v in roof], 'k': base})
+        out.append({'p': [round(v, 1) for q in list(poly.exterior.coords)[:-1] for v in q], 'h': round(h, 1), 'y': 0 if flat else round(max(LOW + .1, ground(c.x, c.y)), 1), 'c': [int(v) for v in roof], 'k': base})
     # trees where the near-infrared says something green stands, thinned by chance
     n = AREAS['near']; nir = picture('near', 'nir', 1)[..., 0].astype(float); rgb = picture('near').astype(float)
     ndvi = (nir - rgb[..., 0]) / (nir + rgb[..., 0] + 1); dark = rgb.mean(-1)
@@ -160,8 +163,8 @@ if 'things' in step:
         taken[j, i] = True; trees.append((x, z))
         if len(trees) >= 9000: break
     hs = elevation(np.array([[t[0] for t in trees]]), np.array([[t[1] for t in trees]]))[0] - FIELD
-    T = [[round(x, 1), round(max(-3.6, 0 if (SITE['flat'][0] < x < SITE['flat'][1] and SITE['flat'][2] < z < SITE['flat'][3]) else y), 1), round(z, 1)] for (x, z), y in zip(trees, hs)]
-    piers = [] if SFO else [[round(v, 1) for p in l for v in p] for l in lines('man_made', 'pier')]
+    T = [[round(x, 1), round(max(LOW, 0 if (SITE['flat'][0] < x < SITE['flat'][1] and SITE['flat'][2] < z < SITE['flat'][3]) else y), 1), round(z, 1)] for (x, z), y in zip(trees, hs)]
+    piers = [] if HUB else [[round(v, 1) for p in l for v in p] for l in lines('man_made', 'pier')]
     json.dump({'buildings': out, 'trees': [v for t in T for v in t], 'piers': piers}, open(f'{OUT}/things.json', 'w'), separators=(',', ':'))
     print('buildings', len(out), 'trees', len(T), 'KB', os.path.getsize(f'{OUT}/things.json') // 1000)
 
@@ -200,7 +203,7 @@ if 'terminals' in step:
     for e in air:
         t = e.get('tags', {}); g = e.get('geometry')
         if t.get('aeroway') in ('terminal', 'hangar') and g and t.get('building'): out.append({'name': t.get('name', ''), 'kind': t['aeroway'], 'p': [f(q['lat'], q['lon']) for q in g[:-1]], 'h': t.get('height')})
-        if SFO and t.get('building') == 'parking' and g and len(g) > 4 and g[0] == g[-1]: out.append({'name': t.get('name', ''), 'kind': 'garage', 'p': [f(q['lat'], q['lon']) for q in g[:-1]], 'h': t.get('height') or str(3.1 * float(t.get('building:levels', 5)))})
+        if HUB and t.get('building') == 'parking' and g and len(g) > 4 and g[0] == g[-1]: out.append({'name': t.get('name', ''), 'kind': 'garage', 'p': [f(q['lat'], q['lon']) for q in g[:-1]], 'h': t.get('height') or str(3.1 * float(t.get('building:levels', 5)))})
         if t.get('aeroway') == 'jet_bridge' and g: out.append({'name': t.get('ref', ''), 'kind': 'bridge', 'p': [f(q['lat'], q['lon']) for q in g]})
     for e in air:
         if e['type'] == 'relation' and e.get('tags', {}).get('building') == 'hangar':

@@ -3,7 +3,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MeshStandardMaterial, Object3D } from 'three';
 import { Scatter } from './scatter.ts';
 import { patch } from './shared.ts';
-import { SFO } from './site.ts';
+import { SFO, SURVEYED } from './site.ts';
 
 /** `homes`: x, z, length and depth in decimetres, heading in hundredths, height in decimetres, roof colour, 1 for a flat roof. */
 export interface Homes { homes: readonly number[]; blocks: readonly { p: number[]; h: number; c: [number, number, number]; pier?: 1 }[]; trees: readonly number[] }
@@ -51,7 +51,7 @@ export function homes(file: Homes, height: (x: number, z: number) => number, sha
     set.forEach(([x, z, w, d, turn, h, tone], i) => {
       o.position.set(x, height(x, z), z); o.rotation.y = -turn / 100; o.scale.set(w / 10, h / 10, d / 10); o.updateMatrix(); o.matrix.toArray(matrices, i * 16);
       const n = Math.abs(Math.sin(x * 12.9 + z * 78.2)); c.setHex(WALLS[Math.floor(n * WALLS.length)]!).toArray(colours, i * 3);
-      c.setHex(tone); if (!flat) c.lerp(new Color(TILES[Math.floor(n * 97) % TILES.length]!), SFO ? 0.5 : 0.6); c.toArray(roof, i * 3);
+      c.setHex(tone); if (!flat) c.lerp(new Color(TILES[Math.floor(n * 97) % TILES.length]!), SURVEYED ? 0.5 : 0.6); c.toArray(roof, i * 3);
     });
     return new Scatter({ levels: [{ shape: shape(flat === 1), from: 0 }], material: m, matrices, colours, tall: 9, tile: 320, also: { name: 'roof', values: roof } });
   });

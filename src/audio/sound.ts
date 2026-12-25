@@ -128,7 +128,7 @@ export class Sound {
     if (world.alerts.some((a) => a.severe) && !quiet && performance.now() - this.warned > 1150) { this.warned = performance.now(); for (const k of [0, 0.16]) this.tone(740, k, 0.12, 0.1, 'square'); }
     for (; this.radio < world.radio.length; this.radio++) { const l = world.radio[this.radio]!; if (!quiet) this.speak(l.text, l.from, l.plane); }
   }
-  private speak(text: string, from: 'tower' | 'pilot', plane: string): void {
+  private speak(text: string, from: 'tower' | 'pilot' | 'ground', plane: string): void {
     if (!TESTED && !this.muted && this.voice && this.volume) this.talk?.say(text, from, plane);
   }
 }

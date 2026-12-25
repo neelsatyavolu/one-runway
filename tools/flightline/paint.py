@@ -1,15 +1,15 @@
-"""public/world-sfo/paint.bin: every painted line of San Francisco's airfield, from the Flightline model, as flat shapes in tiles.
+"""public/world-*/paint.bin: every painted line of an airfield, from the Flightline model, as flat shapes in tiles.
 Layout, gzipped: u32 tiles; for each i32 x, i32 z (its centre, metres), then u32 rings and u32 corners; then for all of them in turn:
 u8 colour of each ring, 128 added for a hole in the one before, and 32 if it is drawn from afar as it is, 64 if with fewer corners; u16 corners in each ring;
 steps between corners x, then z (1/32 m, zigzag, low bytes then high); a bit for each corner of the rings with fewer, set if it stays.
-Usage: FLIGHTLINE= GROUND= paint.py   (needs numpy, shapely, mapbox_earcut)"""
+Usage: AIRPORT= FLIGHTLINE= GROUND= paint.py   (needs numpy, shapely, mapbox_earcut)"""
 import collections, gzip, json, os, sys
 import numpy as np, shapely
 from mapbox_earcut import triangulate_float64 as earcut
 from concurrent.futures import ProcessPoolExecutor
-from ground import DATA, GAME, ours, pieces
+from ground import ATL, DATA, LEVEL, WORLD, ours, pieces
 TILE, FINE = 256, 32
-COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue', 'ground_road']  # painted in this order, but for the service roads' own surface, which lies under it all
+COLOURS = ['paint_black', 'paint_red', 'paint_white', 'paint_yellow', 'paint_blue', 'ground_road'][:4 if ATL else 6]  # painted in this order, but for the service roads' own surface, which lies under it all
 
 def shapes(name):
     out = []
@@ -61,13 +61,13 @@ def streets():
 
 def own():
     """Roads, and rows of parked cars, that the game draws with lines of its own; and all beyond the level ground."""
-    w = GAME + '/public/world-sfo/'; roads = [shapely.LineString(np.array(r['p'], float).reshape(-1, 3)[:, :2]).buffer(r['n'] * (1.75 if r['one'] else 3.5) + 1.6, cap_style='flat') for r in json.load(open(w + 'roads.json'))]
+    w = WORLD + '/'; roads = [shapely.LineString(np.array(r['p'], float).reshape(-1, 3)[:, :2]).buffer(r['n'] * (1.75 if r['one'] else 3.5) + 1.6, cap_style='flat') for r in json.load(open(w + 'roads.json'))]
     lots = [shapely.Polygon(np.array(l['p'], float).reshape(-1, 2)).buffer(1) for l in json.load(open(w + 'lots.json'))['lots']]
-    return shapely.STRtree([g for g in roads + lots if not g.is_empty]), shapely.box(-330, -1000, 3660, 1860)
+    return shapely.STRtree([g for g in roads + lots if not g.is_empty]), shapely.box(*LEVEL)
 
 def open_streets(roads):
     """Side streets the survey has in full are left to it: only what lies beyond stays in streets.json."""
-    f = GAME + '/public/world-sfo/streets.json'; out = []; here = shapely.union_all(roads.geometries, grid_size=.01).buffer(7).intersection(shapely.box(-330, -1000, 3660, 1860)); shapely.prepare(here)
+    f = WORLD + '/streets.json'; out = []; here = shapely.union_all(roads.geometries, grid_size=.01).buffer(7).intersection(shapely.box(*LEVEL)); shapely.prepare(here)
     for l in json.load(open(f)):
         g = shapely.LineString(np.array(l, float).reshape(-1, 2) / 10)
         for q in shapely.get_parts(g.difference(here)) if here.intersects(g) else [g]:
@@ -75,10 +75,13 @@ def open_streets(roads):
     json.dump(out, open(f, 'w'), separators=(',', ':')); print(len(out), 'side streets left')
 
 if __name__ == '__main__':
-    path, theirs = lead(); town = streets(); has, level = own(); open_streets(town); tiles = collections.defaultdict(list); count = collections.Counter()
+    has, level = own(); town = shapely.STRtree([])
+    if not ATL: path, theirs = lead(); town = streets(); open_streets(town)
+    tiles = collections.defaultdict(list); count = collections.Counter()
     with ProcessPoolExecutor(4) as pool:
         for name, parts in pool.map(shapes, COLOURS):
-            if name in ('paint_yellow', 'paint_black'):
+            if ATL: parts = [(c, p) for c, p in parts if p.intersects(level)]
+            elif name in ('paint_yellow', 'paint_black'):
                 gone, new = theirs.buffer(.45), path.buffer(.075 if name == 'paint_yellow' else .15, cap_style='flat'); near = lambda p: p.intersects(gone)
                 parts = [(c, q) for c, p in parts for q in (shapely.get_parts(p.difference(gone)) if near(p) else [p]) if q.area > .03] + [(tuple(np.floor(np.array(new.centroid.coords[0]) / TILE).astype(int)), new)]
             mid = shapely.points([p.representative_point().coords[0] for _, p in parts]); out = np.zeros(len(parts), bool); out[town.query(mid, predicate='within')[0]] = True; ours_ = np.zeros(len(parts), bool); ours_[has.query(mid, predicate='within')[0]] = True; out &= ours_ | ~shapely.within(mid, level)
@@ -130,6 +133,6 @@ if __name__ == '__main__':
         close, far = rings(list_, cx, cz), rings(afar(list_), cx, cz); keep, bits = kept(close, far); k, size, q = close; stay += bits
         heads += np.uint32([len(k), len(q)]).tobytes(); kinds += [a + 32 * b for a, b in zip(k, keep)]; sizes += size; xs.append(q[:, 0]); zs.append(q[:, 1]); n += [len(k), len(q), len(far[0]), len(far[2])]
     raw = np.uint32(len(tiles)).tobytes() + heads + np.uint8(kinds).tobytes() + (b'\0' if len(kinds) % 2 else b'') + np.uint16(sizes).tobytes() + packed(np.concatenate(xs)) + packed(np.concatenate(zs)) + np.packbits(np.array(stay, bool), bitorder='little').tobytes()
-    out = gzip.compress(raw, 9, mtime=0); open(GAME + '/public/world-sfo/paint.bin', 'wb').write(out)
+    out = gzip.compress(raw, 9, mtime=0); open(WORLD + '/paint.bin', 'wb').write(out)
     print(dict(count)); print(len(tiles), 'tiles; close', n[0], 'rings', n[1], 'corners; afar', n[2], n[3], ';', len(raw) // 1000, 'KB raw', len(out) // 1000, 'KB')
     import small_paint; small_paint.main()

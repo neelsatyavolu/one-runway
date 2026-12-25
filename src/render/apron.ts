@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial } from 'thr
 import { type P2, Path, wrap } from '../sim/geom.ts';
 import { CONNECTORS, EDGES, NODES, STANDS, type Stand, edgesAt, isCrossing, leaving, lineNamed, offLine, onLine, pointsFrom } from '../sim/network.ts';
 import { patch } from './shared.ts';
-import { SFO } from './site.ts';
+import { SURVEYED } from './site.ts';
 import type { RGB } from './solids.ts';
 import { THIN, uPixels } from './thin.ts';
 
@@ -90,7 +90,7 @@ function gate(b: Paint, s: Stand): void {
   // rubber along the wheels' tracks, oil where engines and noses stand
   for (const r of [-3.1, 0, 3.1]) b.smear(at(-back * 0.85, r), at(r ? -14 : 1, r), r ? 2.2 : 1.3, RUBBER, 0.012, 0.34);
   for (const [f, r, k] of [[-1, 0, 2.4], [-17, -5.5, 2.6], [-17, 5.5, 2.6], [-3, 0.6, 1.1], [-15, 0, 3]] as const) b.spot(...at(f, r), k, RUBBER, 0.014, 0.4);
-  if (SFO) return; // the rest is painted there as it really is: see paintSfo.ts
+  if (SURVEYED) return; // the rest is painted there as it really is: see paintSfo.ts
   b.strip([node, at(0, 0)], 0.5, BLACK, 0.02, 0.7); b.strip([node, at(1.5, 0)], 0.26, YELLOW, 0.026);
   for (const e of edgesAt(s.node)) { const p = pointsFrom(e, s.node)[1]!; const c = corner(p, node, at(0, 0)); b.strip(c, 0.5, BLACK, 0.02, 0.7); b.strip(c, 0.26, YELLOW, 0.026); }
   if (s.area === 'ga') return;
@@ -108,11 +108,11 @@ function road(b: Paint, a: P2, c: P2, wide: number): void {
   for (const s of [-1, 1]) { b.dashes(a, c, 0.24, 1.2, 1.2, WHITE, 0.024, (s * wide) / 2); const L = Math.hypot(c[0] - a[0], c[1] - a[1]), k = 1.2 / L; b.dashes([a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k], c, 0.24, 1.2, 1.2, WHITE, 0.024, (s * (wide - 0.5)) / 2); }
   b.dashes(a, c, 0.14, 3, 6, WHITE, 0.024);
 }
-export const SERVICE_ROADS: readonly (readonly [P2, P2])[] = SFO ? [] : [[[930, 268], [1552, 268]]];
+export const SERVICE_ROADS: readonly (readonly [P2, P2])[] = SURVEYED ? [] : [[[930, 268], [1552, 268]]];
 
 export function apron(): Mesh {
   const b = new Paint();
-  if (!SFO) taxiLines(b); for (const s of Object.values(STANDS)) gate(b, s); for (const [a, c] of SERVICE_ROADS) road(b, a, c, 6.4);
+  if (!SURVEYED) taxiLines(b); for (const s of Object.values(STANDS)) gate(b, s); for (const [a, c] of SERVICE_ROADS) road(b, a, c, 6.4);
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, depthWrite: false }), {
     key: 'apron-paint', uniforms: { uPixels }, vertexPars: `attribute vec3 out_; centroid varying float vFaint; ${THIN}`, pars: 'centroid varying float vFaint;',
     // yellow and white keep a pixel; the black beside them goes before it is too thin to show evenly

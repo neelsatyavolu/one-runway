@@ -3,7 +3,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, DynamicDrawUsage, LinearFilter, Mesh, MeshStandardMaterial, Points, RGBAFormat, type Scene, ShaderMaterial, UnsignedByteType, Vector3, Vector4 } from 'three';
 import { paved } from './clear.ts';
 import { CONNECTORS, EDGES, LINES, type Line, RUNWAY, STANDS, offLine, onLine, outward } from '../sim/network.ts';
-import { RINGS, SFO, TERMINALS } from './site.ts';
+import { ATL, RINGS, SFO, SURVEYED, TERMINALS } from './site.ts';
 import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 import type { Craft, V3 } from './fleet.ts';
@@ -77,18 +77,18 @@ const WHITE: RGB = [3.4, 3.2, 2.8], AMBER: RGB = [4.4, 2.4, 0.4], GREEN: RGB = [
 /** Metres between the green lamps along a taxiway. */
 const TAXI_GAP = 18;
 /** Mast places: x, z, height. */
-export const MASTS: readonly V3[] = SFO ? (await import('../../data/ksfo/masts.json', { with: { type: 'json' } })).default as unknown as readonly V3[] : [
+export const MASTS: readonly V3[] = SURVEYED ? (await (ATL ? import('../../data/katl/masts.json', { with: { type: 'json' } }) : import('../../data/ksfo/masts.json', { with: { type: 'json' } }))).default as unknown as readonly V3[] : [
   ...[895, 1010, 1130, 1250, 1370, 1490, 1600].map((x): V3 => [x, 24, 268]), ...[1368, 1450, 1540].map((x): V3 => [x, 24, 376]),
   [71, 26, 250], [149, 26, 264], [341, 26, 247], [430, 26, 285], [498, 26, 296], [45, 26, 383], [6, 26, 514], [160, 26, 430], [625, 26, 250], [600, 26, 410],
   [1641, 22, -556], [1781, 22, -392], [1180, 22, -190], [1552, 22, -231], [1673, 22, -231], [2430, 20, -262], [2290, 20, -255],
 ];
 
 /** Where blue lamps belong: beside taxiways, not runways, and not along the ramps. */
-const taxiEdge = (x: number, z: number): boolean => (SFO ? LINES.every((l) => { const [s, t] = onLine(l, x, z); return Math.abs(t) > 36 || s < -62 || s > l.length + 62; }) && !(z > 395 && x < 1712) && !(z < -205 && x < 1690) : Math.abs(z) > 36 && z > -215 && z < 200);
+const taxiEdge = (x: number, z: number): boolean => (SURVEYED ? LINES.every((l) => { const [s, t] = onLine(l, x, z); return Math.abs(t) > 36 || s < -62 || s > l.length + 62; }) && (ATL ? !(z > 545 && x < 1540) && !(z > 520 && x > 1660) && !(z < -190 && x > 700 && x < 2000) && z > -230 && z < 1500 : !(z > 395 && x < 1712) && !(z < -205 && x < 1690)) : Math.abs(z) > 36 && z > -215 && z < 200);
 /** Rows of approach lights: runway end, how many bars 30 m apart, and how far out the flashers begin. */
-const APPROACH: Readonly<Record<string, number>> = { '28R': 24, '28L': 24, '19L': 14 };
+const APPROACH: Readonly<Record<string, number>> = { '28R': 24, '28L': 24, '19L': 14, '08L': 24, '26R': 24, '26L': 24 };
 /** How far past the runway's end the water begins, and with it the walkway; and the end with red rows beside the last 300 metres, for landing in thick fog. */
-const SHORE: Readonly<Record<string, number>> = { '28R': 110, '28L': 110, '19L': 150 }, ROWS = '28R';
+const SHORE: Readonly<Record<string, number>> = { '28R': 110, '28L': 110, '19L': 150 }, ROWS = ATL ? '08L' : '28R';
 /** Edge, centre, threshold and slope lamps of any runway, and the approach lights of those that have them. */
 function runwayLamps(s: Lamps, l: Line): void {
   const L = l.length, way = (k: number): V3 => [l.u[0] * k, 0.05, l.u[1] * k], put = (a: number, t: number, y: number): V3 => { const [x, z] = offLine(l, a, t); return [x, y, z]; };
@@ -102,17 +102,17 @@ function runwayLamps(s: Lamps, l: Line): void {
     for (let k = 1; k <= bars; k++) { const a = t0 + out * k * 30.5, y = pierTop(l, a); for (let t = -2; t <= 2; t += 1) s.put(put(a, t * 1.1, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (k === 10) for (const t of [-14, -11, -8, 8, 11, 14]) s.put(put(a, t, y), WHITE, 0.55, 0, 0, way(out), 0.15); if (end === ROWS && k < 10) for (const t of [-14, -12.5, -11, 11, 12.5, 14]) s.put(put(a, t, y), RED, 0.5, 0, 0, way(out), 0.13); if (k > 10) s.put(put(a, 0, y + 0.4), [10, 10, 11], 1.1, 2, -k * 0.012, way(out), 0.3); }
   }
 }
-/** Green along the middle of San Francisco's lettered taxiways, there to be followed in fog; none between the piers. */
+/** Green along the middle of the lettered taxiways, there to be followed in fog; none between the piers. */
 function taxiLamps(s: Lamps): void {
   const onRunway = (x: number, z: number) => LINES.some((l) => { const [a, t] = onLine(l, x, z); return Math.abs(t) < 31 && a > -5 && a < l.length + 5; });
   for (const e of EDGES) {
-    if (!/^[A-L]\d?$/.test(e.via)) continue; let left = TAXI_GAP / 2;
+    if (!/^[A-NV]\d{0,2}$/.test(e.via)) continue; let left = TAXI_GAP / 2;
     for (let i = 1; i < e.points.length; i++) { const [ax, az] = e.points[i - 1]!, [bx, bz] = e.points[i]!, far = Math.hypot(bx - ax, bz - az); let at = left;
       for (; at < far; at += TAXI_GAP) { const x = ax + ((bx - ax) * at) / far, z = az + ((bz - az) * at) / far; if (!onRunway(x, z)) s.put([x, 0.08, z], LEAD, 0.26, 0, 0, undefined, 0); }
       left = at - far; }
   }
 }
-const pierTop = (l: Line, a: number): number => (a > l.length + (SHORE[l.high] ?? 20) ? 2 : 0.5);
+const pierTop = (l: Line, a: number): number => (!ATL && a > l.length + (SHORE[l.high] ?? 20) ? 2 : 0.5);
 /** The walkways that carry the approach lights out over the bay. */
 function trestles(): Mesh {
   const b = new Builder(), wood: RGB = [0.33, 0.3, 0.26], steel: RGB = [0.5, 0.51, 0.51];
@@ -123,11 +123,20 @@ function trestles(): Mesh {
   const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { key: 'frames' })); m.castShadow = true; return m;
 }
 
+/** Atlanta's approach lights stand on short frames; the ground falls away east of the field, and there on taller ones. */
+function stakes(): Mesh {
+  const b = new Builder(), steel: RGB = [0.62, 0.3, 0.09];
+  for (const l of LINES) for (const [end, out] of [[l.high, 1], [l.low, -1]] as const) for (let k = 1; k <= (APPROACH[end] ?? 0); k++) {
+    const [x, z] = offLine(l, l.thresholds[end]! + out * k * 30.5, 0), wide = k === 10 || (end === ROWS && k < 10) ? 29 : 5; b.box(x, 0.32, z, 0.14, 0.12, wide, steel); for (const t of wide > 9 ? [-13, -5, 5, 13] : [-2, 2]) b.tube(x, -22, z + t, 0.09, 22.3, steel, 0.09, 5);
+  }
+  const m = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { key: 'frames' })); m.castShadow = true; return m;
+}
+
 export class AirfieldLights {
-  private readonly still = new Lamps(SFO ? 9600 : 4200); private readonly moving = new Lamps(1400);
+  private readonly still = new Lamps(SURVEYED ? 9600 : 4200); private readonly moving = new Lamps(1400);
   constructor(scene: Scene, streets: readonly StreetLamp[], decks: readonly V3[], masts: readonly { x: number; y: number; z: number }[]) {
     const s = this.still; s.begin();
-    if (SFO) { for (const l of LINES) runwayLamps(s, l); taxiLamps(s); } else this.oneRunway(s);
+    if (SURVEYED) { for (const l of LINES) runwayLamps(s, l); taxiLamps(s); } else this.oneRunway(s);
     // blue along every edge of the taxiways, not on the ramps, not where two mapped pieces of pavement meet
     const blue: [number, number][] = [], cells = new Map<string, [number, number][]>(), cell = (x: number, z: number) => `${Math.floor(x / 10)} ${Math.floor(z / 10)}`;
     const crowded = (x: number, z: number) => [-10, 0, 10].some((u) => [-10, 0, 10].some((v) => cells.get(cell(x + u, z + v))?.some((q) => Math.hypot(q[0] - x, q[1] - z) < 10)));
@@ -139,8 +148,8 @@ export class AirfieldLights {
     for (const c of Object.values(CONNECTORS)) for (const side of [-1, 1]) for (const k of [0, 0.5]) { const n = outward(c); s.put([c.hold[0] - n[1] * side * (15 + k), 0.7, c.hold[1] + n[0] * side * (15 + k)], AMBER, 0.6, 3, k ? 0.14 : 0, undefined, 0.5); }
     for (const m of MASTS) for (const d of [-1.2, 0, 1.2]) s.put([m[0] + d, m[1], m[2]], [7, 6, 4.3], 1.5, 0, 0, undefined, 0);
     for (const [x, z, nx, nz] of FLOODS) s.put([x + nx * 0.9, 12.6, z + nz * 0.9], [5.5, 5, 4], 0.7, 0, 0, [nx, -0.35, nz], 0);
-    if (!SFO) for (const [x, z] of LANDSIDE_LAMPS) for (const d of [-1.1, 1.1]) s.put([x, 9.35, z + d], [6, 4.7, 2.9], 0.9, 0, 0, undefined, 0);
-    if (!SFO) for (let x = 960; x < 1190; x += 11.5) s.put([x, 10.2, 409], [4, 3.3, 2.3], 0.5, 0, 0, undefined, 0);
+    if (!SURVEYED) for (const [x, z] of LANDSIDE_LAMPS) for (const d of [-1.1, 1.1]) s.put([x, 9.35, z + d], [6, 4.7, 2.9], 0.9, 0, 0, undefined, 0);
+    if (!SURVEYED) for (let x = 960; x < 1190; x += 11.5) s.put([x, 10.2, 409], [4, 3.3, 2.3], 0.5, 0, 0, undefined, 0);
     for (const m of masts) s.put([m.x, m.y, m.z], RED, 1.4, 1, (m.x * 0.013) % 1, undefined, 0.25);
     s.end();
     const far = new Lamps(streets.length); far.begin();
@@ -190,7 +199,7 @@ function beams(planes: readonly Plane[]): void {
 }
 /** Light on the ground: one small picture of the airfield that every material reads at night. */
 function pools(decks: readonly V3[]): void {
-  const [x0, z0, w, h] = SFO ? [360, -900, 1450, 2700] : [-300, -640, 3360, 1400], m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);
+  const [x0, z0, w, h] = ATL ? [-580, -640, 2600, 2300] : SFO ? [360, -900, 1450, 2700] : [-300, -640, 3360, 1400], m = 6, nx = Math.ceil(w / m), nz = Math.ceil(h / m), f = new Float32Array(nx * nz * 3);
   const pool = (x: number, z: number, r: number, power: number, tint: RGB) => {
     for (let j = Math.max(0, Math.floor((z - z0 - r * 2.4) / m)); j < Math.min(nz, (z - z0 + r * 2.4) / m); j++) for (let i = Math.max(0, Math.floor((x - x0 - r * 2.4) / m)); i < Math.min(nx, (x - x0 + r * 2.4) / m); i++) {
       const d = Math.hypot(x0 + (i + 0.5) * m - x, z0 + (j + 0.5) * m - z) / r, k = power / (1 + d * d * 1.5) ** 2 * Math.max(0, 1 - d / 2.4), at = (j * nx + i) * 3;
@@ -200,9 +209,9 @@ function pools(decks: readonly V3[]): void {
   for (const p of MASTS) pool(p[0], p[2], 62, 0.85, [1, 0.8, 0.52]);
   for (const [x, z, nx, nz] of FLOODS) pool(x + nx * 20, z + nz * 20, 36, 0.42, [1, 0.9, 0.72]);
   for (const [x, , z] of decks) pool(x, z, 17, 1.6, [1, 0.86, 0.64]);
-  if (!SFO) for (const [x, z] of LANDSIDE_LAMPS) pool(x, z, 26, 1.7, [1, 0.74, 0.44]);
-  if (!SFO) for (let x = 960; x < 1190; x += 20) pool(x, 406, 13, 0.55, [1, 0.84, 0.6]);
-  if (!SFO) for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) pool(-80 + i * 27, 676 + j * 24 - i * 3, 15, 0.35, [0.95, 0.9, 0.78]);
+  if (!SURVEYED) for (const [x, z] of LANDSIDE_LAMPS) pool(x, z, 26, 1.7, [1, 0.74, 0.44]);
+  if (!SURVEYED) for (let x = 960; x < 1190; x += 20) pool(x, 406, 13, 0.55, [1, 0.84, 0.6]);
+  if (!SURVEYED) for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) pool(-80 + i * 27, 676 + j * 24 - i * 3, 15, 0.35, [0.95, 0.9, 0.78]);
   for (const s of Object.values(STANDS)) pool(s.stop[0] - Math.cos(s.heading) * 8, s.stop[1] - Math.sin(s.heading) * 8, 30, 0.4, [1, 0.88, 0.68]);
   const data = new Uint8Array(nx * nz * 4);
   for (let i = 0; i < nx * nz; i++) { for (let k = 0; k < 3; k++) data[i * 4 + k] = Math.min(255, Math.sqrt(f[i * 3 + k]!) * 200); data[i * 4 + 3] = 255; }
@@ -213,7 +222,7 @@ function pools(decks: readonly V3[]): void {
 export const FLOODS: readonly (readonly [number, number, number, number])[] = TERMINALS.flatMap((t) => { const out: [number, number, number, number][] = []; along(t.p, 24, (x, z, _h, nx, nz) => { if (paved(x + nx * 22, z + nz * 22)) out.push([x, z, nx, nz]); }); return out; });
 /** The approach lights west of the runway stand on light frames; over the bay, on piles. */
 export function approachFrames(): Mesh {
-  if (SFO) return trestles();
+  if (ATL) return stakes(); if (SFO) return trestles();
   const b = new Builder();
   const orange: RGB = [0.62, 0.3, 0.09], steel: RGB = [0.5, 0.51, 0.51], pile: RGB = [0.36, 0.33, 0.29], end = RUNWAY.thresholds['09'];
   for (let k = 5; k <= 11; k++) {

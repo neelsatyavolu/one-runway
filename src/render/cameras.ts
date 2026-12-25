@@ -7,7 +7,7 @@ import { RUNWAY, type RunwayEnd, direction, lineOf, offLine } from '../sim/netwo
 import type { World } from '../sim/world.ts';
 import type { CameraMode } from '../view.ts';
 import { type Block, type Orbit, type Point, between, eyeOf, floorAt, grounded, held, lookOf, slide, standing, turn, zoomAt } from './rig.ts';
-import { MIDDLE, SFO, TOWER } from './site.ts';
+import { ATL, MIDDLE, SFO, TOWER } from './site.ts';
 import { isSwipe } from './swipe.ts';
 
 const SOUTH = Math.PI / 2;
@@ -30,8 +30,21 @@ function startSfo(mode: CameraMode, end: RunwayEnd): Orbit {
     default: return standing(TOWER, -0.62, tall ? 0.16 : 0.09, 40);
   }
 }
+/** Atlanta: from over the piers, looking north to the two runways, with the way in beyond them. */
+function startAtl(mode: CameraMode, end: RunwayEnd): Orbit {
+  const tall = innerWidth < innerHeight;
+  switch (mode) {
+    case 'field': return tall ? { x: 1000, y: 0, z: 420, far: 2500, yaw: -0.55, tilt: 0.52, fov: 42 } : { x: 1420, y: 0, z: 380, far: 2250, yaw: -0.62, tilt: 0.33, fov: 42 };
+    case 't1': return { x: 60, y: 4, z: 760, far: tall ? 520 : 400, yaw: -0.75, tilt: 0.3, fov: 42 };
+    case 't2': return { x: 820, y: 4, z: 760, far: tall ? 520 : 420, yaw: -0.85, tilt: 0.32, fov: 42 };
+    case 'intl': return { x: 1330, y: 6, z: 820, far: tall ? 560 : 440, yaw: -2.2, tilt: 0.3, fov: 42 };
+    case 'runway': { const l = lineOf(end), d = direction(end), [x, z] = offLine(l, l.thresholds[end]! - d * 40, 6); return { x, y: 2, z, far: 430, yaw: wrap(Math.atan2(l.u[1] * d, l.u[0] * d) + 0.31 * d), tilt: 0.075, fov: 36 }; }
+    case 'overhead': return { x: 1330, y: 0, z: 480, far: 3300, yaw: -SOUTH, tilt: 1.1, fov: 40 };
+    default: return standing(TOWER, -2.05, tall ? 0.16 : 0.12, 40);
+  }
+}
 function start(mode: CameraMode, end: RunwayEnd): Orbit {
-  if (SFO) return startSfo(mode, end);
+  if (ATL) return startAtl(mode, end); if (SFO) return startSfo(mode, end);
   switch (mode) {
     // the whole job in one picture: both terminals in front, the runway behind them, and the last miles of the way in
     case 'field': { // from beyond the arrival side's far end: both terminals, the whole runway and the planes coming in over it

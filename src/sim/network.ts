@@ -45,6 +45,8 @@ const data = network as Raw;
 export const LINES: readonly Line[] = data.runways;
 export const FLOWS = data.flows;
 export const TASTES = data.tastes;
+/** A taxiway leads round the end of the departure runway: slower than crossing it, but nobody has to wait for a gap. */
+export const AROUND: boolean = (network as { around?: boolean }).around ?? false;
 export const CLOSED = data.closed ?? [];
 /** Degrees from north of the x axis. */
 export const BEARING = data.bearing;

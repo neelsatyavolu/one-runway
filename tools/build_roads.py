@@ -3,12 +3,12 @@ import json, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from osm_frame import Frame, load
 from areas import AREAS, SITE, DATA, WORLD, SFO
-f = Frame(load('airfield')); ways = []
+f = Frame(load('airfield')); ways = []; B = SITE['roads']
 for e in (e for e in load('context') if 'highway' in e.get('tags', {})):
     t = e.get('tags', {})
     if t.get('tunnel') == 'yes' or not e.get('geometry'): continue
     p = [f(g['lat'], g['lon']) for g in e['geometry']]
-    if not any((-3300 < x < 2600 and -3600 < z < 4300 if SFO else -1500 < x < 6500 and -3200 < z < 2600) for x, z in p): continue
+    if not any((B[0] < x < B[1] and B[2] < z < B[3]) for x, z in p): continue
     kind = t['highway']; one = t.get('oneway') == 'yes' or kind.startswith('motorway')
     lanes = int(t['lanes'].split(';')[0]) if t.get('lanes', '')[:1].isdigit() else (4 if kind == 'motorway' else 2 if one else 4)
     try: layer = int(t.get('layer', 0))

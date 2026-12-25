@@ -2,7 +2,7 @@
 import { type BufferGeometry, CatmullRomCurve3, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import type { P2 } from '../sim/geom.ts';
 import { patch } from './shared.ts';
-import { SFO } from './site.ts';
+import { ATL, SFO } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 
 const SEA = -4.6, WHITE: RGB = [0.74, 0.74, 0.72], GREY: RGB = [0.33, 0.36, 0.38], DARK: RGB = [0.03, 0.035, 0.045], LIT = 2;
@@ -14,7 +14,7 @@ const SFO_COURSES: readonly Course[] = [
   { kind: 'yacht', count: 2, speed: 7, at: [[4700, 1300], [6200, 1100], [7200, -600], [6500, -2200], [5400, -1900], [5100, 200]] },
   { kind: 'ship', count: 1, speed: 4.5, at: [[8500, 1500], [8600, 500], [8300, -3600], [8900, -3600], [9200, 500], [9000, 1500]] },
 ];
-export const COURSES: readonly Course[] = SFO ? SFO_COURSES : [
+export const COURSES: readonly Course[] = ATL ? [] : SFO ? SFO_COURSES : [
   { kind: 'sail', count: 5, speed: 2.8, at: [[500, 1700], [1300, 1640], [2100, 1560], [2650, 1250], [2820, 1420], [2300, 1780], [1300, 1860], [600, 1860]] },
   { kind: 'sail', count: 3, speed: 2.4, at: [[2250, 1000], [2550, 900], [2800, 1010], [2720, 1160], [2420, 1190]] },
   { kind: 'yacht', count: 4, speed: 7.5, at: [[-500, 2250], [600, 1960], [1700, 1900], [2900, 1660], [3000, 1820], [1800, 2030], [600, 2080], [-400, 2420]] },

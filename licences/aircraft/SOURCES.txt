@@ -18,6 +18,7 @@ them.
 
 | Source | Models | Licence | Authors | Download | SHA-256 |
 |---|---|---|---|---|---|
+| 717 | b712 | GPL-2.0 | Skyop and Gary Neely, adapted from Gary Neely's MD-81 with permission | https://github.com/FGMEMBERS/717 | commit `5232761c`; changed: converted, simplified and repainted, with the scripts in `conversion-source-717.zip` |
 | 737-800 | b738, b737, b739, b38m, b39m | GPL-2.0 | FlightGear 737-800 authors (Gary Neely, Michael Soitanen, Joshua Davidson, legoboyvdlp and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/737-800.zip | `0d2b71223ecff73a45efb63653e26cf5a2d53658c3ad5ab31bda0f7ee3a38198` |
 | 747-400 | b744 | GPL-2.0 | FlightGear 747-400 authors (Gijs de Rooy, Syd Adams and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/747-400.zip | `b921c08b11fe6f76c758bc4117c327170b6759b5327ee08a989e2bdb5c26a159` |
 | 747-8i | b748 | GPL-2.0 | FlightGear 747-8i authors (Michael Sgier and contributors) | https://mirrors.ibiblio.org/flightgear/ftp/Aircraft-2024/747-8i.zip | `f0629910c3dfd8b37c00604bded7ad56e11fed97cfa14a7af8d45f911dec9e03` |

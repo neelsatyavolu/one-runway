@@ -46,7 +46,7 @@ export class Ribbon {
     c.font = words(12, 500); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = INK.soft; c.fillText('Now', left - 24, 10);
     for (let m = 1; m * 60 < AHEAD; m++) c.fillText(`${m} min`, at(m * 60), 10);
     if (LINES.length === 1) return this.lane(world, world.end, selected, hot, 20, h - 26, at);
-    let mine: Fit | null = null; const ends = [...new Set([...world.flow.arrive, ...world.flow.depart])], room = (h - 24) / Math.max(4, ends.length);
+    let mine: Fit | null = null; const ends = [...new Set([...world.flow.arrive, ...world.flow.depart])], room = (h - 24) / Math.max(LINES.length, ends.length);
     for (const [i, end] of ends.entries()) mine = this.lane(world, end, selected?.rwy === end ? selected : null, hot, 20 + i * room, room - 3, at) ?? mine;
     return mine;
   }

@@ -1,7 +1,7 @@
 // The city around the airport: every mapped building with its photographed roof, and a wall pattern by kind.
 import { type IUniform, Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three';
 import { openRoof } from './landside.ts';
-import { MIDDLE, PICTURES, SFO, SHAPES, TOWER } from './site.ts';
+import { MIDDLE, PICTURES, SFO, SURVEYED, SHAPES, TOWER } from './site.ts';
 import { patch } from './shared.ts';
 import { Builder, type RGB, outset } from './solids.ts';
 
@@ -108,12 +108,12 @@ export function cityMesh(things: Things, near: IUniform<Texture>, mid: IUniform<
   const b = new Builder();
   things.buildings.forEach((t, i) => {
     if (t.d) return;
-    if (Math.hypot(t.p[0]! - TOWER.x, t.p[1]! - TOWER.z) < (SFO ? 12 : 40) || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
+    if (Math.hypot(t.p[0]! - TOWER.x, t.p[1]! - TOWER.z) < (SURVEYED ? 12 : 40) || openRoof(t) || HANGARS.some(([x, z]) => Math.hypot(centre(t.p)[0] - x, centre(t.p)[1] - z) < 14)) return; // these have models of their own
     const pts: [number, number][] = []; for (let k = 0; k < t.p.length; k += 2) pts.push([t.p[k]!, t.p[k + 1]!]);
     const roof: RGB = [lin(t.c[0]), lin(t.c[1]), lin(t.c[2])], base = t.h > 34 ? TOWERS[(i * 7) % TOWERS.length]! : WALLS[(i * 5) % WALLS.length]!;
-    const hotel = !SFO && t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
-    const wall: RGB = SFO && plot(pts) > 20000 ? [0.5, 0.53, 0.55] : hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
-    const area = plot(pts), kind = SFO && area > 20000 ? 5 : hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
+    const hotel = !SURVEYED && t.h > 16 && Math.abs(pts[0]![0]) < 3200 && pts[0]![1] > 620; // along the bay: cream, with a balcony to every room
+    const wall: RGB = SURVEYED && plot(pts) > 20000 ? [0.5, 0.53, 0.55] : hotel ? HOTEL : t.h > 34 ? base : [base[0] * 0.6 + roof[0] * 0.3, base[1] * 0.6 + roof[1] * 0.3, base[2] * 0.6 + roof[2] * 0.3];
+    const area = plot(pts), kind = SURVEYED && area > 20000 ? 5 : hotel ? 3 : t.h > 34 ? (i % 3 === 0 ? 3 : i % 3 === 1 ? 2 : 1) : t.h > 16 ? (i % 2 ? 3 : 1) : area > 1400 && t.h < 13 ? 4 : area > 500 ? 1 : 0;
     if (t.pier) { b.tag = 9.01; b.prism(outset(pts, APRON), -7, DECK, [0.24, 0.22, 0.19], [0.36, 0.34, 0.3], i % 97); }
     b.tag = (t.h < 10 && round(pts, area) ? 9 : kind) + 0.01;
     if (!t.k && pts.length === 4 && t.h < 9) { house(b, pts, Math.min(t.y, 0) - 2.5, t.y + t.h, wall, i, t.y); return; }

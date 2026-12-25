@@ -1,7 +1,7 @@
 // Sun, sky, light, haze, fog and wet ground for a time of day and the weather of the moment.
 import type { Shade } from './scatter.ts';
 import { DEPTH, type Fit, fitShadow } from './shadowFit.ts';
-import { SFO } from './site.ts';
+import { ATL, SFO } from './site.ts';
 import { Color, DepthFormat, DepthTexture, DirectionalLight, GreaterEqualCompare, HemisphereLight, LessEqualCompare, LinearFilter, type Matrix4, type PerspectiveCamera, RedFormat, type Scene, UnsignedIntType, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { BEARING } from '../sim/network.ts';
 import { LATITUDE } from './site.ts';
@@ -111,6 +111,6 @@ export class Weather {
     const c = this.conditions(), low = Math.min(1, Math.max(0, (this.lastElevation - 4) / 14)); f.uShade.value.z = 0.3 + 0.3 * c.cumulus; f.uShade.value.w = 0.5 * low * Math.min(1, c.cumulus / 0.2) * (1 - step(0.4, 0.8, c.overcast)) * (1 - thick);
     f.uVeil.value = Math.max(thick, step(0.5, 0.85, cloud)); // no sparkle on the water from a sun nobody can see
     f.uFog.value.set(0.0021 * fog * thick, 75);
-    f.uHaze.value = (SFO ? 4.2e-5 : 2.6e-5) + cloud * 1.8e-5 + rain * 2.4e-4 + fog * 6e-5; // the Bay is hazier than San Diego's shore
+    f.uHaze.value = (SFO ? 4.2e-5 : ATL ? 3.4e-5 : 2.6e-5) + cloud * 1.8e-5 + rain * 2.4e-4 + fog * 6e-5; // the Bay is hazier than San Diego's shore
   }
 }
