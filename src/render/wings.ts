@@ -52,7 +52,7 @@ export function measure(g: BufferGeometry, span: number): Wing | null {
   measured.set(g, wing); return wing;
 }
 
-const paint = new MeshStandardMaterial({ color: 0xc4c8ca, roughness: 0.5, metalness: 0.15, side: 2, flatShading: true });
+export const paint = new MeshStandardMaterial({ color: 0xc4c8ca, roughness: 0.5, metalness: 0.15, side: 2, flatShading: true });
 /** What the crew has set: flaps 0 to 1, spoilers 0 to 1. */
 export function wanted(p: Plane): { flap: number; spoiler: number } {
   const rolling = p.phase === 'rollout' && p.v > 12;

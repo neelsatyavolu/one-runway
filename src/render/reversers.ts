@@ -7,8 +7,8 @@ import { patch } from './shared.ts';
 /** Along the engine from its lip: where the vanes begin, how long they are, and the cowl's radius at both ends and at the sleeve's tail. */
 interface Cowl { from: number; long: number; r0: number; r1: number; r2: number }
 const known = new WeakMap<BufferGeometry, Cowl | null>();
-const vanes = patch(new MeshStandardMaterial({ color: 0x15171a, roughness: 0.7, side: 2 }), { key: 'vanes', color: 'float ring = stripe(vSurf.x, 1. / 44., 0., 1. / 130.), bar = stripe(vSurf.y, .2, 0., .05); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .205, .21), max(ring, bar) * .8);' });
-const metal = new MeshStandardMaterial({ color: 0xb9bdc0, roughness: 0.42, metalness: 0.35, side: 2 });
+export const vanes = patch(new MeshStandardMaterial({ color: 0x15171a, roughness: 0.7, side: 2 }), { key: 'vanes', color: 'float ring = stripe(vSurf.x, 1. / 44., 0., 1. / 130.), bar = stripe(vSurf.y, .2, 0., .05); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .205, .21), max(ring, bar) * .8);' });
+export const metal = new MeshStandardMaterial({ color: 0xb9bdc0, roughness: 0.42, metalness: 0.35, side: 2 });
 
 /** The cowl's radius at a distance behind the lip, from the triangles that cross it below the engine's middle. */
 function radius(g: BufferGeometry, [ex, ey, ez]: V3, back: number, most: number): number {

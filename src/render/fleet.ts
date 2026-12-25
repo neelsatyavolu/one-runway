@@ -1,13 +1,13 @@
 // Draws the planes: model, livery, wheels, lights, and where each one stands on screen.
 import { whole } from '../patient.ts';
-import { BufferGeometry, Color, Group, Mesh, NoColorSpace, type Scene, SRGBColorSpace, type Texture, Vector3, DataTexture } from 'three';
+import { BufferGeometry, Color, CylinderGeometry, Group, Mesh, NoColorSpace, type Scene, SRGBColorSpace, type Texture, Vector3, DataTexture } from 'three';
 import type { Plane } from '../sim/plane.ts';
-import { Reversers } from './reversers.ts';
+import { Reversers, metal, vanes } from './reversers.ts';
 import { type Cast, swept } from './scatter.ts';
 import { STORED } from './stored.ts';
 import type { World } from '../sim/world.ts';
 import { type SkinPlace, loadModel } from './modelFile.ts';
-import { Surfaces, measure, wanted } from './wings.ts';
+import { Surfaces, measure, paint as flaps, wanted } from './wings.ts';
 import type { Pourer } from './pour.ts';
 import { type PlaneMaterial, planeMaterial } from './planeMaterial.ts';
 
@@ -95,11 +95,12 @@ export class Fleet {
   }
   private skin(p: Plane, g: BufferGeometry): SkinPlace | null { return this.index[p.type.id]?.[p.airline]?.freighter ?? (g.userData.skin as SkinPlace | null); }
 
-  /** Stands in one plane of each finish, so that their shaders are ready before the first one is seen; call the answer to take them away. */
+  /** Stands in one plane of each finish, and a scrap of each moving part, so that their shaders are ready before the first one is seen; call the answer to take them away. */
   warm(scene: Scene): () => void {
     const g = this.ready.values().next().value?.low.values().next().value; if (!g) return () => {};
     const made = [undefined, { normal: white, orm: white }].map((detail) => { const m = new Mesh(g, planeMaterial({ livery: white, skin: null, freighter: false, ...(detail ? { detail } : {}) }).material); m.receiveShadow = true; scene.add(m); return m; });
-    return () => { for (const m of made) scene.remove(m); }; // the materials stay, and with them the shaders
+    const scrap = new CylinderGeometry(1, 1, 1, 6, 1, true); for (const of of [flaps, vanes, metal]) { const m = new Mesh(scrap, of); m.castShadow = m.receiveShadow = true; scene.add(m); made.push(m); }
+    return () => { for (const m of made) scene.remove(m); scrap.dispose(); }; // the materials stay, and with them the shaders
   }
   /** Paint is still on its way. */
   get busy(): boolean { return this.pour.busy; }

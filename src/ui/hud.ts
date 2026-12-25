@@ -69,7 +69,7 @@ export class Hud {
 
   /** Folds the runway strip away, or brings it back; the airport and the panels above it take the room. */
   private foldStrip(folded: boolean): void {
-    this.ribbon.folded = this.ribbon.canvas.hidden = folded; cls(this.strip, 'folded', folded); this.root.style.setProperty('--rib', `${this.rib}px`);
+    this.ribbon.folded = this.ribbon.canvas.hidden = folded; cls(this.strip, 'folded', folded); this.root.style.setProperty('--rib', `${this.rib}px`); this.board.below = this.rib;
     const runways = LINES.length > 1 ? 'runways' : 'runway'; text(this.stripFold, folded ? `Show ${runways}` : 'Fold'); this.stripFold.title = `${folded ? 'Show' : 'Fold'} the ${runways} strip (L)`; this.stripFold.setAttribute('aria-expanded', String(!folded));
     if (store.settings().strip === folded) store.change({ strip: !folded });
   }
