@@ -44,6 +44,10 @@ tar = np.where(near_ & ~known1, (share > .2) & (edge < SHOULDER * np.minimum(sha
 tar = nd.median_filter(tar.astype(np.uint8), 7).astype(bool) & paved & ~strip; lab, n = nd.label(tar); tar &= np.bincount(lab.ravel())[lab] > 200
 lab, n = nd.label(paved & ~strip & ~tar); size = np.bincount(lab.ravel()); rim = nd.binary_dilation(tar, iterations=2) & (lab > 0); hemmed = np.bincount(lab[rim], minlength=n + 1) / np.maximum(np.bincount(lab[(nd.binary_dilation(lab == 0, iterations=2)) & (lab > 0)], minlength=n + 1), 1)
 fill_ = (size < 260) | (size < 3500) & (hemmed > .7); fill_[0] = False; tar |= fill_[lab]
+# whole fields of asphalt between taxiways: dark over any wide view of them, whatever lines and signs are painted there, and mostly found already
+dim = broad(own, 1) / plain; open_ = paved & ~strip & ~ramp & (far > 45); field_ = nd.binary_opening(open_ & (dim < .74), iterations=6); lab, n = nd.label(field_); size = np.bincount(lab.ravel(), minlength=n + 1); had = np.bincount(lab.ravel(), weights=tar.ravel(), minlength=n + 1)
+good = (size > 1000) & (had > .5 * size) & (nd.maximum(nd.distance_transform_edt(field_), lab, np.arange(n + 1)) > 12); good[0] = False; print('dark fields', [(round(float(X[lab == i].mean())), round(float(Z[lab == i].mean())), int(size[i]), round(float(had[i] / size[i]), 2)) for i in np.flatnonzero(good)])
+body = good[lab]; zone = nd.binary_dilation(body, iterations=16) & open_; tar = np.where(zone, nd.gaussian_filter(nd.binary_closing(tar | body, iterations=8).astype(np.float32), 2.6) > .5, tar) & paved; known &= ~zone.repeat(K, 0).repeat(K, 1)
 tar &= ~((X > 1572) & (X < 1900) & (Z > 780) & (Z < 1125))  # the yard behind the tower: shade of the terminal and the car park
 tar2 = tar.repeat(K, 0).repeat(K, 1).astype(np.float32); fine = known & (tar.repeat(K, 0).repeat(K, 1) == (vote > .5)); tar2[fine] = np.clip(vote[fine], 0, 1); tar2 = nd.gaussian_filter(tar2, 2.4) > .5; slab2 = paved2 & ~tar2
 # how light each piece is against plain concrete; where planes stood and buildings threw their shade, only the broad run of it
