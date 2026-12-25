@@ -18,7 +18,7 @@ describe('the planes on the southern runways', () => {
       let was = planes.map((p) => ({ ...p }));
       for (let t = 0; t < ROUND * 2; t++) {
         south.update(at(t, end)); const up = planes.filter((p) => p.x > -1e5);
-        for (const p of up) for (const q of up) if (p !== q && !(p.phase === 'parked' && q.phase === 'parked') && Math.abs(p.alt - q.alt) < 60) { const [a, b] = [middle(p), middle(q)]; least = Math.min(least, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+        for (const p of up) for (const q of up) if (p !== q && (p.v > 0 || q.v > 0) && Math.abs(p.alt - q.alt) < 60) { const [a, b] = [middle(p), middle(q)]; least = Math.min(least, Math.hypot(a[0] - b[0], a[1] - b[1])); }
         const rolling = planes.filter((p) => p.phase === 'roll' || (p.phase === 'climb' && p.alt < 60)); if (rolling.length) for (const p of planes) if (p.phase === 'taxiIn') expect(p.z > 1600 && p.z < 1700, `${t}`).toBe(false);
         planes.forEach((p, i) => { const o = was[i]!; if (p.phase === 'roll' && o.phase !== 'roll') went++; if (t && p.x > -1e5 && o.x > -1e5) { jump = Math.max(jump, Math.hypot(p.x - o.x, p.z - o.z) - Math.max(p.v, o.v)); if (p.alt < 1) turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(p.h - o.h), Math.cos(p.h - o.h)))); } });
         was = planes.map((p) => ({ ...p }));
@@ -30,7 +30,7 @@ describe('the planes on the southern runways', () => {
     const planes = fleet(), south = new Southside(planes); let first = 0, least = Infinity;
     for (let t = 0; t < ROUND * 4; t++) {
       south.update(at(t, t < 700 ? '26L' : '08R')); for (const p of planes) if (p.phase === 'roll' && Math.cos(p.h) > 0 && !first) first = t;
-      for (const p of planes) for (const q of planes) if (p !== q && p.x > -1e5 && q.x > -1e5 && p.phase !== 'parked' && Math.abs(p.alt - q.alt) < 60) { const [a, b] = [middle(p), middle(q)]; least = Math.min(least, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+      for (const p of planes) for (const q of planes) if (p !== q && p.x > -1e5 && q.x > -1e5 && p.v > 0 && Math.abs(p.alt - q.alt) < 60) { const [a, b] = [middle(p), middle(q)]; least = Math.min(least, Math.hypot(a[0] - b[0], a[1] - b[1])); }
     }
     expect(first).toBeGreaterThan(700); expect(first).toBeLessThan(ROUND * 3); expect(least).toBeGreaterThan(60); expect(PLAN.order.length).toBe(10);
   });

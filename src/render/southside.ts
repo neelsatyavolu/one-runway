@@ -98,7 +98,11 @@ export class Southside {
     if (now !== this.flow) { all.forEach((q, i) => { if (!q) this.waits[i] = true; }); if (this.waits.every(Boolean)) { this.flow = now; all = this.planes.map((_, i) => at(i)); } }
     this.planes.forEach((p, i) => {
       const q = all[i]!, [x, z, h] = this.gates[i]!; if (!q && now === this.flow) this.waits[i] = false;
-      if (q && !this.waits[i]) Object.assign(p, q); else if (p.phase !== 'parked') Object.assign(p, { x, z, h, alt: 0, pitch: 0, steer: 0, v: 0, phase: 'parked', since: world.time, gear: 1, power: 0, reverse: 0 });
+      if (q && !this.waits[i]) { Object.assign(p, q, { due: 1e9 }); return; }
+      if (p.phase !== 'parked' && p.phase !== 'gate') Object.assign(p, { x, z, h, alt: 0, pitch: 0, steer: 0, v: 0, phase: 'parked', since: world.time, gear: 1, power: 0, reverse: 0 });
+      // a minute before he goes, the crew gets ready as at any other gate
+      const left = this.trips[now === 'west' ? 0 : 1]![i]!.from + ROUND - ((((world.time - PLAN.order[i]! * EVERY) % ROUND) + ROUND) % ROUND), soon = !this.waits[i] && now === this.flow && left > 0 && left < 60;
+      if (soon) Object.assign(p, { phase: 'gate', due: world.time + left }); else if (p.phase === 'gate') Object.assign(p, { phase: 'parked', due: 1e9 });
     });
   }
   /** The fastest of those in view, in metres a second at one metre from the camera. */

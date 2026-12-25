@@ -17,7 +17,7 @@ const PAINT: Readonly<Record<string, readonly [string, string]>> = { A: ['UAL', 
 /** Gates that stay empty: planes pushed back or taxiing pass through where one would stand. */
 const BARE: ReadonlySet<string> = new Set(['B2', 'B3', 'B4', 'C1', 'C3', 'E2', 'E3']);
 const sfo = (): Plane[] => [
-  ...CLOSED.filter((s) => !BARE.has(s.id)).map((s, i) => { const [line, type] = PAINT[s.id[0]!]!; return still(i + 1, line, s.id === 'A3' || s.id === 'A1' ? 'b739' : type === 'b789' ? 'b739' : type, s.stop[0], s.stop[1], s.heading); }),
+  ...CLOSED.filter((s) => !BARE.has(s.id)).map((s, i) => { const [line, type] = PAINT[s.id[0]!]!; return { ...still(i + 1, line, s.id === 'A3' || s.id === 'A1' ? 'b739' : type === 'b789' ? 'b739' : type, s.stop[0], s.stop[1], s.heading), stand: s.id }; }),
   still(31, 'FDX', 'b763', 1655, -622, 0), still(32, 'FDX', 'b763', 1655, -392, 0),
   still(34, 'UAL', 'b772', 1010, -380, NORTH), still(35, 'UAL', 'b739', 1100, -380, NORTH), still(36, 'UAL', 'b789', 1200, -400, NORTH), still(37, 'UAL', 'a320', 1240, -520, 0), still(38, 'UAL', 'b752', 1120, -520, 0.1),
   still(41, 'EJA', 'c68a', 690, -262, NORTH), still(42, 'EJA', 'e55p', 716, -262, NORTH), still(43, 'EJA', 'c68a', 742, -262, NORTH),

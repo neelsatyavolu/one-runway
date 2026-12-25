@@ -3,7 +3,8 @@
 import { isHeavy } from '../sim/aircraft.ts';
 import { type BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { type P2, clamp, lerp, pointToSegment } from '../sim/geom.ts';
-import { STANDS, type Stand, airline } from '../sim/network.ts';
+import { CLOSED, STANDS, type Stand, airline } from '../sim/network.ts';
+import { STORED } from './stored.ts';
 import { CELL, PLAIN_BELOW, coarse } from './coarse.ts';
 import type { Sight } from './scatter.ts';
 import type { Plane } from '../sim/plane.ts';
@@ -13,6 +14,9 @@ import { ATL, SURVEYED } from './site.ts';
 import { Builder, type RGB } from './solids.ts';
 import { TERMINALS } from './terminals.ts';
 
+/** Every gate with a plane at it now and then: the game's own, and those where one of the scenery's stands. */
+type Gate = Pick<Stand, 'id' | 'stop' | 'heading'>;
+const AT: Readonly<Record<string, Gate>> = { ...Object.fromEntries(CLOSED.filter((s) => STORED.some((p) => p.stand === s.id)).map((s) => [s.id, s])), ...STANDS };
 interface Door { back: number; side: number; sill: number }
 /** `spare` ones belong to no gate of ours, and stay where they were surveyed. */
 interface Bridge { stand: string; aft: boolean; wall: P2; root: P2; rest: P2; floor: number; out: number; door: Door; spare?: { sill: number; face: number }; teal?: boolean }
@@ -40,18 +44,18 @@ const nearestWall = (want: P2, within: number): P2 | null => {
   return wall;
 };
 /** Where the front door comes to rest at a stand, or the second one of a big jet. */
-const doorAt = (s: Stand, aft: boolean): P2 => { const c = Math.cos(s.heading), n = Math.sin(s.heading), back = aft ? 14.5 : 1.5, side = 5; return [s.stop[0] - c * back + n * side, s.stop[1] - n * back - c * side]; };
+const doorAt = (s: Gate, aft: boolean): P2 => { const c = Math.cos(s.heading), n = Math.sin(s.heading), back = aft ? 14.5 : 1.5, side = 5; return [s.stop[0] - c * back + n * side, s.stop[1] - n * back - c * side]; };
 /** The surveyed hubs: up to two serve each gate of ours, the one further forward the front door. */
 function surveyed(): Bridge[] {
-  const out: Bridge[] = [], used = new Map<string, Surveyed[]>(), far = (r: Surveyed, s: Stand) => Math.hypot(r.hub[0] - s.stop[0], r.hub[2] - s.stop[1]);
-  for (const r of REAL) { const s = STANDS[r.gate]; if (s && far(r, s) < 48) used.set(r.gate, [...(used.get(r.gate) ?? []), r]); }
+  const out: Bridge[] = [], used = new Map<string, Surveyed[]>(), far = (r: Surveyed, s: Gate) => Math.hypot(r.hub[0] - s.stop[0], r.hub[2] - s.stop[1]);
+  for (const r of REAL) { const s = AT[r.gate]; if (s && far(r, s) < 48) used.set(r.gate, [...(used.get(r.gate) ?? []), r]); }
   for (const r of REAL) {
-    const root: P2 = [r.hub[0], r.hub[2]], floor = clamp(r.hub[1], 3.2, 6.5), wall = nearestWall(root, 40) ?? root, s = STANDS[r.gate], ahead = (q: Surveyed) => q.cab[0] * Math.cos(s!.heading) + q.cab[2] * Math.sin(s!.heading);
+    const root: P2 = [r.hub[0], r.hub[2]], floor = clamp(r.hub[1], 3.2, 6.5), wall = nearestWall(root, 40) ?? root, s = AT[r.gate], ahead = (q: Surveyed) => q.cab[0] * Math.cos(s!.heading) + q.cab[2] * Math.sin(s!.heading);
     const place = s ? [...(used.get(r.gate) ?? [])].sort((a, b) => ahead(b) - ahead(a)).indexOf(r) : -1;
     if (!s || place < 0 || place > 1) { out.push({ stand: '', aft: false, wall, root, rest: [r.cab[0], r.cab[2]], floor, out: 0, door: START, teal: !!r.teal, spare: { sill: clamp(r.cab[1], 2.4, 5), face: r.face } }); continue; }
     // drawn in, a tunnel is still some ten metres long
     const to = doorAt(s, place === 1), L = Math.hypot(to[0] - root[0], to[1] - root[1]) || 1, k = clamp(L - 9, 9, 16) / L;
-    out.push({ stand: s.id, aft: place === 1, wall, root, rest: [lerp(root[0], to[0], k), lerp(root[1], to[1], k)], floor, out: 0, door: START, teal: !!r.teal });
+    out.push({ stand: s.id, aft: place === 1, wall, root, rest: [lerp(root[0], to[0], k), lerp(root[1], to[1], k)], floor, out: STORED.some((p) => p.stand === s.id && (place === 0 || isHeavy(p.type.wake))) ? 1 : 0, door: START, teal: !!r.teal });
   }
   return out;
 }
@@ -120,7 +124,7 @@ function signs(list: readonly Bridge[]): Mesh {
   list.forEach((k, i) => {
     if (k.spare || k.aft) return;
     const id = /^[A-Z]\d/.test(k.stand) ? k.stand : k.stand.replace(/\D/g, '') || k.stand, u = i % n, v = Math.floor(i / n); c.font = `600 ${id.length > 2 ? 60 : 78}px Barlow, Arial, sans-serif`; c.fillText(id, (u + 0.5) * size, (v + 0.54) * size);
-    const s = STANDS[k.stand]!, h = s.heading, along = new Vector3(-Math.sin(h), 0, Math.cos(h)), n2 = new Vector3(-Math.cos(h), 0, -Math.sin(h));
+    const s = AT[k.stand]!, h = s.heading, along = new Vector3(-Math.sin(h), 0, Math.cos(h)), n2 = new Vector3(-Math.cos(h), 0, -Math.sin(h));
     const mid = new Vector3(k.root[0], k.floor + 5.3, k.root[1]).addScaledVector(n2, 0.4), up = new Vector3(0, 1, 0), at = (a: number, y: number) => mid.clone().addScaledVector(along, a).addScaledVector(up, y);
     const g = [u / n, 1 - (v + 1) / n, u / n, 1 - v / n, (u + 1) / n, 1 - v / n, (u + 1) / n, 1 - (v + 1) / n];
     b.quad(at(-1.1, -1.1), at(-1.1, 1.1), at(1.1, 1.1), at(1.1, -1.1), n2, [1, 1, 1], g);
@@ -152,7 +156,7 @@ export class JetBridges {
     this.sets = [{ below: (PLAIN_BELOW * CELL) / 1.8, of: plainer(1.8), n: 0 }, { below: (PLAIN_BELOW * CELL) / 0.9, of: plainer(0.9), n: 0 }, { below: PLAIN_BELOW, of: plainer(CELL), n: 0 }, { below: Infinity, of: this.parts, n: 0 }];
     const f = new Builder();
     for (const k of this.list) {
-      const FLOOR = k.floor, facing = k.spare ? k.spare.face : STANDS[k.stand]!.heading;
+      const FLOOR = k.floor, facing = k.spare ? k.spare.face : AT[k.stand]!.heading;
       const dx = k.root[0] - k.wall[0], dz = k.root[1] - k.wall[1], L = Math.hypot(dx, dz), h = Math.atan2(dz, dx), x = k.wall[0] + dx / 2, z = k.wall[1] + dz / 2;
       f.box(x, FLOOR - 0.05, z, L + 0.6, 3, 3, k.teal ? TEAL : SHELL, h); f.box(x, FLOOR + 1.2, z, L, 0.75, 3.06, DARK, h); f.box(x, FLOOR - 0.35, z, L + 0.6, 0.3, 3.1, STEEL, h); f.box(x, FLOOR + 2.95, z, L + 0.6, 0.14, 3.2, STEEL, h);
       f.tube(k.root[0], 0, k.root[1], 0.6, FLOOR - 0.35, STEEL, 0.6, 12); f.tube(k.root[0], 0, k.root[1], 1.1, 0.5, [0.5, 0.49, 0.46], 1, 12);
@@ -168,14 +172,14 @@ export class JetBridges {
   }
   update(world: World, dt: number, sees: Sight, light = false): void {
     const parked = new Map<string, Plane>();
-    for (const p of world.planes) if ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12)) parked.set(p.stand, p);
+    for (const p of [...world.planes, ...STORED]) if (p.stand && ((p.phase === 'gate' && !(p.due < 1e8 && p.due < world.time + 4)) || (p.phase === 'parked' && world.time - p.since > 12))) parked.set(p.stand, p);
     for (const s of this.sets) s.n = 0;
     for (const k of this.list) { const size = sees.pixels(k.root[0], k.root[1]), s = this.sets.find((l) => size < l.below * (light ? 2.4 : 1))!; if (this.pose(k, s.of, s.n, parked.get(k.stand), dt, sees)) paintAs(s.of, s.n++, k.teal ? BLUISH : PALE); }
     for (const { of, n } of this.sets) for (const m of Object.values(of)) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = n > 0; }
   }
   /** Moves it on, and draws it as number `i` when it is in view. */
   private pose(k: Bridge, P: Record<Part, InstancedMesh>, i: number, p: Plane | undefined, dt: number, sees: Sight): boolean {
-    const stop = k.spare ? k.rest : STANDS[k.stand]!.stop, heading = k.spare ? k.spare.face : STANDS[k.stand]!.heading, d: P2 = [Math.cos(heading), Math.sin(heading)], at = (x: number, y: number, z: number) => new Vector3(x, y, z);
+    const stop = k.spare ? k.rest : AT[k.stand]!.stop, heading = k.spare ? k.spare.face : AT[k.stand]!.heading, d: P2 = [Math.cos(heading), Math.sin(heading)], at = (x: number, y: number, z: number) => new Vector3(x, y, z);
     const meets = p && (!k.aft || isHeavy(p.type.wake));
     k.out = clamp(k.out + (meets ? dt / 14 : -dt / 10), 0, 1); if (meets) k.door = doorOf(p, k.aft);
     if (!sees((k.root[0] + stop[0]) / 2, (k.root[1] + stop[1]) / 2, REACH + Math.hypot(k.root[0] - stop[0], k.root[1] - stop[1]))) return false;

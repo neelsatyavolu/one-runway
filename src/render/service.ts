@@ -9,7 +9,7 @@ import { SERVICE_ROADS } from './apron.ts';
 import { PLAIN_BELOW, coarse } from './coarse.ts';
 import { Contacts } from './contact.ts';
 import { type Sight, sight } from './scatter.ts';
-import { SOUTH, STORED } from './stored.ts';
+import { STORED } from './stored.ts';
 import { airsideBus, beltLoader, cateringTruck, fuelTruck } from './vehicles/airfieldModels.ts';
 import { Set3, tint } from './vehicles/fleet.ts';
 import { bagTractor, cart, chock, cone, container, powerUnit, pushTug, towbar, worker } from './vehicles/ramp.ts';
@@ -20,7 +20,7 @@ const MAKE = {
 };
 type Kind = keyof typeof MAKE;
 const ROUND: ReadonlySet<Kind> = new Set<Kind>(['cone', 'stand', 'walk', 'signal']);
-const MOST: Partial<Record<Kind, number>> = { cone: 420, stand: 200, walk: 160, full: 160, mixed: 160, empty: 160, chock: 60, box: 90 };
+const MOST: Partial<Record<Kind, number>> = { cone: 800, stand: 360, walk: 300, full: 300, mixed: 300, empty: 300, chock: 120, box: 180 };
 const VEST = [tint(0xc6e02a), tint(0xe8641c), tint(0xd8e63a)] as const, FLEETS = [tint(0xdcdad2), tint(0x2b4c9b), tint(0xd6a90f), tint(0x8d9094)] as const;
 const ease = (k: number) => k * k * (3 - 2 * k);
 /** A steady number from a name, so each gate keeps its own habits. */
@@ -34,7 +34,7 @@ const TUG = 3.1, TUG_SPEED = 4.5, UNHOOK = 5;
 export class Service {
   readonly group = new Group();
   private readonly under = new Contacts(1600);
-  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 50).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35, ROUND.has(k) ? 0 : 1)])) as Record<Kind, Set3>;
+  private readonly sets = Object.fromEntries((Object.keys(MAKE) as Kind[]).map((k) => [k, new Set3(MAKE[k](), MOST[k] ?? 110).over(this.under, k === 'cone' || k === 'chock' ? 0.12 : 0.35, ROUND.has(k) ? 0 : 1)])) as Record<Kind, Set3>;
   private readonly homeward = new Map<string, Homeward>(); // by stand
   private readonly here = new Map<string, number>(); private time = 0;
   private sees: Sight = sight([], { x: 0, y: 0, z: 0 }, Infinity);
@@ -47,7 +47,7 @@ export class Service {
     const taken = new Set<string>();
     for (const p of [...world.planes, ...STORED]) if (p.alt < 0.5 && drawn(p.type.id)) this.belly(p);
     for (const p of world.planes) { if (p.phase === 'gate' || p.phase === 'parked' || p.phase === 'push') taken.add(p.stand); this.round(world, p, dt); }
-    if (SOUTH) for (const p of SOUTH.planes) { if (p.phase === 'parked') taken.add(p.stand); else this.round(world, p, dt); }
+    for (const p of STORED) if (p.stand) { if (p.phase === 'parked' || p.phase === 'gate') taken.add(p.stand); this.round(world, p, dt); } // those at a gate
     this.goHome(dt, taken);
     for (const s of Object.values(STANDS)) this.waiting(s.id, taken.has(s.id));
     for (const [a, b] of SERVICE_ROADS) this.trains(a, b);
@@ -79,7 +79,7 @@ export class Service {
     if (p.phase === 'taxiIn') return;
     if (p.phase !== 'gate' && p.phase !== 'parked') return;
     const left = p.phase === 'gate' && p.due < 1e8 ? p.due - world.time : 1e9, stands = p.phase === 'gate' ? left > 6 : world.time - p.since > 14;
-    const k = Math.min(1, Math.max(0, (this.here.get(p.id) ?? (p.born < 5 ? 1 : 0)) + (stands ? dt / 26 : -dt / 12))); this.here.set(p.id, k);
+    const k = Math.min(1, Math.max(0, (this.here.get(p.id) ?? (p.born < 5 || p.since < -1e5 ? 1 : 0)) + (stands ? dt / 26 : -dt / 12))); this.here.set(p.id, k);
     if (p.phase === 'gate' && left < 60) { put('tug', 3.1 + Math.max(0, left - 22) * 0.45, 0); if (left < 20) put('signal', 11, 1.5, Math.PI, VEST[1]); else put('stand', 6, 3, Math.PI, VEST[0]); }
     if (p.phase === 'parked' && world.time - p.since < 20) put('stand', 7, 1, Math.PI, VEST[1]);
     if (!k || !airliner || !this.about(p.x, p.z)) return;
