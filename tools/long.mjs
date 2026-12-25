@@ -1,18 +1,13 @@
-// Every shift twice, back to back in one page, drawing a little of each: do memory and GPU objects level off?
+// Does a long open shift get slower or heavier? Work per frame, memory and page size after each stretch. node tools/long.mjs [airport] [hours]
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] }), p = await b.newPage({ viewport: { width: 1000, height: 700 } });
-let bad = 0; p.on('pageerror', (e) => { bad++; console.log('pageerror', e.message); });
-await p.goto('http://localhost:5199/?test&quality=low'); await p.waitForFunction('window.one?.game', null, { timeout: 40000 });
-const look = async (n) => console.log(n, await p.evaluate(`(gc(), { heap: (performance.memory.usedJSHeapSize / 1e6).toFixed(0) + ' MB', ...one.view.renderer.info.memory, programs: one.view.renderer.info.programs.length, crafts: one.view.fleet.crafts.size, scene: one.view.scene.children.length, reachable: (() => { const s = new Set(); one.view.scene.traverse((o) => { if (o.geometry) s.add(o.geometry); }); for (const m of one.view.fleet.ready.values()) for (const g of [...m.low.values(), ...(m.high?.values() ?? [])]) s.add(g); return s.size; })() })`));
-await look('title');
-for (let n = 0; n < 12; n++) { const i = n % 6; // twice round: the second should add little
-  await p.locator('.shift').nth(i).click(); await p.waitForTimeout(300);
-  for (let k = 0; k < 8; k++) { await p.evaluate(`one.skip(${i === 1 ? 200 : 90})`); await p.waitForTimeout(150); }
-  await look(`round ${n < 6 ? 1 : 2} shift ${i}`);
-  // the shift may end by itself at any moment, so go by what is on the screen
-  if (await p.evaluate('!one.game.world.over')) await p.keyboard.press('Space');
-  await p.waitForTimeout(400);
-  if (!(await p.locator('.shift').first().isVisible())) await p.getByRole('button', { name: /^(End shift|Back to shifts)$/ }).first().click();
-  await p.waitForTimeout(300);
+const [a = 'sfo', hours = '6'] = process.argv.slice(2);
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } }), c = await p.context().newCDPSession(p); p.on('pageerror', (e) => console.log('pageerror', e.message)); await c.send('Performance.enable'); await c.send('HeapProfiler.enable');
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?airport=${a}&shift=open-shift&test&quality=low`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 60000 }); await p.evaluate('one.game.world.scenario.lives = Infinity');
+const read = async () => Object.fromEntries((await c.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
+for (let h = 0; h <= +hours; h += +hours / 3) {
+  if (h) for (let i = 0; i < +hours * 4; i++) await p.evaluate('one.skip(300)');
+  await p.evaluate('one.game.paused = false'); await p.waitForTimeout(1500); const x = await read(); await p.waitForTimeout(5000); const y = await read(); await p.evaluate('one.game.paused = true'); await c.send('HeapProfiler.collectGarbage'); const z = await read();
+  console.log(a, `${h.toFixed(0)} h`, await p.evaluate("(() => { const w = one.game.world, g = one.view.renderer.info; return `planes ${w.planes.length}, events ${w.events.length}, uses ${w.uses.length}, radio ${w.radio.length}, geometries ${g.memory.geometries}, textures ${g.memory.textures}, over ${w.over}`; })()"), `script ${((y.ScriptDuration - x.ScriptDuration) * 200).toFixed(0)} ms/s, style+layout ${((y.RecalcStyleDuration + y.LayoutDuration - x.RecalcStyleDuration - x.LayoutDuration) * 200).toFixed(0)} ms/s, heap ${(z.JSHeapUsedSize / 1e6).toFixed(0)} MB, nodes ${z.Nodes}, listeners ${z.JSEventListeners}`);
 }
-await look('title again'); console.log('errors', bad); await b.close();
+await b.close();

@@ -41,6 +41,8 @@ const LATE = 900;
 const LATE_EXTRA = 240;
 /** Arrivals held up by a busy hour still come, this much late at most. Nothing from before the shift does. */
 const lateBy = (time: number): number => Math.min(3600, LATE + time);
+/** Without the timetable a flight may come round again after this long, seconds. */
+const AGAIN = 7200;
 /** Miles between arrivals as approach control hands them over, however close together the timetable has them. */
 const SPACED = 4.5;
 /** With more departures than this waiting for a runway, approach control leaves wider gaps for them. */
@@ -58,9 +60,9 @@ export class Queue {
   take(time: number, clock: number | null, fits: (f: Flight) => boolean = () => true): Flight | null {
     const f = this.ahead(time, clock).find(fits) ?? null; if (f) this.gone.set(f, time); return f;
   }
-  /** Those still to come. With a clock, from that time of day on; either way they are back a day later. */
+  /** Those still to come. With a clock, from that time of day on, and back a day later; without one the list begins again when it has run out. */
   private ahead(time: number, clock: number | null): Flight[] {
-    const left = this.list.filter((q) => time - (this.gone.get(q) ?? -Infinity) > 72000); if (clock === null) return left.filter((q) => !q.extra);
+    const left = this.list.filter((q) => time - (this.gone.get(q) ?? -Infinity) > 72000); if (clock === null) { const real = (q: Flight) => !q.extra, since = (q: Flight) => this.gone.get(q)!; return [...left.filter(real), ...this.list.filter((q) => real(q) && this.flown(q, time) && time - since(q) > AGAIN).sort((a, b) => since(a) - since(b))]; }
     const late = this.arrivals ? lateBy(time) : LATE, wait = (f: Flight) => (((f.at - clock + late) % DAY) + DAY) % DAY; return left.sort((a, b) => wait(a) - wait(b));
   }
   /** All that fit, soonest first. */
@@ -238,9 +240,9 @@ export class Traffic {
   }
   /** Overdue, and still nowhere to park: not the one to wait for. */
   private stranded(f: Flight): boolean { return f.extra && this.until(f.at - LEAD) < -LATE_EXTRA || (((f.at - LEAD - this.real! + DAY / 2) % DAY) + DAY) % DAY < DAY / 2 && (!!this.world.plane(f.id) || !this.anywhere(airline(f.paint).area, typeOf(f.type))); }
-  /** By the timetable, nobody joins before their time, or without a gate to go to. */
+  /** Nobody joins without a gate to go to, or by the timetable before their time. */
   private due(f: Flight, early = 60): boolean {
-    if (this.real === null) return true;
+    if (this.real === null) return this.free(airline(f.paint).area, typeOf(f.type)).length > 0; // one without a gate waits its turn on the list
     const wait = (((f.at - LEAD - this.real + DAY / 2) % DAY) + DAY) % DAY - DAY / 2; return wait < early && wait > -(f.extra ? LATE_EXTRA : lateBy(this.world.time)) && this.free(airline(f.paint).area, typeOf(f.type)).length > 0;
   }
   private standFor(code: string, area: Area, type: AircraftType, fits: (stand: string) => boolean = () => true): string | null {

@@ -10,7 +10,7 @@ import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } 
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, LINES, lineOf, offLine, onLine, called } from './network.ts';
 import { willCross } from './crossing.ts';
-import { crossingAhead, type Exit, openExits, turnedOff, settleExit } from './exits.ts';
+import { crossingAhead, type Exit, openExits, turnedOff, settleExit, waitsInExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
 import { Lookout } from './lookout.ts';
 import { bank, halt, nod } from './inertia.ts';
@@ -187,8 +187,8 @@ export class World {
   kept = (block: string, id: string): string | undefined => {
     const asks = this.plane(id), down = asks?.phase === 'rollout' ? asks.touchdown ?? 0 : null;
     for (const p of this.planes) {
-      if (p.id === id || !p.exit || p.drive?.brakeFor === id) continue; // the one it has stopped behind goes first
-      if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
+      if (p.id === id || !p.exit || p.drive?.brakeFor === id || asks && p.exit === asks.exit && waitsInExit(asks)) continue; // the one it has stopped behind, or that stands in the exit it wants, goes first
+      if (down !== null && p.exit === asks!.exit && waitsInExit(p) && claimOf(p).ahead.includes(block)) return p.id; if (down !== null && (p.phase !== 'rollout' || (p.touchdown ?? 0) > down)) continue; // first on the runway, first off it
       if (!this.landing(p) || p.phase === 'final' && asks?.phase === 'taxiIn' && (asks.stood ?? 0) > 45) continue; // one landing after another would keep it waiting for good
       // one that has had to stop there keeps its way as far as the next runway: nobody new sets out across it
       const stuck = p.phase === 'rollout' && p.v < 0.5 && p.drive !== null && p.blockedBy !== null; if (asks?.phase === 'crossing' && !stuck) continue; // told to cross: it must be let off the runway

@@ -26,7 +26,7 @@ export class Autopilot {
       if (open) give(w, p, 'taxi', open.id);
     }
     const crossed = new Set<Line>();
-    for (const p of w.planes) if (can(w, p, 'cross') && p.v < 0.3) {
+    for (const p of w.planes) if (canCross(w, p)) {
       const line = lineNamed(CONNECTORS[farSide(p)!.slice(2)]!.line); // everyone who waits goes across together
       if (crossed.has(line) || this.next(line).seconds > 38 && !w.occupants(undefined, line).length) { give(w, p, 'cross'); crossed.add(line); }
     }
@@ -63,7 +63,7 @@ export class Autopilot {
     const queue = mine.filter((p) => p.phase === 'holding').sort((a, b) => a.since - b.since);
     const wakeOk = (p: Plane) => w.rolls(p).every((r) => w.time - r.at > wakeSeconds(r.plane.type.wake, p.type.wake) + 1), clear = (p: Plane) => !w.acrossFrom(p);
     const send = (p: Plane, how: 'takeoff' | 'immediate') => { give(w, p, how); this.sent.set(line, p); };
-    const crosser = w.planes.some((p) => can(w, p, 'cross') && p.v < 0.3 && p.waiting > 40 && CONNECTORS[farSide(p)!.slice(2)]!.line === line.id);
+    const crosser = w.planes.some((p) => canCross(w, p) && p.waiting > 40 && CONNECTORS[farSide(p)!.slice(2)]!.line === line.id);
     if (lined) { if (room && wakeOk(lined) && clear(lined) && seconds > (crossings(line).length ? OVER : 0) && !busy.some((q) => q !== lined)) send(lined, 'takeoff'); return; }
     const first = queue[0];
     if (!first || crosser) return;
@@ -80,4 +80,6 @@ export class Autopilot {
   }
 }
 const can = (w: World, p: Plane, id: string): boolean => commandsFor(w, p).some((c) => c.id === id);
+/** Waits to cross, and there is room for it on the other side: nobody is held up for one that could not go anyway. */
+const canCross = (w: World, p: Plane): boolean => p.v < 0.3 && can(w, p, 'cross') && !w.blocks.blocker(`n:${farSide(p)!}`, p.id);
 const toGo = (p: Plane): number => p.air!.threshold - p.air!.s;

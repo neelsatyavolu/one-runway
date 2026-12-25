@@ -1,10 +1,14 @@
 // Which ways off the runway a landing plane can still make.
 import { type RunwayEnd, CONNECTORS, direction, LINES, lineOf, onLine, STANDS } from './network.ts';
+import { claimOf } from './drive.ts';
 import type { Plane } from './plane.ts';
 import type { World } from './world.ts';
 
 /** `at`: where it leaves the centreline; `need`: the braking that takes, m/s2. */
 export interface Exit { id: string; at: number; need: number }
+
+/** Off the runway, but stopped in the exit before it could take the ground it needs there. */
+export const waitsInExit = (p: Plane): boolean => p.arrival && p.phase === 'taxiIn' && !!p.exit && claimOf(p).ahead.includes(`n:H:${p.exit}`);
 
 /** Has a landed plane begun its turn off the centreline? From here on its exit is settled. */
 export function turnedOff(p: Plane): boolean {
