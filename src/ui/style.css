@@ -134,6 +134,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .lead { stroke: var(--ink); stroke-opacity: .8; stroke-width: 1; fill: none; } .lead.under { stroke: var(--desk); stroke-opacity: .75; stroke-width: 3.5; }
 .cmds .cmd.wide { flex-basis: 100%; }
 .ended :is(.alert, .ask, .points, .radio, #labels) { display: none; }
+@media (max-height: 780px) { body:has(#screen .sheet) .top > * { visibility: hidden; } } /* the sheet reaches over the bar and would cut through its words */
 @media (pointer: coarse), (max-width: 560px) { .cmd kbd, .menu kbd { display: none; } .menu > button { grid-template-columns: 1fr auto; } } .card .close::after { content: ''; position: absolute; inset: -8px -8px -10px -14px; } /* no keys to press, and a finger to aim with */
 .mark { stroke: var(--ink); stroke-width: 2; fill: none; } .mark.soft { stroke-opacity: .65; }
 .quiet { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); min-height: 44px; padding: 0 16px; background: var(--ink); color: var(--desk); font: 600 15px/20px var(--tight); border-radius: 2px; pointer-events: auto; } .quiet:hover { background: #fff; }
