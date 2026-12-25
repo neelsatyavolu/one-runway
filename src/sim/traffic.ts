@@ -43,6 +43,8 @@ const LATE_EXTRA = 240;
 const lateBy = (time: number): number => Math.min(3600, LATE + time);
 /** Without the timetable a flight may come round again after this long, seconds. */
 const AGAIN = 7200;
+/** Without the timetable, no more planes than this are about to push back: the runway takes them no faster, and they would only fill the list. */
+const SOON = 4;
 /** Miles between arrivals as approach control hands them over, however close together the timetable has them. */
 const SPACED = 4.5;
 /** With more departures than this waiting for a runway, approach control leaves wider gaps for them. */
@@ -187,7 +189,7 @@ export class Traffic {
       const far = this.real === null && scenario.heavies >= LONG_SHIFT && (world.time < 100 || random.chance(scenario.heavies)) && world.planes.filter((p) => ['push', 'ready', 'taxiOut', 'crossing', 'holding'].includes(p.phase) && world.mustUse(p)).length < MOST_LONG ? waiting.find((p) => world.mustUse(p)) : undefined, first = far ?? waiting[0];
       // by the timetable nobody leaves before their time
       if (first && this.real !== null && this.waiting > FEW && EXTRAS.some((f) => f.id === first.id)) this.times.set(first.id, world.clock + 300); // a line has formed after all: the made-up one lets the real ones go
-      else if (first && (this.real === null || this.gap(false)! <= 40)) first.due = world.time;
+      else if (first && (this.real === null ? world.planes.filter((p) => p.phase === 'gate' && p.due < 1e8).length < SOON : this.gap(false)! <= 40)) first.due = world.time;
       const [a, b] = scenario.departures;
       this.nextReady = world.time + (this.gap(false) ?? lerp(a, b, this.progress) * random.between(0.65, 1.35) * (world.time < 120 ? 0.4 : 1));
     }
