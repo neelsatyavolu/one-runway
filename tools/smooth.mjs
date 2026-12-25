@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.on('pageerror', (e) => console.log('pageerror', e.message));
-await p.goto('http://localhost:5199/?shift=bay-breeze&test&quality=low'); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.waitForTimeout(1500);
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?shift=bay-breeze&test&quality=low`); await p.waitForFunction('window.one?.view?.renderer && window.one.game', null, { timeout: 40000 }); await p.waitForTimeout(1500);
 /** Draws n frames of 1/60 s by hand and returns the worst frame-to-frame change of speed (pixels) of the plane and its card, and the eye's (metres). */
 const run = (n) => p.evaluate(`((n)=>{const g=one.game,v=one.view,id=g.selected,out=[];for(let i=0;i<n;i++){g.tick(1/60);v.draw(g,1/60);const s=v.spot(id),f=v.fleet.crafts.get(id)?.group,e=v.camera.position,k=v.cameras.kept;if(!s||!f)break;
   const q=f.position.clone().project(v.camera);out.push([(q.x*.5+.5)*innerWidth,(.5-q.y*.5)*innerHeight,s.x,s.y,e.x,e.y,e.z,f.rotation.y])}

@@ -24,7 +24,7 @@ export class Board {
   private readonly fold = h('button.fold', { type: 'button' }); private readonly body = h('div.rows');
   private readonly groups: Record<Group, { root: HTMLElement; rows: HTMLElement; count: HTMLElement }>;
   private readonly strips = new Map<string, Strip>();
-  private readonly game: Game; 
+  private readonly game: Game; private tight = false;
   constructor(game: Game, view: View, folded: boolean, kept: (folded: boolean) => void) {
     this.game = game; this.view = view; this.folded = folded;
     const make = (g: Group) => { const count = h('span.code'), rows = h('div'), root = h('div', { className: `group ${g}` }, h('h2', {}, NAMES[g], count), rows); this.body.append(root); return { root, rows, count }; };
@@ -49,6 +49,9 @@ export class Board {
       lists[g].forEach((p, i) => { seen.add(p.id); const s = this.strips.get(p.id) ?? this.make(p); this.write(s, p, hot); if (box.rows.children[i] !== s.root) box.rows.insertBefore(s.root, box.rows.children[i] ?? null); });
     }
     for (const [id, s] of this.strips) if (!seen.has(id)) { s.root.remove(); this.strips.delete(id); }
+    // more planes than fit get a line each instead of two
+    const others = this.folded ? 0 : lists.in.length + lists.out.length, tall = 100 + (lists.need.length + others) * 46, room = innerHeight - 72 - (document.querySelector<HTMLElement>('.ribbon')?.offsetHeight ?? 80);
+    if (!this.tight && tall > room || this.tight && tall < room - 92) { this.tight = !this.tight; cls(this.root, 'tight', this.tight); }
     const more = lists.in.length + lists.out.length;
     text(this.fold, !list.length ? 'No planes moving' : this.folded ? `Show all planes (${more + lists.need.length})` : 'Fold list'); this.fold.setAttribute('aria-expanded', String(!this.folded));
   }

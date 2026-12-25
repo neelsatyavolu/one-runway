@@ -6,9 +6,11 @@ import type { View } from '../view.ts';
 import { choose } from './choose.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
-import { type Box, type Label, clearOf, holds, nearestOn, onEdge, placeLabels } from './layout.ts';
+import { type Box, type Label, clearOf, holds, leadOf, nearestOn, onEdge, placeLabels } from './layout.ts';
 
 interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; speed: HTMLElement; w: number; key: string; dx: number; dy: number; at: number }
+/** A tag that cannot slide to its new place fades in there. */
+const FADE = [{ opacity: 0 }, { opacity: 1 }];
 const NS = 'http://www.w3.org/2000/svg';
 const line = (name: string) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', name); return p; };
 
@@ -55,15 +57,15 @@ export class Tags {
     const shown = new Set(placed.map((q) => q.id));
     const goals = placed.map((q) => ({ id: q.id, x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 })); // one on its way keeps clear of where the others will be
     for (const q of placed) {
-      const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; if (t.root.hidden) t.root.hidden = false;
+      const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; if (t.root.hidden) { t.root.hidden = false; t.root.animate(FADE, 220); }
       // it keeps its place beside the plane, and slides over when it has to change sides
       const k = now - t.at > 250 ? 1 : 1 - Math.exp(-(now - t.at) / 90); t.at = now; t.dx += (q.x - s.x - t.dx) * k; t.dy += (q.y - s.y - t.dy) * k; 
       const to = { x: q.x, y: q.y }, at = { x: s.x + t.dx, y: s.y + t.dy }, meets = (b: Box) => at.x < b.x + b.w && b.x < at.x + t.w && at.y < b.y + b.h && b.y < at.y + 24;
       // never through the card, a panel or the edge on the way
-      if (at.x < free.x || at.y < free.y || at.x + t.w > free.x + free.w || at.y + 24 > free.y + free.h || taken.some(meets) || drawn.some(meets) || goals.some((b) => b.id !== q.id && meets(b))) { t.dx = to.x - s.x; t.dy = to.y - s.y; } else { q.x = at.x; q.y = at.y; }
+      if (at.x < free.x || at.y < free.y || at.x + t.w > free.x + free.w || at.y + 24 > free.y + free.h || taken.some(meets) || drawn.some(meets) || goals.some((b) => b.id !== q.id && meets(b))) { if (Math.hypot(to.x - at.x, to.y - at.y) > 14) t.root.animate(FADE, 220); t.dx = to.x - s.x; t.dy = to.y - s.y; } else { q.x = at.x; q.y = at.y; }
       drawn.push({ x: q.x, y: q.y, w: t.w, h: 24 });
       t.root.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`;
-      const x = Math.min(q.x + t.w - 6, Math.max(q.x + 6, s.x)), y = q.y > s.y ? q.y : q.y + 24;
+      const [x, y] = leadOf({ x: q.x, y: q.y, w: t.w, h: 24 }, s.x, s.y);
       path += `M${x.toFixed(1)} ${y.toFixed(1)}L${s.x.toFixed(1)} ${s.y.toFixed(1)}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0`; // ending in a dot on the plane
     }
     const c = card && chosen ? this.view.spot(chosen) : null;

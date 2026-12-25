@@ -40,22 +40,38 @@ export function placeCard(plane: { x: number; y: number; r: number }, size: { w:
 
 export interface Label { id: string; x: number; y: number; w: number; h: number; lift: number }
 export interface Placed { id: string; x: number; y: number; spot: number }
-const AROUND: readonly Dot[] = [[0, 0], [0.62, -0.1], [-0.62, -0.1], [0, -1.15], [0.8, -1.15], [-0.8, -1.15], [0, -2.3], [0.9, -2.3], [-0.9, -2.3], [0, -3.45], [1.1, -3.45], [-1.1, -3.45], [0, 2.6], [0.8, 2.6], [-0.8, 2.6]];
-/** Places labels in order of importance over their planes. Each tries the place it had last time first. x and y are the middle top. */
+/** Places round a plane, in the order they are liked: how far the tag's middle is off to the side in tag widths, and how many rows above (or, below 0, under) the nearest. */
+const AROUND: readonly Dot[] = [[0, 0], [0.42, 0], [-0.42, 0], [0.62, -0.75], [-0.62, -0.75], [0, 1], [0.6, 1], [-0.6, 1], [0, -1.9], [0.45, -1.9], [-0.45, -1.9], [0.95, 0], [-0.95, 0], [0, 2], [0.8, 2], [-0.8, 2], [0.95, -1.9], [-0.95, -1.9], [0, -2.9], [0.7, -2.9], [-0.7, -2.9], [0, 3], [1.1, 3], [-1.1, 3], [1.5, 1], [-1.5, 1]];
+type Lead = readonly [number, number, number, number];
+/** Where the line from a tag to its plane begins and ends. */
+export const leadOf = (b: Box, x: number, y: number): Lead => [clamp(x, b.x + 6, b.x + b.w - 6), y < b.y ? b.y : y > b.y + b.h ? b.y + b.h : y, x, y];
+const turnOf = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+const meet = (a: Lead, b: Lead): boolean => turnOf(a[0], a[1], a[2], a[3], b[0], b[1]) * turnOf(a[0], a[1], a[2], a[3], b[2], b[3]) < 0 && turnOf(b[0], b[1], b[2], b[3], a[0], a[1]) * turnOf(b[0], b[1], b[2], b[3], a[2], a[3]) < 0;
+const under = (b: Box, l: Lead): boolean => Math.max(l[0], l[2]) > b.x && Math.min(l[0], l[2]) < b.x + b.w && Math.max(l[1], l[3]) > b.y && Math.min(l[1], l[3]) < b.y + b.h && (meet([b.x, b.y, b.x + b.w, b.y + b.h], l) || meet([b.x, b.y + b.h, b.x + b.w, b.y], l));
+/** What a place costs, in pixels of line: lying on another plane, a line that runs under a tag, two lines that cross. A tag moves only for a gain of STAY. */
+const ON_PLANE = 80, UNDER = 70, CROSS = 45, STAY = 30;
+/** Places labels in order of importance beside their planes, on short lines that keep clear of the other tags, lines and planes. x and y are the plane. */
 export function placeLabels(list: readonly Label[], free: Box, taken: readonly Box[], last: ReadonlyMap<string, number>): Placed[] {
-  const used: Box[] = [...taken], out: Placed[] = [];
-  for (const l of list) {
-    const before = last.get(l.id), order = before === undefined ? AROUND.map((_, i) => i) : [before, ...AROUND.map((_, i) => i).filter((i) => i !== before)];
-    let done: Placed | null = null;
-    for (const i of order) {
-      const [ax, ay] = AROUND[i]!, b: Box = { x: l.x + ax * l.w - l.w / 2, y: l.y - l.lift - l.h + ay * (l.h + 3), w: l.w, h: l.h };
+  const boxes = new Map<string, { box: Box; lead: Lead; spot: number }>();
+  const best = (l: Label): { box: Box; lead: Lead; spot: number } | null => {
+    const before = boxes.get(l.id)?.spot ?? last.get(l.id); let found: { box: Box; lead: Lead; spot: number } | null = null, least = Infinity;
+    for (let i = 0; i < AROUND.length; i++) {
+      const [ax, up] = AROUND[i]!, b: Box = { x: l.x + ax * l.w - l.w / 2, y: up <= -1.5 ? l.y + l.lift * 0.8 + (-up - 1.9) * (l.h + 3) : l.y - l.lift - l.h - up * (l.h + 3), w: l.w, h: l.h };
       if (b.x < free.x || b.x + b.w > free.x + free.w || b.y < free.y || b.y + b.h > free.y + free.h) continue;
-      if (used.some((u) => shared({ x: u.x - 3, y: u.y - 2, w: u.w + 6, h: u.h + 4 }, b) > 0)) continue;
-      used.push(b); done = { id: l.id, x: b.x, y: b.y, spot: i }; break;
+      const lead = leadOf(b, l.x, l.y); let cost = Math.hypot(lead[2] - lead[0], lead[3] - lead[1]) + i * 0.8 - (i === before ? STAY : 0); if (cost >= least) continue;
+      const near = { x: b.x - 3, y: b.y - 2, w: b.w + 6, h: b.h + 4 };
+      if (taken.some((u) => shared(u, near) > 0)) continue;
+      let clear = true;
+      for (const [id, o] of boxes) { if (id === l.id) continue; if (shared(o.box, near) > 0) { clear = false; break; } if (under(o.box, lead)) cost += UNDER; if (under(b, o.lead)) cost += UNDER; if (meet(lead, o.lead)) cost += CROSS; }
+      if (!clear || cost >= least) continue;
+      for (const o of list) if (holds(near, o.x, o.y)) cost += o === l ? ON_PLANE * 2 : ON_PLANE;
+      if (cost < least) { least = cost; found = { box: b, lead, spot: i }; }
     }
-    if (done) out.push(done);
-  }
-  return out;
+    return found;
+  };
+  // once in order of importance, and once more now that every tag knows where the others are
+  for (let round = 0; round < 2; round++) for (const l of list) { const at = best(l); if (at) boxes.set(l.id, at); }
+  return list.flatMap((l) => { const b = boxes.get(l.id); return b ? [{ id: l.id, x: b.box.x, y: b.box.y, spot: b.spot }] : []; });
 }
 
 /** Moves a box up or down until it is clear of the others, nearest place first. Null when nothing is free. */

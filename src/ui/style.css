@@ -39,7 +39,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .mine div { display: flex; align-items: center; gap: 4px; font-size: 14px; padding-left: 8px; } .mine div span:first-child { flex: 1; } .mine .none { color: var(--ink-soft); padding: 0 8px; }
 
 /* the list of planes */
-.board { position: absolute; left: 12px; top: 60px; width: var(--strip-w); max-height: calc(100% - 152px); display: flex; flex-direction: column; }
+.board { position: absolute; left: 12px; top: 60px; width: var(--strip-w); max-height: calc(100% - 72px - var(--rib, 80px)); display: flex; flex-direction: column; }
 .board .rows { overflow-y: auto; scrollbar-width: none; pointer-events: auto; }
 .board h2 { margin: 0; padding: 5px 12px; font: 600 14px/18px var(--tight); color: var(--ink-soft); background: var(--desk); display: flex; justify-content: space-between; }
 .board .group + .group { margin-top: 6px; }
@@ -59,6 +59,10 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .strip.wants .state { color: var(--ink); font-weight: 600; }
 .strip .side { font-size: 12px; color: var(--ink-soft); text-align: right; line-height: 17px; }
 .strip.cleared .side { color: var(--clear); }
+.board.tight .group:not(.need) .strip { height: 26px; grid-template-columns: 78px minmax(0, 1fr) auto auto; column-gap: 6px; align-items: baseline; line-height: 26px; padding-right: 10px; } .board.tight .group:not(.need) .strip.dep { padding-right: 16px; }
+.board.tight .group:not(.need) .strip > * { line-height: 26px; } .board.tight .group:not(.need) .strip > .state { order: 1; font-size: 13px; } .board.tight .group:not(.need) .strip > .side { order: 2; } .board.tight .group:not(.need) .strip > .num { order: 3; font-size: 12px; font-variation-settings: 'wdth' 75; }
+.board.tight .group:not(.need) small, .board.tight .group:not(.need) .strip:not(.cleared) .side, .board.tight .group:not(.need) .strip.dep .side { display: none; } .board.tight .group:not(.need) .strip.cleared .num { color: var(--clear); }
+@media (max-width: 1100px) { .board.tight .group:not(.need) .strip .side { display: none; } }
 .strip.bad { background-image: repeating-linear-gradient(135deg, #ff8a7333 0 5px, transparent 5px 11px); }
 .strip.bad .state { color: var(--conflict); }
 
