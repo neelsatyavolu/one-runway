@@ -5,7 +5,7 @@ export interface Box { x: number; y: number; w: number; h: number }
 export type Dot = readonly [number, number];
 export type Side = 'right' | 'left' | 'below' | 'above';
 
-const shared = (a: Box, b: Box): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+export const shared = (a: Box, b: Box): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 export const holds = (b: Box, x: number, y: number): boolean => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 export const within = (free: Box, b: Box): Box => ({ ...b, x: clamp(b.x, free.x, Math.max(free.x, free.x + free.w - b.w)), y: clamp(b.y, free.y, Math.max(free.y, free.y + free.h - b.h)) });
 

@@ -10,7 +10,7 @@ import { settle } from './choose.ts';
 import { askOf } from './asks.ts';
 import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
-import { type Box, type Dot, covered, dotted, holds, nearestOn, onEdge, placeCard, type Side, within } from './layout.ts';
+import { type Box, type Dot, covered, dotted, holds, nearestOn, onEdge, placeCard, shared, type Side, within } from './layout.ts';
 
 const STANDING: ReadonlySet<string> = new Set(['gate', 'parked', 'ready', 'roll', 'rollout']); // the last two already show it
 
@@ -18,6 +18,8 @@ const STANDING: ReadonlySet<string> = new Set(['gate', 'parked', 'ready', 'roll'
 const AT_GATE: ReadonlySet<string> = new Set(['gate', 'parked', 'push', 'taxiIn', 'climb']);
 /** Milliseconds between looks for a better place. */
 const LOOK = 200;
+/** Share of the card that may lie over another panel, such as a line on the radio, before it moves out of the way. */
+const CLIPPED = 0.1;
 /** Milliseconds in which a card just opened goes straight to its place: the camera may only now be setting off. */
 const SETTLE = 120;
 export class Card {
@@ -100,7 +102,7 @@ export class Card {
     const kept = this.rest && { ...this.rest, ...this.size };
     // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it
     const fits = kept && kept.x + kept.w <= free.x + free.w && kept.y + kept.h <= free.y + free.h && kept.x >= free.x
-      && !taken.some((b) => kept.x < b.x + b.w && b.x < kept.x + kept.w && kept.y < b.y + b.h && b.y < kept.y + kept.h);
+      && taken.reduce((n, b) => n + shared(kept, b), 0) < kept.w * kept.h * CLIPPED;
     if (kept && this.over && this.shown === `${seen}${this.menuKey}`) this.rest = within(free, kept);
     else if (!kept || !fits || this.shown !== `${seen}${this.menuKey}` || now - this.looked > LOOK) {
       this.looked = now; const dots = this.lines.flatMap((l) => dotted(this.view.onScreen(l), free)), to = this.want(s, seen, free, taken, dots), under = kept ? covered(kept, dots) : 0, r = s ? Math.min(190, s.size * 0.55) : 0;
