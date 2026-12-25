@@ -58,7 +58,7 @@ export function paused(settings: Settings, change: (s: Partial<Settings>) => voi
   box().replaceChildren(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p.kept', {}, putAway ? 'Your shift is saved. Close the page if you like, and continue it another day.' : 'Nothing moves until you are back.'),
     h('ul.moments', {}, ...keys.map(([k, t]) => h('li', {}, h('span.code', {}, k), t))),
     h('div.settings', {}, ...settingRows(settings, change)), h('div.row', { style: 'margin-top:16px' }, b, putAway ? h('button.cmd', { type: 'button', onclick: putAway }, 'Save and leave') : null, h('button.cmd', { type: 'button', onclick: restart }, 'Restart shift'), h('button.cmd', { type: 'button', onclick: leave }, 'End shift')))));
-  b.focus();
+  b.focus({ preventScroll: true });
 }
 
 /** Some private windows keep nothing. */
@@ -103,7 +103,7 @@ function unrolled(w: World, replay: ((at: number) => void) | null): HTMLCanvasEl
 export function sheet(name: string, body: string, close: () => void): void {
   const b = h('button.cmd.main', { type: 'button', onclick: close }, 'Close');
   box().append(h('div.paused', {}, h('div.sheet', { role: 'dialog', 'aria-label': name }, h('h2', {}, name), h('pre', {}, body), b)));
-  b.focus();
+  b.focus({ preventScroll: true });
 }
 export function loading(done: number, what: string): void {
   let e = document.querySelector<HTMLElement>('.loading');
