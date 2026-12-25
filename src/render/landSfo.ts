@@ -25,21 +25,21 @@ export const PAVED = /* glsl */ `      vec2 s = p / 7.62, cell = floor(s); vec3 
         { vec2 bigger = floor(p / vec2(22.86, 15.24)); concrete = mix(concrete, concrete * vec3(.89, .89, .9), step(.955, hash12(bigger + 31.)) * shown(20.)); }
         concrete *= 1. - .5 * max(stripe(p.x + .04, 7.62, 0., .08), stripe(p.y + .04, 7.62, 0., .08));
         concrete *= 1. - .22 * smoothstep(.62, .86, texture2D(uNoise, p / 11. + n3).b * .7 + texture2D(uNoise, p / 47.).b * .42);
-        concrete *= 1. - .34 * exp(-pow(gate / 1.6, 2.)) * smoothstep(.35, .7, texture2D(uNoise, p / 9.).b + .2);
+        if (gate < 5.) concrete *= 1. - .34 * exp(-pow(gate / 1.6, 2.)) * smoothstep(.35, .7, texture2D(uNoise, p / 9.).b + .2);
         concrete *= 1. - .2 * exp(-pow(taxi / 3.2, 2.)); // the lanes between the piers are dark with rubber
         { float wash = texture2D(uNoise, p / 173.).g * .55 + texture2D(uNoise, p.yx / 71. + .3).r * .45; concrete *= 1. + (wash - .5) * .34; } // weathered in broad soft clouds, not slab by slab
-        float scuff = texture2D(uNoise, p / 5.3).r * .6 + texture2D(uNoise, p.yx / 1.9).b * .5;
-        concrete *= 1. - .3 * exp(-pow((gate - 2.85) / .5, 2.)) * smoothstep(.3, .75, scuff) - .16 * exp(-pow(gate / .35, 2.)) * smoothstep(.35, .7, scuff);
+        if (gate < 5.) { float scuff = texture2D(uNoise, p / 5.3).r * .6 + texture2D(uNoise, p.yx / 1.9).b * .5; // further from the lines there is nothing of either
+        concrete *= 1. - .3 * exp(-pow((gate - 2.85) / .5, 2.)) * smoothstep(.3, .75, scuff) - .16 * exp(-pow(gate / .35, 2.)) * smoothstep(.35, .7, scuff); }
         // the crushable beds past the runway ends: pale blocks, with none of a ramp's oil and rubber
-        { float bed = smoothstep(1.3, 1.37, tone); vec2 b = p / 2.44; vec3 block = vec3(.41, .405, .385) * (1. + (hash12(floor(b)) - .5) * .07 * shown(3.) + n2 * .08) * mix(1., gGrain.g, .35) * (1. - .16 * max(stripe(p.x, 2.44, 0., .05), stripe(p.y, 2.44, 0., .05)) * shown(.6)); concrete = mix(concrete, block, bed); if (bed > .5) gate = 99.; }
-        float drip = (gate > 90. ? 0. : 1.) * smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4));
+        if (tone > 1.3) { float bed = smoothstep(1.3, 1.37, tone); vec2 b = p / 2.44; vec3 block = vec3(.41, .405, .385) * (1. + (hash12(floor(b)) - .5) * .07 * shown(3.) + n2 * .08) * mix(1., gGrain.g, .35) * (1. - .16 * max(stripe(p.x, 2.44, 0., .05), stripe(p.y, 2.44, 0., .05)) * shown(.6)); concrete = mix(concrete, block, bed); if (bed > .5) gate = 99.; }
+        if (gate < 90. && shown(.4) > 0.) { float drip = smoothstep(.74, .84, texture2D(uNoise, p / 2.3).b * .62 + texture2D(uNoise, p / .7 + .4).r * .38 + .16 * exp(-pow(gate / 5., 2.))); concrete = mix(concrete, vec3(.075, .07, .062), drip * .5 * shown(.4)); }
       }
       if (ramp < 1.) {
         asphalt = vec3(.142, .143, .14) * (1. + n2 * .2 + n3 * .3) * gGrain.r * mix(tone * sqrt(max(tone, 1.)), 1., runway);
         asphalt *= 1. + (hash12(floor(p / vec2(61., 61.)) + 5.) - .5) * .12; // relaid piece by piece
         asphalt *= 1. - .3 * stripe(p.y + 2., 7.62, 0., .06) * shown(1.);
-        vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
-        asphalt *= 1. - step(.72, hash12(vec2(bit, cr.y + 40.))) * (1. - smoothstep(.02, .05 + fwidth(p.x), abs(cr.x - where))) * .38 * shown(.5);
+        if (shown(.5) > 0.) { vec2 cr = vec2(p.x + (texture2D(uNoise, p.yy / vec2(23., 57.) + .3).r - .5) * 1.6, floor((p.y + 2.) / 7.62)); float bit = floor(cr.x / 13.), where = (bit + .2 + .6 * hash12(vec2(bit, cr.y))) * 13.;
+        asphalt *= 1. - step(.72, hash12(vec2(bit, cr.y + 40.))) * (1. - smoothstep(.02, .05 + fwidth(p.x), abs(cr.x - where))) * .38 * shown(.5); }
         asphalt *= 1. - .22 * exp(-pow(taxi / 3., 2.));
         if (leaf > 0.) { float scuff = texture2D(uNoise, p / 7.9).b * .6 + texture2D(uNoise, p / 1.3).r * .4; asphalt = mix(asphalt, mix(vec3(.077, .147, .088) * (1. + n2 * .3) * gGrain.r, asphalt, mix(smoothstep(.55, .85, scuff), .18, smoothstep(.1, .6, wide)) * .6), leaf); }
       }

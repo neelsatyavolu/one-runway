@@ -22,10 +22,11 @@ export const ATL_COLOR = /* glsl */ `
     if (inNear > 0.) c = mix(c, textureGrad(uNear, un, dx / uNearR.zw, dy / uNearR.zw).rgb, inNear);
     // what the picture shows as a soft green or a soft brown, close up: tufts, and strips left by the mower
     float light = dot(c, vec3(.3, .5, .2)), green = smoothstep(.0, .03, c.g - max(c.r * .96, c.b)), dry = smoothstep(.012, .05, min(c.r, c.g) - c.b), grass = max(green, dry) * (1. - smoothstep(.26, .36, light)), near = shown(.25);
-    float tuft = texture2D(uNoise, p / .8).r * .6 + texture2D(uNoise, p.yx / 4.7).b * .4, clump = texture2D(uNoise, p / 11.).b * .6 + texture2D(uNoise, p.yx / 41.).g * .4;
+    float tuft = 0., clump = 0., mown = 0.; // looked up only where they are seen
+    if (grass * near > 0.) { tuft = texture2D(uNoise, p / .8).r * .6 + texture2D(uNoise, p.yx / 4.7).b * .4; clump = texture2D(uNoise, p / 11.).b * .6 + texture2D(uNoise, p.yx / 41.).g * .4; }
     vec3 eye = vWorld - cameraPosition; float low = 1. - smoothstep(.05, .3, -eye.y / length(eye)); // woods seen aslant hide the roofs and roads between them
     c = mix(c, vec3(.026, .04, .018), (1. - inNear) * .62 * low * smoothstep(2500., 6000., length(eye)));
-    float mown = texture2D(uNoise, vec2(p.x / 61., p.y / 1.9)).r * .5 + texture2D(uNoise, vec2(p.x / 23., p.y / .7) + .4).g * .3 + texture2D(uNoise, p / 7.3).b * .2 - .5; // the mower goes along the runways, and leaves lines
+    if (grass * shown(5.) > 0.) mown = texture2D(uNoise, vec2(p.x / 61., p.y / 1.9)).r * .5 + texture2D(uNoise, vec2(p.x / 23., p.y / .7) + .4).g * .3 + texture2D(uNoise, p / 7.3).b * .2 - .5; // the mower goes along the runways, and leaves lines
     c = mix(c, vec3(light) * mix(vec3(1.1, .98, .58), vec3(.94, 1.03, .56), green) * 1.02, grass * .85); // the photograph is of a dry autumn; summer's grass is greener
     c *= 1. + grass * mown * (.8 * shown(.7) + .3 * shown(5.));
     c *= 1. + n1 * .3 * shown(.12) + n2 * .16; c *= mix(1., gGrain.b, .8);
