@@ -7,7 +7,7 @@ import { Builder, type RGB, outset } from './solids.ts';
 
 /** `pier`: it stands over the water. */
 /** A block with `d` stands here only as an outline: San Francisco has a finer model of it (structures.ts). */
-export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number; pier?: 1; d?: 1 }[]; trees: number[]; piers: number[][]; grove?: number[]; wood?: number[]; stores?: number[]; banks?: number[][] }
+export interface Things { buildings: { p: number[]; h: number; y: number; c: [number, number, number]; k: number; pier?: 1; d?: 1 }[]; trees: number[]; piers: number[][]; grove?: number[]; wood?: number[]; drives?: { p: number[] }[]; stores?: number[]; banks?: number[][] }
 
 const lin = (v: number) => Math.pow(v / 255, 2.2);
 const WALLS: readonly RGB[] = [[0.62, 0.58, 0.5], [0.52, 0.47, 0.4], [0.7, 0.68, 0.63], [0.45, 0.42, 0.38], [0.58, 0.5, 0.42], [0.36, 0.36, 0.37]];

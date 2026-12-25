@@ -145,7 +145,7 @@ export class Airport implements View {
     await rest(); const lotsIn = carParks(lots, height, quality === 'low' ? 0.4 : 1);
     await rest(); a.bridges = new JetBridges(); await rest(); a.service = new Service();
     a.height = height; a.ground = kept; a.scene.add(mesh, lotsIn.ground);
-    await rest(); a.scene.add(cityMesh(things, close, wide, quality === 'low'), streets(lanes, height));
+    await rest(); a.scene.add(cityMesh(things, close, wide, quality === 'low'), streets(lanes, height), ...(mapped.drives ? [streets(mapped.drives.map((d) => d.p), height, 4.4, 4)] : []));
     await rest(); a.scene.add('group' in built ? built.group : built.mesh, built.tower, a.bridges.group, a.routes.group, a.service.group, mastMesh(), approachFrames(), apron(), ...marks(max)); if (paint) { a.paint = new FieldPaint(paint); a.scene.add(a.paint.mesh); }
     await rest(); const { piers, boats } = harbour(things.piers, share(0.4, 1), dryGround(height, things.buildings)); a.scene.add(piers);
     const outer = (x: number, z: number) => (x > 1330 && z > 215 && z < 420), clear = offRoads(roads, outer, 2), walls = dryGround(() => -9, things.buildings);

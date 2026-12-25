@@ -16,7 +16,7 @@ export const TABLES: readonly { file: string; key: string; columns: readonly Col
 ];
 /** Lists of things that each have an outline or a line under `p`: all of them laid end to end. A list without `key` is made of the lines themselves. */
 export const OUTLINES: readonly { file: string; key?: string; bare?: boolean; columns: readonly Column[] }[] = [
-  { file: 'things', key: 'buildings', columns: [at(10), at(10)] }, { file: 'homes', key: 'blocks', columns: [at(10), at(10)] }, { file: 'lots', key: 'lots', columns: [at(10), at(10)] },
+  { file: 'things', key: 'buildings', columns: [at(10), at(10)] }, { file: 'things', key: 'drives', columns: [at(1), at(1)] }, { file: 'homes', key: 'blocks', columns: [at(10), at(10)] }, { file: 'lots', key: 'lots', columns: [at(10), at(10)] },
   { file: 'roads', columns: [at(10), at(10), at(100)] }, { file: 'streets', bare: true, columns: [at(1), at(1)] },
 ];
 const PLANES = 3;

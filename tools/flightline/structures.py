@@ -39,7 +39,7 @@ def there(p): p = np.asarray(p, float).reshape(-1, 3); q = ours(p[:, [0, 2]]); r
 stalls = json.load(open(BUILT + '/vectors.json'))['parking_stalls']; BAYS = there([s['pos'] for s in stalls]) if stalls else np.zeros((0, 3))
 
 # ---- the roofs' pictures, half size, on one sheet
-BRIDGES = '' if ATL else '1-3 1-4 2-2 2-3 2-4 3-2 3-3 3-4'  # the raised roads round the terminals
+BRIDGES = '2-3 3-3 4-3 5-3' if ATL else '1-3 1-4 2-2 2-3 2-4 3-2 3-3 3-4'  # the raised roads round the terminals
 SKIP = ('ring', 'pylons'); files = [f for f in sorted(glob.glob(BUILT + '/buildings/*.glb')) if not os.path.basename(f).startswith(SKIP)] + [f'{BUILT}/bridges/{n}.glb' for n in BRIDGES.split()]
 docs = {f: load(f) for f in files}; sheet, spots, x, y, tall = Image.new('RGB', (4096, 4096)), {}, 0, 0, 0
 for f in sorted(files, key=lambda f: -docs[f][2][0].size[1] if docs[f][2] else 0):
@@ -95,7 +95,7 @@ for f in files:
                 assert abs(uv).max() < 32767, (name, m, abs(uv).max() / 32)
             size = np.digitize(-wide, [-s for s in SIZES]) if group != 2 else np.zeros(k, int)
             if '/bridges/' in f:
-                own = road(pos, part, k); own |= (m in ('metal_white', 'facade_glass', 'roof_metal')) & (np.bincount(part, RAILS.query(pos[:, [0, 2]])[0], k) / np.bincount(part, minlength=k) > 5); mid[~own] = 1e6; print(name, m, int(own[part[ix[:, 0]]].sum()), 'of', len(ix), 'triangles')
+                own = np.ones(k, bool) if ATL else road(pos, part, k); own |= (m in ('metal_white', 'facade_glass', 'roof_metal')) & (np.bincount(part, RAILS.query(pos[:, [0, 2]])[0], k) / np.bincount(part, minlength=k) > 5); mid[~own] = 1e6; print(name, m, int(own[part[ix[:, 0]]].sum()), 'of', len(ix), 'triangles')
             if name == 'streets': size = np.minimum(size, 2); mid[shapely.distance(OVERHEAD, shapely.points(mid[:, [0, 2]])) > 0] = 1e6
             if name not in ('equipment', 'streets') and '/bridges/' not in f:
                 tri = pos[ix[size[part[ix[:, 0]]] == 0]]; n = np.ceil(np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) * 1.5).astype(int) + 1; t = np.repeat(np.arange(len(tri)), n); r = np.sqrt(DICE.random(len(t))); w = DICE.random(len(t))
