@@ -10,7 +10,9 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import type { Box } from './layout.ts';
 import { MiniMap } from './minimap.ts';
+import { KT } from '../sim/aircraft.ts';
 import { LINES } from '../sim/network.ts';
+import { kindOf, outlook } from '../sim/weather.ts';
 import type { Fit } from '../sim/forecast.ts';
 import { rankOf } from './rank.ts';
 import { Ribbon } from './ribbon.ts';
@@ -55,8 +57,7 @@ export class Hud {
     this.top = h('div.top', {}, this.clock, this.runway, this.weather, h('span.grow'), this.views.root, h('span.tools', {}, this.speed, sound, this.pauseButton), this.calls, this.run, this.score);
     this.root.replaceChildren(this.board.root, this.asks.root, this.points, this.radio, this.mini.root, this.card.root, this.top, this.alert, this.quiet, this.strip);
     this.strip.append(this.stripFold, this.ribbon.canvas); this.stripFold.onclick = () => this.foldStrip(!this.ribbon.folded); this.foldStrip(!store.settings().strip);
-    const s = game.world.scenario;
-    this.weather.append(s.fog > 0.5 ? 'Fog' : s.cloud > 0.7 ? 'Overcast' : s.cloud > 0.3 ? 'Some cloud' : 'Clear', h('span.more', {}, `, wind ${game.world.end.slice(0, 2)}0° ${s.wind} kt`));
+    this.weather.append(this.sky, this.wind, this.soon);
     this.root.hidden = this.labels.hidden = game.demo !== null;
   }
 
@@ -110,6 +111,14 @@ export class Hud {
     this.game.select(list[(list.findIndex((p) => p.id === this.game.selected) + 1) % list.length]!.id);
   }
 
+  private readonly sky = h('span', {}); private readonly wind = h('span.more', {}); private readonly soon = h('span.soon', {}); private lastSky = -1;
+  /** What the sky is doing, and what it will do next. */
+  private drawSky(): void {
+    const w = this.game.world, m = Math.floor(w.clock / 30); if (m === this.lastSky) return; this.lastSky = m;
+    const kind = kindOf(w.sky), name = kind[0]!.toUpperCase() + kind.slice(1), next = outlook(w), wind = `wind ${w.end.slice(0, 2)}0° ${Math.max(0, Math.round(w.headwind / KT))} kt`;
+    text(this.sky, name); text(this.wind, `, ${wind}`); text(this.soon, next ?? ''); this.weather.title = `${name}, ${wind}${next ? `. ${next}` : ''}`;
+  }
+
   private lastStrip = 0; private stripFor: string | null = null; private fit: Fit | null = null;
   draw(now: number): void {
     const g = this.game, w = g.world;
@@ -119,7 +128,7 @@ export class Hud {
     const lives = w.scenario.lives, n = w.stats.conflicts; this.calls.hidden = !lives; if (lives) { text(this.calls, innerWidth <= 560 ? `${n}/${lives}` : `${n}/${lives} close calls`); this.calls.title = `The shift ends at ${lives} close calls`; cls(this.calls, 'last', n >= lives - 1); }
     text(this.score, String(Math.round(w.score))); text(this.runway, `Rwy ${[...w.flow.arrive].sort().join(' ')}`); if (LINES.length > 1) this.runway.title = `Landing on ${w.flow.arrive.join(' and ')}, taking off from ${w.flow.depart.join(', ')}`; text(this.speed, `${g.speed}×`);
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
-    if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.measure(); }
+    if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.measure(); }
     this.rising.draw(now);
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
     // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame
@@ -164,8 +173,8 @@ export class Hud {
     for (; this.seenEvents < events.length; this.seenEvents++) {
       const e = events[this.seenEvents]!;
       if (e.kind === 'landed' || e.kind === 'departed') { const n = store.moved(), r = rankOf(n); if (n > 1 && r.name !== rankOf(n - 1).name) this.tell(`You are now ${/^[AEIOU]/.test(r.name) ? 'an' : 'a'} ${r.name.toLowerCase()}`, 0, 9000); }
-      if (!e.points && !['switch', 'request', 'hour'].includes(e.kind)) continue;
-      this.tell(e.text, e.points, e.kind === 'hour' ? 9000 : e.points < 0 ? 6000 : 3500);
+      if (!e.points && !['switch', 'request', 'hour', 'sky'].includes(e.kind)) continue;
+      this.tell(e.text, e.points, e.kind === 'hour' || e.kind === 'sky' ? 9000 : e.points < 0 ? 6000 : 3500);
     }
   }
   private tell(words: string, points: number, stay: number): void {

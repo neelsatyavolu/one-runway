@@ -6,7 +6,7 @@ import { AIRLINES, type Area, type Line } from './airlines.ts';
 import { NM, typeOf, isHeavy } from './aircraft.ts';
 import { LEFT, comeInAt, flown, waysOf } from './approach.ts';
 import { reaches } from './exits.ts';
-import { lineOf, onLine, type RunwayEnd, STANDS } from './network.ts';
+import { LINES, lineOf, onLine, type RunwayEnd, STANDS } from './network.ts';
 import type { Plane } from './plane.ts';
 import { clamp, lerp } from './geom.ts';
 import { before, BRING, makesRoom, unseen } from './tow.ts';
@@ -180,7 +180,7 @@ export class Traffic {
       this.nextReady = world.time + (this.gap(false) ?? lerp(a, b, this.progress) * random.between(0.65, 1.35) * (world.time < 120 ? 0.4 : 1));
     }
     if (world.time >= this.nextArrival && !this.paused) {
-      const { arrive } = world.flow, pairs = arrive.length > 1, first = pairs ? random.pick(arrive) : arrive[0]!;
+      const { arrive } = world.flow, pairs = arrive.length > 1, alone = !pairs && LINES.length > 1, /* on one of two in low cloud they keep further apart, and on a wet runway they are longer on it */ first = pairs ? random.pick(arrive) : arrive[0]!;
       const spaced = (end: RunwayEnd) => { const last = world.planes.filter((p) => p.air && p.rwy === end).map(flown).sort((a, b) => a - b)[0]; return last === undefined || last >= (this.real === null ? 2.6 : SPACED) * NM; };
       // the first ones start further in, so a shift does not open with an empty sky
       const left = world.time < this.early ? LEFT - 8200 : LEFT, ends = this.second ? [this.second].filter(spaced) : arrive.every(spaced) ? [first, ...arrive.filter((e) => e !== first)] : []; // both of a pair, or neither yet
@@ -190,7 +190,7 @@ export class Traffic {
       const [a, b] = scenario.arrivals;
       // on parallel runways they come in side by side, with a gap behind each pair for the departures that cross
       const other = pairs && !this.second && p ? arrive.find((e) => e !== end)! : null; if (p || this.second) this.second = other;
-      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, pairs ? 180 : 105) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) : this.gap(true, 8) ?? 8);
+      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? 180 : alone ? 128 : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) : this.gap(true, 8) ?? 8);
     }
   }
 

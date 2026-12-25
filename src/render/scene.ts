@@ -12,8 +12,7 @@ import { streets } from './sideStreets.ts';
 import { homes, yardTrees } from './homes.ts';
 import { type Mesh, type Object3D, CustomToneMapping, PCFShadowMap, NoColorSpace, PerspectiveCamera, SRGBColorSpace, Scene, type Texture, Vector3, WebGLRenderer } from 'three';
 import type { P2 } from '../sim/geom.ts';
-import { SCENARIOS } from '../sim/scenario.ts';
-import type { Scenario } from '../sim/scenario.ts';
+import type { Sky } from '../sim/weather.ts';
 import type { World } from '../sim/world.ts';
 import type { CameraMode, Shown, Spot, View } from '../view.ts';
 import { Cameras } from './cameras.ts';
@@ -63,6 +62,8 @@ import { KeptScene, solid } from './keptScene.ts';
 import { beds, hedges, northern, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
+import { Rain } from './rain.ts';
+import { heading } from '../sim/network.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
 /** Nearer than this, a plane never comes to a gate or leaves it by itself in view: metres. */
@@ -100,13 +101,13 @@ export class Airport implements View {
   private world: World | null = null;
   private tick = 0;
   private service!: Service;
-  private readonly smoke = new Smoke(this.scene);
+  private readonly smoke = new Smoke(this.scene); private readonly rain: Rain;
   private readonly v = new Vector3(); private readonly w = new Vector3(); private readonly front = new Vector3();
 
   /** Made for a small computer: plainer, with fewer things and smaller pictures. */
   private readonly light: boolean; /** Called once, when a computer that got the whole scene cannot keep up with it. */ onSlow: (() => void) | null = null; private slow = 0;
   private constructor(stage: HTMLElement, quality: Quality) {
-    this.light = quality === 'low';
+    this.light = quality === 'low'; this.rain = new Rain(this.scene, this.light ? 2500 : 7000);
     this.rung = quality === 'low' ? 3 : quality === 'medium' ? 1 : 0;
     const rich = quality !== 'low' && !matchMedia('(pointer: coarse)').matches; useCurve();
     this.renderer = new WebGLRenderer({ antialias: !rich, powerPreference: 'high-performance', reversedDepthBuffer: true });
@@ -114,7 +115,7 @@ export class Airport implements View {
     r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = CustomToneMapping;
     if (rich) this.finish = new Finish(r.state.buffers.depth.getReversed());
     stage.replaceChildren(r.domElement);
-    this.weather = new Weather(r, this.scene, SCENARIOS[1]!);
+    this.weather = new Weather(r, this.scene, { cloud: 0.35, fog: 0, rain: 0, wind: 9, gust: 0 }, 12 * 3600);
     this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !this.light && !matchMedia('(pointer: coarse)').matches);
     eyes.seen = (x, z) => { const p = new Vector3(x, 5, z), near = p.distanceTo(this.camera.position) < SEEN_FROM; p.project(this.camera); return near && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1; };
     this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
@@ -179,7 +180,7 @@ export class Airport implements View {
   }
 
   get mode(): CameraMode { return this.cameras.mode; }
-  setScenario(s: Scenario, clock: number): void { this.weather.use(s, clock); }
+  setSky(now: Sky, clock: number): void { this.weather.use(now, clock); }
   setQuality(q: Quality | 'auto'): void { this.auto = q === 'auto'; this.rung = q === 'auto' ? (this.light ? 2 : this.best) : { high: 0, medium: 1, low: 3 }[q]; this.pace = new Pace(); this.resize(); }
   private readonly best = matchMedia('(pointer: coarse)').matches ? 1 : 0; private auto = false; private pace = new Pace(); private rung = 0;
   private readonly rest = new Rest(); private lit: readonly P2[] | null = null;
@@ -207,18 +208,18 @@ export class Airport implements View {
   draw(game: Shown, dt: number): void {
     const w = game.seen, c = this.camera;
     this.ease(dt);
-    if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setScenario(w.scenario, w.clock); }
+    if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setSky(w.sky, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
     if (!game.selected && this.chosen && !game.done) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too
     this.cameras.update(w, dt, this.height);
     const q = c.quaternion, at = c.position; if (this.rest.idle(game.paused && !this.fleet.busy, [at.x, at.y, at.z, q.x, q.y, q.z, q.w, c.fov, w.time])) return;
     MAST_GAP.value = this.cameras.mode === 'follow' ? this.cameras.kept.far * Math.cos(this.cameras.kept.tilt) * 0.92 : 0;
-    this.weather.update(w.clock, dt, this.cameras.focus, this.cameras.reach, c);
+    this.weather.update(w.sky, w.wet, w.clock, dt, this.cameras.focus, this.cameras.reach, c);
     const pixels = innerHeight / (2 * Math.tan((c.fov * Math.PI) / 360));
     c.updateMatrixWorld(); const planes = sides(c), cast = this.renderer.shadowMap.enabled ? this.weather.cast : undefined; this.fleet.update(w, c.position, pixels, this.tick, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     const moved = game.paused ? 0 : dt * game.speed;
-    this.smoke.update(w, moved, pixels);
+    this.smoke.update(w, moved, pixels); const h = heading(w.end) + Math.PI, gale = w.sky.wind * 0.514 * (1 + w.sky.gust * 0.5); this.rain.update(w.sky.rain, [Math.cos(h) * gale, Math.sin(h) * gale], shared.uFogColour.value, this.renderer.getPixelRatio());
     const detail = pixels * STEPS[this.rung]!.detail, from = [...c.matrixWorld.elements, detail, cast?.x, cast?.z].join(), turned = from !== this.from; if (turned) { this.from = from; const shades = cast ? this.weather.shade : null; for (const s of this.scatters) s.update(planes, c.position, detail, cast, shades); for (const p of this.parcels) p.update(planes, cast ?? { x: 0, z: 0 }); }
     const ratio = this.renderer.getPixelRatio(); setPixels(pixels, ratio); this.paint?.update(planes, c.position, pixels); this.built?.update(c.position, pixels * ratio, STEPS[this.rung]!.detail, planes, cast ?? { x: 0, z: 0 });
     // what drives about is moved less often from further off, where a step is under a pixel, unless the view itself moves

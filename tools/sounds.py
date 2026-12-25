@@ -26,6 +26,7 @@ LOOPS = {
     'road': (573322, 10869493, 22, 95, 12, 50),         # Interstate 405, Los Angeles
     'water': (254130, 3530854, 1.5, 24.5, 12, 90),      # boats at a dock, water, rigging
     'wind': (656680, 2247456, 5, 58, 12, 60),           # wind over grass
+    'rain': (321885, 4458028, 2, 29, 12, 60),            # a steady rainstorm
     'night': (244177, 4205952, 1, 82, 12, 900),         # crickets in a suburb
     'room': (708021, 14714083, 24, 58, 9, 40),          # air conditioning in an empty office
 }

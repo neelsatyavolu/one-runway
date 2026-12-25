@@ -60,6 +60,7 @@ export const shared = {
   uFog: { value: new Vector2(0, 60) }, // thickness per metre at the ground, height it thins over
   uFogColour: { value: new Color(0.6, 0.63, 0.68) },
   uShade: { value: new Vector4(0, 0, 0, 0) }, // the shadows of drifting cloud: how far they have come (x, z, in metres), how much of the ground they cover and how dark they are
+  uWet: { value: 0 }, // how wet the rain has made what lies open to it
   uVeil: { value: 0 }, // how much of the sun's own disc the cloud hides
 } satisfies Record<string, IUniform>;
 
@@ -148,19 +149,34 @@ float puffs(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); r
 float clouded(vec3 at) { if (uShade.w <= 0.) return 1.; vec2 p = (at.xz + uShade.xy) / 760.; float n = puffs(p) * .55 + puffs(p * 2.3 + 7.) * .3 + puffs(p * 5.1 + 3.) * .15; return 1. - uShade.w * smoothstep(-.07, .07, n - (1. - uShade.z)); }
 `;
 const SUNNY = ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= clouded(vLampAt);');
+/** Rain darkens rough ground and roofs, and lays a film on them that shines, deepest where the water stands. Paint and glass are smooth already. */
+const WET = /* glsl */ `
+if (uWet > 0.) {
+  float open = smoothstep(.6, .95, inverseTransformDirection(normal, viewMatrix).y) * smoothstep(.42, .7, roughnessFactor) * uWet;
+  if (open > .01) {
+    gPool = (1. - gSoaks) * open * smoothstep(.36, .8, puffs(vLampAt.xz / 23.) * .6 + puffs(vLampAt.zx / 5.3) * .4); diffuseColor.rgb *= 1. - .42 * open - .16 * gPool; roughnessFactor = mix(roughnessFactor, mix(.44, .16, gPool), open * (1. - gSoaks)); // water stands on paving, and sinks into grass
+    gFilm = (1. - gSoaks) * open * .3 + gPool * .4;
+  }
+}
+`;
+/** What a wet place shows of the sky: more the flatter one looks at it. */
+const MIRROR = /* glsl */ `
+if (gFilm > 0.) { vec3 to = normalize(vLampAt - cameraPosition); float up = max(-to.y, .012); outgoingLight += gFilm * (.04 + .42 * pow(1. - min(up, 1.), 4.)) * texture2D(uSkyMap, vec2(atan(to.z, to.x) / 6.2831853 + .5, sqrt(up / 1.5707963) * .995 + .0025)).rgb; }
+`;
 /** Lets a material take the apron floodlights and stand in the scene's air. */
 export function lampLit<T extends Material>(material: T): T {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = function (this: Material, shader, renderer) {
     before.call(this, shader, renderer);
-    Object.assign(shader.uniforms, { uLamps: shared.uLamps, uLampRect: shared.uLampRect, uLampGain: shared.uLampGain, uSkyMap: shared.uSkyMap, uHaze: shared.uHaze, uFog: shared.uFog, uFogColour: shared.uFogColour, uShade: shared.uShade });
+    Object.assign(shader.uniforms, { uLamps: shared.uLamps, uLampRect: shared.uLampRect, uLampGain: shared.uLampGain, uSkyMap: shared.uSkyMap, uHaze: shared.uHaze, uFog: shared.uFog, uFogColour: shared.uFogColour, uShade: shared.uShade, uWet: shared.uWet });
     shader.vertexShader = put(put(shader.vertexShader, 'common', 'varying vec3 vLampAt;'), 'fog_vertex', `{ vec4 lw = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         lw = instanceMatrix * lw;
       #endif
       vLampAt = (modelMatrix * lw).xyz; }`);
-    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; float gHigh = 0.; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour;\n' + CLOUDS), 'emissivemap_fragment', LAMP)
-      .replace('#include <lights_fragment_begin>', SUNNY).replace('#include <opaque_fragment>', `${AIR}\n#include <opaque_fragment>`);
+    shader.fragmentShader = put(put(shader.fragmentShader, 'common', 'varying vec3 vLampAt; float gHigh = 0.; uniform sampler2D uLamps; uniform vec4 uLampRect; uniform float uLampGain; uniform sampler2D uSkyMap; uniform float uHaze; uniform vec2 uFog; uniform vec3 uFogColour; uniform float uWet; float gPool = 0., gFilm = 0., gSoaks = 0.;\n' + CLOUDS), 'emissivemap_fragment', LAMP)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${WET}`)
+      .replace('#include <lights_fragment_begin>', SUNNY).replace('#include <opaque_fragment>', `${MIRROR}${AIR}\n#include <opaque_fragment>`);
   };
   return material;
 }

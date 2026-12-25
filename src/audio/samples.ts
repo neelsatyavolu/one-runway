@@ -1,6 +1,6 @@
 // Field recordings, cut into loops by tools/sounds.py, and one plane's engines made from them.
 import { stamped } from '../stamp.ts';
-const NAMES = ['idle', 'front', 'rear', 'busfront', 'busrear', 'bigfront', 'bigrear', 'approach', 'field', 'road', 'water', 'wind', 'room', 'tyre', 'gulls', 'beep'] as const, LATER = ['night'] as const;
+const NAMES = ['idle', 'front', 'rear', 'busfront', 'busrear', 'bigfront', 'bigrear', 'approach', 'field', 'road', 'water', 'wind', 'room', 'tyre', 'gulls', 'beep'] as const, LATER = ['night', 'rain'] as const;
 export type Sample = (typeof NAMES)[number] | (typeof LATER)[number];
 /** Every loop is repeated for this many seconds at both ends of its file. */
 const PAD = 0.25;

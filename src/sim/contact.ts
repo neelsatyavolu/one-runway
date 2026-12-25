@@ -57,11 +57,13 @@ export function touching(a: Plane, b: Plane): boolean {
   return A.some(([x, z, r]) => B.some(([u, v, q]) => Math.hypot(x - u, z - v) < r + q));
 }
 
+/** Slower than this both are creeping past each other at an exit, which their crews see to, m/s. */
+const SLOW = 4;
 /** Two planes that have hit each other, one of them on a runway or low over it. */
-export function struck(planes: readonly Plane[], onRunway: (p: Plane) => boolean): readonly [Plane, Plane] | null {
+export function struck(planes: readonly Plane[], onRunway: (p: Plane) => boolean, past: (a: Plane, b: Plane) => boolean = () => false): readonly [Plane, Plane] | null {
   for (const a of planes) {
     if (a.alt >= 60 || !(onRunway(a) || a.phase === 'final' || a.phase === 'goaround' || a.phase === 'climb')) continue;
-    for (const b of planes) if (a !== b && Math.abs(a.alt - b.alt) <= 11 && b.alt <= 60 && Math.hypot(a.x - b.x, a.z - b.z) <= 120 && touching(a, b)) return [a, b];
+    for (const b of planes) if (a !== b && Math.max(a.v, b.v) > SLOW && Math.abs(a.alt - b.alt) <= 11 && b.alt <= 60 && Math.hypot(a.x - b.x, a.z - b.z) <= 120 && touching(a, b) && !past(a, b)) return [a, b];
   }
   return null;
 }

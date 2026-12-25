@@ -1,5 +1,5 @@
 // Every taxiing plane looks out for the others: it takes the ground ahead, and brakes for whoever stands on it.
-import { bumps } from './contact.ts';
+import { bumps, touching } from './contact.ts';
 import { reserve } from './drive.ts';
 import { dist } from './geom.ts';
 import { CONNECTORS } from './network.ts';
@@ -20,6 +20,8 @@ export class Lookout {
   private readonly world: World;
   private readonly faced = new Map<string, Standoff>();
   constructor(world: World) { this.world = world; }
+  /** Is one of them squeezing by the other, off the runway after a long wait? */
+  past(a: Plane, b: Plane): boolean { return !!this.faced.get(a.id)?.past.has(b.id) || !!this.faced.get(b.id)?.past.has(a.id); }
   /** Takes the ground ahead, and looks out for whoever is standing in the way of it. */
   look(p: Plane, tick: number): void {
     const w = this.world;
@@ -31,11 +33,13 @@ export class Lookout {
     if (fast && tick % 10) return; // twice a second is enough from there
     p.drive!.brakeFor = scan(was?.past);
     const q = p.drive!.brakeFor ? w.plane(p.drive!.brakeFor) : undefined;
-    if (!q) { if (was && !scan()) this.faced.delete(p.id); return; } // clear of all it was let past
+    if (!q) { if (was && !scan() && ![...was.past].some((id) => { const o = w.plane(id); return o && touching(p, o); })) this.faced.delete(p.id); return; } // clear of all it was let past
     p.blockedBy = q.id;
+    // one with its tail still over the runway cannot make room, and someone may be landing behind it: the other goes round its nose at once
+    const stuck = w.onRunway(q);
     // two that wait for each other would stand there for good: after a while one squeezes by, the arrival if both could
-    const both = !w.onRunway(p) && p.v < 0.1 && q.v < 0.1 && q.blockedBy === p.id && (q.drive?.brakeFor !== p.id || p.arrival && !q.arrival || p.arrival === q.arrival && p.id < q.id);
+    const both = !w.onRunway(p) && p.v < 0.1 && q.v < 0.1 && q.blockedBy === p.id && (q.drive?.brakeFor !== p.id || stuck || p.arrival && !q.arrival || p.arrival === q.arrival && p.id < q.id);
     const past = was?.past ?? new Set<string>(), t = was?.by !== q.id || p.v > 0.1 ? 0 : was.t + (both ? STEP * 4 : 0);
-    this.faced.set(p.id, t > PATIENT ? { by: '', t: 0, past: new Set([...past, q.id]) } : { by: q.id, t, past });
+    this.faced.set(p.id, t > (stuck ? 5 : PATIENT) ? { by: '', t: 0, past: new Set([...past, q.id]) } : { by: q.id, t, past });
   }
 }

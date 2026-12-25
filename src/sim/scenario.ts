@@ -17,6 +17,9 @@ export interface Scenario {
   heavies: number; // 0..1
   fog: number; // 0 clear .. 1 thick
   cloud: number; // 0..1
+  rain?: number; // 0..1
+  /** The weather goes through a day of its own instead of staying as it is above. */
+  changes?: boolean;
   curfew: number | null; // seconds since midnight
   assist: boolean; // planes taxi by the usual route when not told otherwise
   switchAt: number | null; // seconds into the shift when the wind turns
@@ -54,13 +57,13 @@ export const scenarioOf = (id: string): Scenario => SCENARIOS.find((s) => s.id =
 
 /** What the player picks for an open shift, and what each pick means. */
 export const TRAFFIC = { real: { name: 'As scheduled', gap: 1, target: 4500 },  light: { name: 'Light', gap: 1.4, target: 4500 }, steady: { name: 'Steady', gap: 1, target: 3000 }, rush: { name: 'Rush', gap: 0.82, target: 1600 } } as const;
-export const SKY = { clear: { name: 'Clear', cloud: 0.1, fog: 0 }, cloudy: { name: 'Cloudy', cloud: 0.75, fog: 0.1 }, fog: { name: 'Fog', cloud: 0.9, fog: 0.8 } } as const;
+export const SKY = { changing: { name: 'Changing', cloud: 0.3, fog: 0 }, clear: { name: 'Clear', cloud: 0.1, fog: 0 }, cloudy: { name: 'Cloudy', cloud: 0.75, fog: 0.1 }, fog: { name: 'Fog', cloud: 0.9, fog: 0.8 }, rain: { name: 'Rain', cloud: 0.95, fog: 0.12 } } as const;
 export const HOUR = { morning: { name: 'Morning', start: at(6, 30) }, afternoon: { name: 'Afternoon', start: at(14) }, evening: { name: 'Sunset', start: at(17, 45) }, night: { name: 'Night', start: at(20) } } as const;
 export interface OpenShift { traffic: keyof typeof TRAFFIC; sky: keyof typeof SKY; hour: keyof typeof HOUR }
-export const OPEN: OpenShift = { traffic: 'real', sky: 'clear', hour: 'morning' };
+export const OPEN: OpenShift = { traffic: 'real', sky: 'changing', hour: 'morning' };
 export const isOpenShift = (o: unknown): o is OpenShift => { const q = o as OpenShift | null; return !!q && typeof q === 'object' && ([[TRAFFIC, q.traffic], [SKY, q.sky], [HOUR, q.hour]] as const).every(([all, k]) => typeof k === 'string' && Object.hasOwn(all, k)); };
 export function openShift(o: OpenShift): Scenario {
   const s = scenarioOf('open-shift'), t = TRAFFIC[o.traffic], sky = SKY[o.sky], by = (r: readonly [number, number]) => [r[0] * t.gap, r[1] * t.gap] as const;
   // in fog San Francisco lands on one runway: its two are too close together to use blind
-  return { ...s, runway: CODE === 'ksfo' && sky.fog > 0.5 ? 'fog' : s.runway, start: HOUR[o.hour].start, cloud: sky.cloud, fog: sky.fog, arrivals: by(s.arrivals), departures: by(s.departures), target: t.target, asScheduled: o.traffic === 'real', slot: o.traffic === 'steady' ? s.id : `${s.id}:${o.traffic}` };
+  return { ...s, changes: o.sky === 'changing', rain: o.sky === 'rain' ? 0.55 : 0, runway: CODE === 'ksfo' && (sky.fog > 0.5 || o.sky === 'rain') ? 'fog' : s.runway, start: HOUR[o.hour].start, cloud: sky.cloud, fog: sky.fog, arrivals: by(s.arrivals), departures: by(s.departures), target: t.target, asScheduled: o.traffic === 'real', slot: o.traffic === 'steady' ? s.id : `${s.id}:${o.traffic}` };
 }

@@ -18,7 +18,7 @@ export class Autopilot {
     const w = this.world;
     if (w.time - this.last < 1) return;
     this.last = w.time;
-    for (const end of w.flow.arrive) this.bringIn(end);
+    for (const end of new Set([...w.flow.arrive, ...w.planes.filter((p) => p.phase === 'pattern' || p.phase === 'final').map((p) => p.rwy)])) this.bringIn(end); // some may still be on their way to a runway that has closed to others
     for (const p of w.planes) if ((p.phase === 'ready' && p.delay < 0) || (p.phase === 'taxiIn' && !p.routed)) {
       const open = w.taxiChoices(p).filter((c) => !w.routeBlocked(p, c.route)).sort((a, b) => this.queue(a.target) - this.queue(b.target))[0];
       if (open) give(w, p, 'taxi', open.id);

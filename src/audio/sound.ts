@@ -9,7 +9,7 @@ import type { Plane } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
 const VOICES = 6;
-const BEDS: Record<Bed, { from: Sample; level: number; rate: number }> = { wind: { from: 'wind', level: 0.2, rate: 1 }, road: { from: 'road', level: 0.45, rate: 1 }, water: { from: 'water', level: 0.38, rate: 1 }, ramp: { from: 'idle', level: 0.34, rate: 1.3 }, field: { from: 'field', level: 0.14, rate: 1 }, night: { from: 'night', level: 0.12, rate: 1 } };
+const BEDS: Record<Bed, { from: Sample; level: number; rate: number }> = { wind: { from: 'wind', level: 0.2, rate: 1 }, road: { from: 'road', level: 0.45, rate: 1 }, water: { from: 'water', level: 0.38, rate: 1 }, ramp: { from: 'idle', level: 0.34, rate: 1.3 }, field: { from: 'field', level: 0.14, rate: 1 }, night: { from: 'night', level: 0.12, rate: 1 }, rain: { from: 'rain', level: 0.42, rate: 1 } };
 /** Gulls are about from first light until dusk. `clock` in seconds after midnight. */
 export const awake = (clock: number): boolean => { const h = (clock / 3600) % 24; return h > 6.3 && h < 18.8; };
 /** How far the night has come, for the crickets: 0 by day, 1 from an hour after dusk until first light. */
@@ -65,11 +65,11 @@ export class Sound {
       return g;
     };
     if (!this.room) get('room', 1, 0.11);
-    for (const k of Object.keys(BEDS) as Bed[]) if (!this.beds[k] && (k !== 'night' || want[k] > 0.02)) { const g = get(BEDS[k].from, BEDS[k].rate, 0); if (g) this.beds[k] = g; }
+    for (const k of Object.keys(BEDS) as Bed[]) if (!this.beds[k] && (k !== 'night' && k !== 'rain' || want[k] > 0.02)) { const g = get(BEDS[k].from, BEDS[k].rate, 0); if (g) this.beds[k] = g; }
   }
   private place(world: World, ear: Ear, quiet: boolean): void {
     const t = this.ctx!.currentTime, humming = world.planes.reduce((n, p) => { if (p.phase !== 'gate' && p.phase !== 'parked') return n; const d = Math.hypot(p.x - Math.cos(p.h) * p.type.length * 0.8 - ear.x, ear.y - 4, p.z - Math.sin(p.h) * p.type.length * 0.8 - ear.z); return n + 1 / (1 + (d / 26) ** 2); }, 0);
-    const want = places(ear, Math.min(1.2, humming), nightly(world.clock)), swell = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1); this.lay(want);
+    const want = places(ear, Math.min(1.2, humming), nightly(world.clock), world.sky.rain), swell = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1); this.lay(want);
     for (const k of Object.keys(BEDS) as Bed[]) this.beds[k]?.gain.setTargetAtTime(quiet ? 0 : want[k] * BEDS[k].level * 1.2 * (k === 'water' || k === 'wind' ? swell : 1), t, 0.35);
     if (!quiet) this.back(want.ramp, t);
     if (!quiet && want.water > 0.12 && t > this.gulls && awake(world.clock)) { this.gulls = t + 14 + Math.random() * 30; this.shot('gulls', want.water * (0.12 + Math.random() * 0.16), this.master, 0.92 + Math.random() * 0.16, Math.random() * 1.4 - 0.7); }

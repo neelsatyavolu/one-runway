@@ -22,6 +22,7 @@ import { Random } from './random.ts';
 import { type Choice, type Route, choices, findRoute, holdNode, routeBlocks } from './routes.ts';
 import { Requests } from './requests.ts';
 import type { Scenario } from './scenario.ts';
+import { flowAt, grip, type Sky, skyAt, stepWeather } from './weather.ts';
 import { Traffic, tooLate } from './traffic.ts';
 
 export const STEP = 1 / 20;
@@ -36,7 +37,7 @@ export const RUNWAY_GAP = 1829;
 /** Metres behind another plane on final at which a pilot gives up and goes around. */
 const BREAK_OFF = 1750;
 
-export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch' | 'request' | 'run' | 'hour';
+export type EventKind = 'landed' | 'departed' | 'gate' | 'gap' | 'conflict' | 'goaround' | 'wake' | 'late' | 'curfew' | 'crash' | 'note' | 'switch' | 'request' | 'run' | 'hour' | 'sky';
 export interface GameEvent { at: number; kind: EventKind; planes: string[]; text: string; points: number }
 export interface RadioLine { at: number; from: 'tower' | 'pilot'; plane: string; text: string }
 export interface RunwayUse { plane: string; line: string; from: number; to: number | null; kind: 'land' | 'depart' | 'cross' }
@@ -66,6 +67,10 @@ export class World {
   stats = { landed: 0, departed: 0, goarounds: 0, conflicts: 0, bestGap: Infinity, onTime: 0, delays: 0 };
   /** Shift time at which the wind turned, while the old runway is still being emptied. */
   turning: number | null = null;
+  /** The way the airport is turning to, and the turn it has been told to expect. */
+  turnTo: string | null = null; warnedOf: string | null = null; /** The weather it has been told to expect. */ toldOf: string | null = null;
+  /** The weather of this moment, and how wet the runways are, from 0 to 1. */
+  sky: Sky; wet: number; readonly skySeed: number;
   /** The end of a runway now in use, for saying its name. */
   inUse(l: Line): RunwayEnd { return [...this.flow.arrive, ...this.flow.depart].find((e) => lineOf(e) === l) ?? l.high; }
   readonly departures = new Map<Line, { plane: Plane; at: number }>();
@@ -78,8 +83,9 @@ export class World {
   constructor(scenario: Scenario, seed = scenario.seed) {
     this.scenario = scenario;
     this.random = new Random(seed);
-    this.flowName = scenario.runway; this.flow = FLOWS[scenario.runway]!;
-    this.headwind = scenario.wind * KT;
+    const { cloud, fog, rain = 0, wind, gust, changes } = scenario; this.skySeed = seed; this.sky = changes ? skyAt(seed, scenario.start) : { cloud, fog, rain, wind, gust }; this.wet = Math.min(1, this.sky.rain * 2.2);
+    this.flowName = changes ? flowAt(seed, scenario.start) : scenario.runway; this.flow = FLOWS[this.flowName]!;
+    this.headwind = (changes ? Math.round(this.sky.wind) : wind) * KT;
     this.traffic = new Traffic(this); this.requests = new Requests(seed);
   }
 
@@ -221,7 +227,7 @@ export class World {
     return this.claims().some((c) => c.id !== p.id && this.plane(c.id)!.phase !== 'rollout' && headOn(mine, c));
   }
   /** Exits this plane could still make, nearest first. `brake` in m/s2. */
-  exits(p: Plane, brake = 2.1): Exit[] { return openExits(this, p, brake); }
+  exits(p: Plane, brake = 2.1): Exit[] { return openExits(this, p, brake * grip(this)); }
   /** The exit a crew would pick by itself: soon, comfortable, free, and on the gate's side. */
   usualExit(p: Plane): string | null {
     const side = onLine(lineOf(p.rwy), ...STANDS[p.stand]!.stop)[1] > 0 ? 1 : -1;
@@ -495,10 +501,11 @@ export class World {
     p.cleared = false; p.exit = null; p.exitChosen = false; p.goarounds++;
     this.chosenIn.delete(p.id); p.routed = false;
     this.stats.goarounds++;
-    const end = p.rwy, l = lineOf(end), d = direction(end), past = d === -1 ? -3600 : l.length + 3600;
+    // back to its own runway, unless low cloud has closed that one to landings
+    const from = lineOf(p.rwy), end = this.flow.arrive.find((e) => beside(from, lineOf(e)) && !this.flow.arrive.includes(p.rwy)) ?? p.rwy, l = lineOf(end), d = direction(end), past = d === -1 ? -3600 : l.length + 3600;
     const side = p.air!.side;
-    p.air = { ...wayIn(end, [offLine(l, onLine(l, p.x, p.z)[0], 0), offLine(l, past, 0), offLine(l, past + d * 200, PATTERN_WIDTH * side)], BASE + 1500, side), flown: flown(p) };
-    p.speedMode = 'normal';
+    p.air = { ...wayIn(end, [offLine(from, onLine(from, p.x, p.z)[0], 0), offLine(from, past - (l === from ? 0 : onLine(l, ...offLine(from, 0, 0))[0]), 0), offLine(l, past + d * 200, PATTERN_WIDTH * side)], BASE + 1500, side), flown: flown(p) };
+    p.rwy = end; p.speedMode = 'normal';
     this.enter(p, 'goaround');
     this.say(p, `${p.id}, going around`);
     this.note('goaround', [p.id], why, points);
@@ -509,39 +516,14 @@ export class World {
     if (this.over) return;
     this.time += STEP;
     const tick = Math.round(this.time / STEP);
-    this.turnRunway();
+    stepWeather(this, tick);
     this.traffic.step(tick);
     for (const p of this.planes) this.move(p, tick);
     this.leaveScene(); if (tick % 20 === 0) this.requests.step(this);
     if (tick % 5 === 0) this.alerts = watch(this);
-    const hit = struck(this.planes, (p) => this.onRunway(p));
+    const hit = struck(this.planes, (p) => this.onRunway(p), (a, b) => this.lookout.past(a, b));
     if (hit) { const [p, q] = hit; this.crash = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, planes: [p.id, q.id] }; this.note('crash', [p.id, q.id], `${p.id} and ${q.id} collided`, -1000); this.over = 'crash'; }
     if (this.time - this.opened >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
-  }
-
-  /** The wind turns: everyone already on the way uses the old runway, then the airport reverses. */
-  private turnRunway(): void {
-    const at = this.scenario.switchAt;
-    if (at === null || this.time - this.opened < at) return;
-    const next = FLOWS[this.scenario.runway]!.turnsTo;
-    if (!next || this.flowName === next) return;
-    if (this.turning === null) {
-      this.turning = this.time;
-      this.traffic.paused = true;
-      this.note('switch', [], `Wind turning. Clear everyone on runway ${this.end}, then runway ${next} opens`, 0);
-    }
-    this.headwind = Math.max(-4 * KT, this.headwind - STEP * 0.03);
-    const busy = this.planes.some((p) => !['gate', 'parked', 'taxiIn', 'climb'].includes(p.phase) || p.phase === 'climb' && p.alt < 180);
-    const crossing = this.planes.some((p) => p.phase === 'taxiIn' && p.drive?.nodes.some((n, i) => n.id.startsWith('H:') && n.s > p.drive!.s && p.drive!.nodes[i + 1]?.id.startsWith('H:')));
-    if (busy || crossing) return;
-    const took = this.time - this.turning, bonus = Math.max(50, Math.round((420 - took) / 10) * 10);
-    this.turning = null;
-    this.flowName = next; this.flow = FLOWS[next]!;
-    for (const p of this.planes) if (p.phase !== 'climb') p.rwy = this.flow.depart[0]!;
-    this.headwind = this.scenario.wind * KT;
-    this.traffic.paused = false;
-    this.traffic.hurry();
-    this.note('switch', [], `Runway ${next} is open`, bonus);
   }
 
   private readonly lookout = new Lookout(this);
@@ -552,7 +534,7 @@ export class World {
   }
 
   private move(p: Plane, tick: number): void {
-    const gust = this.scenario.gust * Math.sin(this.time * 1.7 + p.born) * Math.sin(this.time * 0.6 + p.x * 0.001);
+    const gust = this.sky.gust * Math.sin(this.time * 1.7 + p.born) * Math.sin(this.time * 0.6 + p.x * 0.001);
     switch (p.phase) {
       case 'gate': if (tick % 10 === 0) this.tryPush(p); break;
       case 'parked': p.power = spool(p.power, 0, STEP); break;
@@ -693,7 +675,7 @@ export class World {
     const natural = p.v > 36 ? slowing(p.type, p.mass, air, p.reverse > 0.3) : 0.12;
     this.lookout.look(p, tick);
     const before = p.v;
-    roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) : 0.95, accel: p.v < 9 ? 0.5 : 0 });
+    roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) * grip(this) : 0.95, accel: p.v < 9 ? 0.5 : 0 });
     if (free && before > 36) p.v = Math.max(34, Math.min(p.v, before - natural * STEP));
     p.power = spool(p.power, p.reverse > 0.5 ? 0.45 : 0.06, STEP);
     if (!this.onRunway(p) && Math.abs(this.across(p)) > 60) {

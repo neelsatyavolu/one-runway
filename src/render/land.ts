@@ -302,6 +302,7 @@ const COLOR = SFO ? SFO_COLOR.replace('/*GRAIN*/', GRAIN) : /* glsl */ `
 `;
 const SURFACE = /* glsl */ `
   // the wind roughens the bay in long lanes
+  gSoaks = 1. - gPave;
   float lane = gWater > 0. ? texture2D(uNoise, mat2(.94, .34, -.34, .94) * vWorld.xz / vec2(2600., 420.) + uTime * .0004).g : 0.;
   roughnessFactor = mix(mix(.95, .82 - gGloss, gPave), .15 + .09 * smoothstep(.25, .8, lane) * (1. - smoothstep(2500., 6000., vWorld.z)), gWater);
   metalnessFactor = 0.;
@@ -375,7 +376,7 @@ export function landMesh(file: ArrayBuffer, t: LandTextures, light = false): { m
   const uniforms = { uNear: t.near, uMid: t.mid, uFar: t.far, uMask: { value: t.mask }, uMaskFar: { value: t.maskFar }, uField: t.field, uWear: t.wear ?? { value: null }, uDetail: t.detail, uWaves: { value: waves() }, uNearR: RECTS.near, uMidR: RECTS.mid, uFarR: RECTS.far, uFieldR: RECTS.field };
   const ground = (key: string, pars: string, color: string, more: Record<string, IUniform>) => patch(new MeshStandardMaterial({ envMapIntensity: 0.9 }), {
     key, pars, color, surface: SURFACE, normal: NORMAL, emissive: EMISSIVE,
-    shine: 'float dull = mix(.32, 1., gWater); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
+    shine: 'float dull = mix(.32, 1., max(gWater, uWet * gPave)); material.specularF90 *= dull; material.specularColor *= dull;', // rough ground throws little light back at a low sun, water all of it
     lit: 'reflectedLight.directSpecular *= 1. - gWater * uVeil;', uniforms: { ...uniforms, ...more },
   });
   const mesh = new Mesh(g, ground('land', thrifty(PARS), thrifty(COLOR), {})); mesh.receiveShadow = true; mesh.renderOrder = 1; // after everything solid, so what stands on it hides it for nothing

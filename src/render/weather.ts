@@ -1,11 +1,11 @@
-// Sun, sky, light, haze and fog for a time of day at San Diego.
+// Sun, sky, light, haze, fog and wet ground for a time of day and the weather of the moment.
 import type { Shade } from './scatter.ts';
 import { DEPTH, type Fit, fitShadow } from './shadowFit.ts';
 import { SFO } from './site.ts';
 import { Color, DepthFormat, DepthTexture, DirectionalLight, GreaterEqualCompare, HemisphereLight, LessEqualCompare, LinearFilter, type Matrix4, type PerspectiveCamera, RedFormat, type Scene, UnsignedIntType, Vector3, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { BEARING } from '../sim/network.ts';
 import { LATITUDE } from './site.ts';
-import type { Scenario } from '../sim/scenario.ts';
+import type { Sky as Look } from '../sim/weather.ts';
 import type { Conditions } from './sky/conditions.ts';
 import { type Lighting, lightingFor } from './sky/lighting.ts';
 import { type Sky, type SkyLook, createSky } from './sky/sky.ts';
@@ -35,6 +35,13 @@ function shadowMap(size: number, reversed: boolean): WebGLRenderTarget {
   const t = new WebGLRenderTarget(size, size, { format: RedFormat }), d = new DepthTexture(size, size, UnsignedIntType); d.name = '.shadowMap'; d.format = DepthFormat;
   d.compareFunction = reversed ? GreaterEqualCompare : LessEqualCompare; d.minFilter = d.magFilter = LinearFilter; t.depthTexture = d; return t;
 }
+const step = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** How much of the sun a cloud cover takes: hardly any up to half of it, all of it when it is closed. */
+const closed = (cloud: number): number => (cloud < 0.75 ? 0.35 * step(0.5, 0.75, cloud) : 0.35 + 0.5 * step(0.75, 0.9, cloud));
+/** Mist is only in the air; from here on it lies on the field as fog. */
+const lies = (fog: number): number => step(0.12, 0.6, fog);
+/** Of a new sky, what the eye would notice. */
+const differs = (a: Look, b: Look): boolean => Math.abs(a.cloud - b.cloud) > 0.012 || Math.abs(a.fog - b.fog) > 0.012 || Math.abs(a.rain - b.rain) > 0.02;
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 export class Weather {
   readonly key = new DirectionalLight(0xffffff, 3);
@@ -42,14 +49,14 @@ export class Weather {
   readonly sky: Sky;
   lighting!: Lighting;
   private readonly renderer: WebGLRenderer; private readonly scene: Scene;
-  private lastElevation = 999; private scenario: Scenario;
+  private lastElevation = 999; private now: Look;
   private readonly keyWay = new Vector3(); private readonly rays = CORNERS.map(() => new Vector3()); private fit: Fit | null = null;
   /** Where the shadow of a thing one metre tall ends. */
   get cast(): { x: number; z: number } { const w = this.keyWay, long = this.key.shadow.intensity < 0.01 ? 0 : Math.min(12, Math.hypot(w.x, w.z) / Math.max(0.02, w.y)) / (Math.hypot(w.x, w.z) || 1); return { x: -w.x * long, z: -w.z * long }; }
 
-  constructor(renderer: WebGLRenderer, scene: Scene, scenario: Scenario) {
-    this.renderer = renderer; this.scene = scene; this.scenario = scenario;
-    this.sky = createSky(renderer, shared.uNoise.value, this.look(scenario.start));
+  constructor(renderer: WebGLRenderer, scene: Scene, now: Look, clock: number) {
+    this.renderer = renderer; this.scene = scene; this.now = now;
+    this.sky = createSky(renderer, shared.uNoise.value, this.look(clock));
     shared.uSkyMap.value = this.sky.lookup;
     scene.add(this.sky.dome, this.key, this.key.target, this.fill);
     scene.environment = this.sky.environment;
@@ -59,22 +66,23 @@ export class Weather {
     const reversed = renderer.state.buffers.depth.getReversed(), map = shadowMap(2048, reversed); s.map = map; renderer.initRenderTarget(map); Object.assign(s.camera, { _reversedDepth: reversed }); s.camera.updateProjectionMatrix();
   }
   conditions(): Conditions {
-    const { fog, cloud } = this.scenario;
-    return { overcast: cloud > 0.8 ? 0.85 : cloud > 0.55 ? 0.35 : 0, fog, cumulus: Math.min(0.62, cloud), cirrus: cloud < 0.8 ? 0.35 : 0, rain: 0, extinction: 3 / (fog > 0.5 ? 1500 : 60000), tint: 'water' };
+    const { fog, cloud, rain } = this.now, far = 60000 * (1500 / 60000) ** lies(fog) * (1 - 0.8 * Math.min(1, rain));
+    return { overcast: closed(cloud), fog, cumulus: Math.min(0.62, cloud), cirrus: 0.35 * (1 - step(0.7, 0.85, cloud)), rain, extinction: 3 / far, tint: 'water' };
   }
   private look(clock: number): SkyLook {
     const c = this.conditions(), sun = sunAt(clock), moon = { ...sunAt(clock - 8.2 * 3600, 0.2), fraction: 0.8 };
     this.lighting = lightingFor({ sun, moon, conditions: c, minutes: (clock / 60) % 1440 });
     this.lastElevation = sun.elevation;
-    return { sun: towards(sun.azimuth, sun.elevation), moon: towards(moon.azimuth, moon.elevation), moonFraction: moon.fraction, lighting: this.lighting, cumulus: c.cumulus, cirrus: c.cirrus, extinction: c.fog > 0.5 ? c.extinction : 0, fogHeightM: 90, fog: c.fog > 0.5 ? c.fog * 0.75 : 0 };
+    return { sun: towards(sun.azimuth, sun.elevation), moon: towards(moon.azimuth, moon.elevation), moonFraction: moon.fraction, lighting: this.lighting, cumulus: c.cumulus, cirrus: c.cirrus, extinction: lies(c.fog) > 0 || c.rain > 0 ? c.extinction : 0, fogHeightM: 90, fog: c.fog * 0.75 * lies(c.fog) };
   }
-  use(scenario: Scenario, clock: number): void {
-    this.scenario = scenario;
+  use(now: Look, clock: number): void {
+    this.now = now;
     this.sky.set(this.look(clock), true); this.sky.work(true); this.apply();
     this.scene.environment = this.sky.environment;
   }
-  update(clock: number, dt: number, focus: Vector3, reach: number, camera: PerspectiveCamera): void {
-    if (Math.abs(sunAt(clock).elevation - this.lastElevation) > 0.12) { this.sky.set(this.look(clock), true); this.apply(); }
+  update(now: Look, wet: number, clock: number, dt: number, focus: Vector3, reach: number, camera: PerspectiveCamera): void {
+    shared.uWet.value = wet;
+    if (Math.abs(sunAt(clock).elevation - this.lastElevation) > 0.12 || differs(now, this.now)) { this.now = now; this.sky.set(this.look(clock), true); this.apply(); }
     this.sky.work();
     shared.uShade.value.x -= dt * 7; shared.uShade.value.y += dt * 3; // with the wind off the ocean
     this.sky.drift.x += dt * 0.0006; this.sky.drift.y += dt * 0.0003;
@@ -99,10 +107,10 @@ export class Weather {
     this.renderer.toneMappingExposure = l.exposure;
     f.uDark.value = l.dark; f.uWindows.value = l.windows; f.uLampGain.value = l.flood;
     f.uFogColour.value.copy(new Color().setRGB(...l.air.fogColour));
-    const thick = this.scenario.fog, { cloud } = this.scenario;
-    const c = this.conditions(), low = Math.min(1, Math.max(0, (this.lastElevation - 4) / 14)); f.uShade.value.z = 0.3 + 0.3 * c.cumulus; f.uShade.value.w = c.overcast > 0.6 || thick > 0.5 ? 0 : 0.5 * low * Math.min(1, c.cumulus / 0.2);
-    f.uVeil.value = thick > 0.5 || cloud > 0.8 ? 1 : cloud > 0.55 ? 0.5 : 0; // no sparkle on the water from a sun nobody can see
-    f.uFog.value.set(thick > 0.5 ? 0.0021 * thick : 0, 75);
-    f.uHaze.value = (SFO ? 4.2e-5 : 2.6e-5) + this.scenario.cloud * 1.8e-5; // the Bay is hazier than San Diego's shore
+    const { fog, cloud, rain } = this.now, thick = lies(fog);
+    const c = this.conditions(), low = Math.min(1, Math.max(0, (this.lastElevation - 4) / 14)); f.uShade.value.z = 0.3 + 0.3 * c.cumulus; f.uShade.value.w = 0.5 * low * Math.min(1, c.cumulus / 0.2) * (1 - step(0.4, 0.8, c.overcast)) * (1 - thick);
+    f.uVeil.value = Math.max(thick, step(0.5, 0.85, cloud)); // no sparkle on the water from a sun nobody can see
+    f.uFog.value.set(0.0021 * fog * thick, 75);
+    f.uHaze.value = (SFO ? 4.2e-5 : 2.6e-5) + cloud * 1.8e-5 + rain * 2.4e-4 + fog * 6e-5; // the Bay is hazier than San Diego's shore
   }
 }

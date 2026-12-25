@@ -4,7 +4,7 @@ import { CODE } from '../sim/airport.ts';
 import { LINES, onLine } from '../sim/network.ts';
 
 export interface Ear { x: number; y: number; z: number; rx: number; rz: number; inside: boolean }
-export type Bed = 'wind' | 'road' | 'water' | 'ramp' | 'field' | 'night';
+export type Bed = 'wind' | 'road' | 'water' | 'ramp' | 'field' | 'night' | 'rain';
 /** Metres over the ground from the ear to the road, the shore, the runways and the crickets. */
 interface Away { road: number; shore: number; field: number; night: number }
 
@@ -21,7 +21,7 @@ function sanFrancisco(ear: Ear): Away {
 }
 const away = CODE === 'ksfo' ? sanFrancisco : sanDiego;
 
-export function places(ear: Ear, humming: number, dark = 0): Record<Bed, number> {
+export function places(ear: Ear, humming: number, dark = 0, rain = 0): Record<Bed, number> {
   const near = (d: number, by: number) => 1 / (1 + (Math.hypot(d, Math.max(0, ear.y)) / by) ** 2), hush = ear.inside ? 0.25 : 1, a = away(ear);
-  return { wind: hush * (0.25 + Math.min(1, ear.y / 220) * 0.75), road: hush * near(a.road, 70), water: hush * near(a.shore, 90), ramp: hush * humming, field: hush * near(a.field, 500), night: dark * hush * near(a.night, 150) };
+  return { wind: hush * (0.25 + Math.min(1, ear.y / 220) * 0.75), road: hush * near(a.road, 70), water: hush * near(a.shore, 90), ramp: hush * humming, field: hush * near(a.field, 500), night: dark * hush * near(a.night, 150) * (1 - Math.min(1, rain * 4)), rain: Math.sqrt(rain) * (ear.inside ? 0.45 : 1 / (1 + (ear.y / 500) ** 2)) };
 }
