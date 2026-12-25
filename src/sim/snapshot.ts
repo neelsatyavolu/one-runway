@@ -74,5 +74,5 @@ export function restore(s: Snapshot): World | null {
       }
     }
   };
-  return get({ r: 0 }) as World;
+  const w = get({ r: 0 }) as World; w.resume(); return w;
 }

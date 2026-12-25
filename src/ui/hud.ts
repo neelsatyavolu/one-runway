@@ -137,8 +137,8 @@ export class Hud {
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.measure(); }
     this.rising.draw(now);
     this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
-    // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame, nor in the one that goes over the list
-    if ((now - this.lastStrip > 90 && now !== this.lastRows) || this.stripFor !== g.selected) { this.lastStrip = now; this.stripFor = g.selected; this.fit = this.ribbon.draw(w, g.plane, hot); }
+    // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame, nor, unless frames are slow to come, in the one that goes over the list
+    if ((now - this.lastStrip > (now === this.lastRows ? 180 : 90)) || this.stripFor !== g.selected) { this.lastStrip = now; this.stripFor = g.selected; this.fit = this.ribbon.draw(w, g.plane, hot); }
     const fit = this.fit, sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
     this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,

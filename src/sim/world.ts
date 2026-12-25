@@ -463,12 +463,15 @@ export class World {
     this.goingOn = [...this.goingOn.filter((q) => q.phase === 'entering'), p];
     this.enter(p, 'entering');
   }
+  /** How planes stood at the hold line before they were sent off, should they be called back. */
   private readonly atHold = new Map<string, Drive>();
+  /** Metres from where it stood: called back again and again, it would creep over the line. */
+  private gone(p: Plane, d: Drive): number { const q = d.path.at(d.s); return Math.hypot(q.x - p.x, q.z - p.z); }
   /** False when it is already on its way: then it lines up and waits. */
   cancelTakeoff(p: Plane): boolean {
     p.takeoff = false; p.hustle = false;
     const d = p.drive!, before = this.atHold.get(p.id);
-    if (p.phase === 'entering' && !committed(p) && before) { setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
+    if (p.phase === 'entering' && !committed(p) && before && this.gone(p, before) < 2) { setDrive(p, before, this.blocks); this.enter(p, 'holding'); return true; }
     if (p.phase === 'entering') d.stopAt = Math.max(p.lineupSpot, d.s + (p.v * p.v) / 1.6);
     return p.phase === 'lined';
   }
@@ -492,6 +495,8 @@ export class World {
   /** Who is coming along another runway and will go over this plane's one in front of it. */
   acrossFrom(p: Plane): Plane | undefined { return this.planes.find((q) => q !== p && willCross(q, lineOf(p.rwy))); }
 
+  /** Games saved before `using` was kept have only the list. */
+  resume(): void { for (const u of this.uses) if (u.to === null && !this.using.has(u.plane)) this.using.set(u.plane, u); }
   private track(p: Plane, on: boolean): void {
     const open = this.using.get(p.id); if (on === !!open) return;
     if (open) { open.to = this.time; this.using.delete(p.id); return; }

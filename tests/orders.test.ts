@@ -57,8 +57,19 @@ describe('orders given late', () => {
     expect(p.phase).toBe('holding'); expect(Math.hypot(p.x - at[0]!, p.z - at[1]!)).toBeLessThan(2); expect(w.onRunway(p)).toBe(false);
     give(w, p, 'takeoff'); expect(run(w, () => p.phase === 'climb')).toBe(true);
   });
+  it('nor does it creep over the line when it is sent off and called back again and again', () => {
+    const { w, p } = leaving('112'); run(w, () => p.phase === 'ready' && can(w, p, 'taxi') && p.delay < 0); give(w, p, 'taxi'); run(w, () => p.phase === 'holding'); const at = [p.x, p.z];
+    for (let n = 0; n < 5 && p.phase === 'holding'; n++) { give(w, p, 'takeoff'); run(w, () => (p.phase as string) === 'entering' && p.drive!.s >= 1.4, 20); give(w, p, 'cancel'); for (let i = 0; i < 200; i++) w.step(); if (p.phase === 'holding') expect(Math.hypot(p.x - at[0]!, p.z - at[1]!)).toBeLessThan(5); }
+    expect(run(w, () => p.phase === 'lined')).toBe(true); // in the end it was on its way: it lines up and waits
+  });
 });
 
+it('a game saved by an older version, which kept no list of who is on a runway now, closes what was open', () => {
+  const { w, p } = leaving('112'); run(w, () => p.phase === 'ready' && can(w, p, 'taxi') && p.delay < 0); give(w, p, 'taxi'); run(w, () => p.phase === 'holding'); give(w, p, 'takeoff'); run(w, () => p.phase === 'roll');
+  const mine = () => w.uses.filter((u) => u.plane === p.id); expect(mine().map((u) => u.to)).toEqual([null]);
+  (w as unknown as { using: Map<string, unknown> }).using.clear(); w.resume(); run(w, () => p.phase === 'climb' && !w.onRunway(p)); for (let i = 0; i < 40; i++) w.step();
+  expect(mine().length).toBe(1); expect(mine()[0]!.to).not.toBeNull();
+});
 describe('crossing the runway', () => {
   it('a departure waits for leave to cross, crosses, and goes on to its hold line', () => {
     const { w, p } = leaving('G1', { runway: '09' }, 'c68a'); expect(run(w, () => p.phase === 'ready' && p.delay < 0)).toBe(true);
