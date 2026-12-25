@@ -26,6 +26,11 @@ describe('the planes on the southern runways', () => {
       expect(least).toBeGreaterThan(75); expect(went).toBeGreaterThan(18); expect(jump).toBeLessThan(1.5); expect(turn).toBeLessThan(0.2);
     });
   }
+  it('go the right way at once in a new shift, or after a jump in a replay', () => {
+    const planes = fleet(), south = new Southside(planes), ways = (from: number, end: string): Set<number> => { const out = new Set<number>(); for (let t = from; t < from + ROUND; t++) { south.update(at(t, end)); for (const p of planes) if (p.phase === 'roll') out.add(Math.sign(Math.cos(p.h))); } return out; };
+    ways(0, '26L'); south.begin(); expect([...ways(ROUND, '08R')]).toEqual([1]);
+    expect([...ways(200, '26L')]).toEqual([-1]);
+  });
   it('finish their round when the wind turns, and then go the other way', () => {
     const planes = fleet(), south = new Southside(planes); let first = 0, least = Infinity;
     for (let t = 0; t < ROUND * 4; t++) {

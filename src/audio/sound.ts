@@ -124,10 +124,11 @@ export class Sound {
   }
   private tone(f: number, at: number, long: number, gain: number, type: OscillatorType = 'sine'): void { const c = this.ctx; if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0006, t + long); o.connect(g).connect(this.master); o.start(t); o.stop(t + long + 0.05); }
   private readonly coming = new Set<ReturnType<typeof setTimeout>>();
-  private later(play: () => void, wait: number): void { const k = setTimeout(() => { this.coming.delete(k); play(); }, wait); this.coming.add(k); }
+  private later(play: () => void, wait: number): void { const k = setTimeout(() => { this.coming.delete(k); if (!this.silent && !this.away) play(); }, wait); this.coming.add(k); }
   /** The squeal of a plane touching down here and now, to be played when it has crossed the field. */
   private chirp(p: Plane, ear: Ear): () => void { const dx = p.x - ear.x, dz = p.z - ear.z, far = Math.hypot(dx, p.alt - ear.y, dz), g = Math.min(1, 160 / (far + 40)), side = Math.max(-0.9, Math.min(0.9, (dx * ear.rx + dz * ear.rz) / (far || 1))); return () => { this.shot('tyre', g * 0.9, this.glass, p.type.wake === 'heavy' ? 0.8 : 0.95 + Math.random() * 0.1, side); this.later(() => this.shot('tyre', g * 0.45, this.glass, 0.85, side), 140); this.burst(90, 1, g * 1.5, 0.4, this.glass); }; }
-  click(ok = true): void { if (!this.ctx) return; if (ok) { this.tone(880, 0, 0.05, 0.05); this.tone(1320, 0.035, 0.07, 0.04); } else { this.tone(240, 0, 0.12, 0.09, 'triangle'); this.tone(200, 0.1, 0.16, 0.09, 'triangle'); } }
+  click(ok = true): void { if (!this.ctx || this.silent) return; // while the sound is off its clock stands still: they would all come at once after it
+    if (ok) { this.tone(880, 0, 0.05, 0.05); this.tone(1320, 0.035, 0.07, 0.04); } else { this.tone(240, 0, 0.12, 0.09, 'triangle'); this.tone(200, 0.1, 0.16, 0.09, 'triangle'); } }
 
   private news(world: World, quiet: boolean): void {
     for (; this.events < world.events.length; this.events++) {

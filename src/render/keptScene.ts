@@ -29,7 +29,7 @@ export class KeptScene {
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: `uniform highp sampler2D uColour; uniform highp sampler2D uFar;
         void main() { ivec2 at = ivec2(gl_FragCoord.xy); vec4 c = texelFetch(uColour, at, 0); if (c.a < ${thin ? '.004 || c.a >= .4' : '.4'}) discard; float far = texelFetch(uFar, at, 0).r;
-          if (c.a < .996) for (int i = 0; i < 4; i++) far = max(far, texelFetch(uFar, at + ivec2(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0), 0).r); // along an edge, that of the nearer thing
+          if (c.a < .996) for (int i = 0; i < 4; i++) far = ${r.state.buffers.depth.getReversed() ? 'max' : 'min'}(far, texelFetch(uFar, at + ivec2(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0), 0).r); // along an edge, that of the nearer thing
           gl_FragColor = c; gl_FragDepth = far; }`,
     }));
     quad.frustumCulled = false; quad.renderOrder = -1; quad.layers.set(PICTURE); scene.add(quad); } this.whole(camera);

@@ -210,8 +210,8 @@ export class Airport implements View {
 
   draw(game: Shown, dt: number): void {
     const w = game.seen, c = this.camera;
-    this.ease(dt);
-    if (w !== this.world) { this.world = w; this.fleet.dispose(); this.smoke.clear(); this.setSky(w.sky, w.clock); }
+    if (!game.paused && !game.done) this.ease(dt); // while it stands still, few frames are meant to come
+    if (w !== this.world) { this.world = w; SOUTH?.begin(); this.fleet.dispose(); this.smoke.clear(); this.setSky(w.sky, w.clock); }
     this.tick++;
     shared.uTime.value += game.paused ? 0 : dt;
     if (!game.selected && this.chosen && !game.done) this.cameras.release(); this.chosen = game.selected; // letting go of a plane lets go of the camera too

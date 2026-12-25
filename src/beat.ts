@@ -15,7 +15,7 @@ export class Beat {
   wake(now: number): void { this.until = now + AWAKE * 1000; }
   /** Is it time? `brisk`: how fast the fastest thing on the screen moves, in its pixels a second; `asleep`: nothing changes at all. */
   due(now: number, brisk: number, asleep: boolean): boolean {
-    const rate = now < this.until ? FULL : asleep ? ASLEEP : this.free ? Infinity : brisk > BRISK ? FULL : CALM;
+    const full = this.free ? Infinity : FULL, rate = now < this.until ? full : asleep ? ASLEEP : this.free || brisk > BRISK ? full : CALM;
     // the screen's own beat comes a little early or late, and one of 75 or 90 a second is left as it is
     if (now >= this.last && now - this.last < 1000 / rate - 6.2) return false;
     this.last = now; return true;

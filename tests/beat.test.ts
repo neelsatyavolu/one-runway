@@ -9,6 +9,7 @@ describe('how often it draws', () => {
   it('is half that where little moves', () => { expect(drawn(60, 20)).toBeCloseTo(30, 0); expect(drawn(120, 20)).toBeCloseTo(30, 0); });
   it('is next to nothing where nothing changes', () => { expect(drawn(60, 0, true)).toBeLessThanOrEqual(5); });
   it('draws every frame when asked to, but not while asleep', () => { expect(drawn(120, 20, false, (b) => { b.free = true; })).toBe(120); expect(drawn(120, 0, true, (b) => { b.free = true; })).toBeLessThanOrEqual(5); });
+  it('keeps every frame while the player drags, when asked to', () => { expect(drawn(120, 500, false, (b) => { b.free = true; b.wake(5000); })).toBe(120); });
   it('is at full speed at once when the player does something', () => {
     const b = new Beat(); expect(b.due(0, 0, true)).toBe(true); expect(b.due(17, 0, true)).toBe(false);
     b.wake(20); expect(b.due(33, 0, true)).toBe(true); expect(b.due(50, 0, true)).toBe(true); expect(b.due(700, 0, true)).toBe(true); expect(b.due(717, 0, true)).toBe(false);

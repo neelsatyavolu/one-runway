@@ -81,13 +81,16 @@ function pose(q: Trip, flow: Flow, t: number, base: number): Pose | null {
 }
 export class Southside {
   private readonly trips = (['west', 'east'] as const).map((f) => (ways[f] as Way[]).map((w) => trip(w, f))); readonly planes: readonly Plane[]; private readonly gates: readonly (readonly [number, number, number])[];
-  private flow: Flow | null = null; private readonly waits: boolean[];
+  private flow: Flow | null = null; private readonly waits: boolean[]; private last = 0;
   /** Their ways over the taxiways, as points one after another: x, z, x, z. */
   readonly ways: readonly number[][] = [...ways.west, ...ways.east].flatMap((w) => [w.out, w.in]);
   static readonly gates: readonly string[] = ways.west.map((w) => w.gate);
   /** The planes that stand at `Southside.gates`, in the same order. */
   constructor(planes: readonly Plane[]) { this.planes = planes; this.gates = planes.map((p) => [p.x, p.z, p.h]); this.waits = planes.map(() => false); }
+  /** Another shift, or another moment of it: they are where they belong at that time, and none has a round to finish. */
+  begin(): void { this.flow = null; this.waits.fill(false); }
   update(world: Pick<World, 'time' | 'flow'>): void {
+    if (world.time < this.last || world.time > this.last + 30) this.begin(); this.last = world.time;
     const now: Flow = world.flow.depart[0]!.startsWith('08') ? 'east' : 'west'; this.flow ??= now;
     const at = (i: number): Pose | null => {
       const p = this.planes[i]!, q = this.trips[this.flow === 'west' ? 0 : 1]![i]!, t = (((world.time - PLAN.order[i]! * EVERY) % ROUND) + ROUND) % ROUND;
