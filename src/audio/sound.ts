@@ -1,5 +1,6 @@
 // What the player hears: engines, tyres, the bay, the road and the wind from field recordings, the interface from plain tones,
 // and the radio's recorded voices.
+import { STORMY, Watch } from '../sim/storm.ts';
 import { Engines, type Heard, type Sample, Samples } from './samples.ts';
 import { Late } from './late.ts';
 import { Music } from './music.ts';
@@ -83,6 +84,14 @@ export class Sound {
     if (!quiet) this.back(want.ramp, t);
     if (!quiet && want.water > 0.12 && t > this.gulls && awake(world.clock)) { this.gulls = t + 14 + Math.random() * 30; this.shot('gulls', want.water * (0.12 + Math.random() * 0.16), this.master, 0.92 + Math.random() * 0.16, Math.random() * 1.4 - 0.7); }
   }
+  private readonly storm = new Watch();
+  /** Thunder comes after its flash, three seconds for each kilometre; from far off only the low roll of it is left. */
+  private thunder(world: World, ear: Ear, quiet: boolean): void {
+    if (STORMY && world.sky.rain > 0.3) for (const n of ['thunder', 'roll'] as const) this.samples!.want(this.ctx!, n);
+    const s = this.storm.look(world); if (!s || quiet) return;
+    const dx = Math.cos(s.way) * s.far - ear.x, dz = Math.sin(s.way) * s.far - ear.z, far = Math.hypot(dx, dz), near = far < 4200;
+    this.later(() => this.shot(near ? 'thunder' : 'roll', near ? 0.95 - far / 9000 : Math.max(0.2, 0.85 - far / 14000), this.glass, 0.9 + Math.random() * 0.16, Math.max(-0.7, Math.min(0.7, (dx * ear.rx + dz * ear.rz) / far))), (far / 340) * 1000);
+  }
   /** A truck backing up somewhere on the ramp. */
   private back(near: number, t: number): void { if (near > 0.2 && t > this.beeps) { this.beeps = t + 25 + Math.random() * 45; this.shot('beep', Math.min(1, near) * (0.02 + Math.random() * 0.03), this.glass, 0.94 + Math.random() * 0.1, Math.random() * 1.4 - 0.7); } }
   /** One recording, once. */
@@ -108,7 +117,7 @@ export class Sound {
       e?.hear(q);
     }
     for (const p of world.planes) if (p.touchdown !== null && !this.touched.has(p.id)) { this.touched.add(p.id); if (!quiet) this.later(this.chirp(p, ear), Math.min(3500, (Math.hypot(p.x - ear.x, p.z - ear.z, ear.y) / 340) * 1000)); } // seen first, heard after
-    this.place(world, ear, quiet); this.news(world, quiet);
+    this.place(world, ear, quiet); this.thunder(world, ear, quiet); this.news(world, quiet);
   }
   /** Loudness, side and pitch of one plane. Fans take seconds to spool. */
   private level(p: Plane, ear: Ear, dt: number): Heard {

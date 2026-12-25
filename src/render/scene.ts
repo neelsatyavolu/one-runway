@@ -63,6 +63,7 @@ import { KeptScene, solid } from './keptScene.ts';
 import { beds, hedges, northern, trees } from './trees.ts';
 import type { Box } from '../ui/layout.ts';
 import { Weather } from './weather.ts';
+import { Lightning } from './lightning.ts';
 import { Rain } from './rain.ts';
 import { heading } from '../sim/network.ts'; import { SOUTH } from './stored.ts';
 
@@ -104,7 +105,7 @@ export class Airport implements View {
   private world: World | null = null;
   private tick = 0;
   private service!: Service;
-  private readonly smoke = new Smoke(this.scene); private readonly rain: Rain;
+  private readonly smoke = new Smoke(this.scene); private readonly rain: Rain; private readonly lightning: Lightning;
   private readonly v = new Vector3(); private readonly w = new Vector3(); private readonly front = new Vector3();
 
   /** Made for a small computer: plainer, with fewer things and smaller pictures. */
@@ -121,7 +122,7 @@ export class Airport implements View {
     this.weather = new Weather(r, this.scene, { cloud: 0.35, fog: 0, rain: 0, wind: 9, gust: 0 }, 12 * 3600);
     this.fleet = new Fleet(this.scene, Math.min(8, r.capabilities.getMaxAnisotropy()), this.pour, !this.light && !matchMedia('(pointer: coarse)').matches);
     eyes.seen = (x, z) => { const p = new Vector3(x, 5, z), near = p.distanceTo(this.camera.position) < SEEN_FROM; p.project(this.camera); return near && p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1; };
-    this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!);
+    this.cameras = new Cameras(this.camera, r.domElement); this.cameras.listen(document.getElementById('labels')!); this.lightning = new Lightning(this.scene, this.weather.sky.flash, this.cameras.calm);
     this.resize();
   }
   private paint: FieldPaint | null = null; private readonly packer: Packer; private readonly pour: Pourer; private ground: KeptGround | null = null; private picture: KeptScene | null = null;
@@ -234,9 +235,10 @@ export class Airport implements View {
     if (this.tower) this.tower.visible = !this.cameras.inCab;
     this.lights?.update(w, this.fleet.crafts, pixels, ratio);
     const was = this.spots; this.placeSpots(w, pixels); this.quicken(was, turned, dt, pixels, w.sky.rain > 0, planes);
+    const flash = this.lightning.update(w, game.paused ? 0 : dt, c.position);
     this.ground?.update(this.renderer, c); this.shade();
     this.picture?.update(this.renderer, this.scene, c, dt, this.staleAfter(w));
-    this.finish?.begin(this.renderer); this.renderer.render(this.scene, c); this.finish?.end(this.renderer, c, { corner: this.rung > 1 ? 0 : 1, ...this.weather.finish });
+    this.finish?.begin(this.renderer); this.renderer.render(this.scene, c); this.finish?.end(this.renderer, c, { corner: this.rung > 1 ? 0 : 1, ...this.weather.finish, flash });
   }
   private from = ''; private passed = 0;
   /** Seconds a picture of what stands still may stand in for it. A plane going by throws its shadow on walls when the sun is low, and that must not go in steps. */

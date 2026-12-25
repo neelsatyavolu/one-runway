@@ -96,8 +96,8 @@ export class Finish {
   private run(r: WebGLRenderer, m: ShaderMaterial, to: WebGLRenderTarget | null): void { this.sheet.material = m; r.setRenderTarget(to); r.render(this.stage, this.eye); }
   /** The scene goes in here; `end` puts it on the screen. */
   begin(r: WebGLRenderer): void { this.fit(r); r.setRenderTarget(this.scene); }
-  /** `corner`, `glow`: how strong; `over`: the brightness from which things glow; `rim`: how much the picture's corners darken. */
-  end(r: WebGLRenderer, c: PerspectiveCamera, how: { corner: number; glow: number; over: number; rim: number }): void {
+  /** `corner`, `glow`: how strong; `over`: the brightness from which things glow; `rim`: how much the picture's corners darken; `flash`: how much brighter for a moment. */
+  end(r: WebGLRenderer, c: PerspectiveCamera, how: { corner: number; glow: number; over: number; rim: number; flash: number }): void {
     const auto = r.shadowMap.needsUpdate, u = this.corners.uniforms, p = c.projectionMatrix.elements, set = (m: ShaderMaterial, from: Texture, w: number, h: number) => { m.uniforms.uFrom!.value = from; (m.uniforms.uTexel!.value as Vector2).set(1 / w, 1 / h); };
     r.shadowMap.needsUpdate = false;
     if (how.corner > 0) {
@@ -108,7 +108,7 @@ export class Finish {
     let from: WebGLRenderTarget = this.scene;
     this.down.forEach((to, i) => { this.smaller.uniforms.uFirst!.value = i ? 0 : 1; set(this.smaller, from.texture, from.width, from.height); this.run(r, this.smaller, to); from = to; });
     for (let i = LEVELS - 2; i >= 0; i--) { this.larger.uniforms.uSame!.value = this.down[i]!.texture; set(this.larger, from.texture, from.width, from.height); this.run(r, this.larger, this.up[i]!); from = this.up[i]!; }
-    const l = this.last.uniforms; l.uExposure!.value = r.toneMappingExposure; (l.uHow!.value as Vector2).set(how.glow / LEVELS, how.rim); l.uCorner!.value = how.corner; this.run(r, this.last, null);
+    const l = this.last.uniforms; l.uExposure!.value = r.toneMappingExposure * (1 + how.flash); (l.uHow!.value as Vector2).set(how.glow / LEVELS, how.rim); l.uCorner!.value = how.corner; this.run(r, this.last, null);
     r.shadowMap.needsUpdate = auto;
   }
   /** Every shader of its own, made ready before the first frame. */

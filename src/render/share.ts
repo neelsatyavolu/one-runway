@@ -1,5 +1,5 @@
 // Corners that are the same in every way are worked out once by the card, however many triangles meet there.
-import { BufferAttribute, type BufferGeometry, type Object3D, type Mesh } from 'three';
+import { BufferAttribute, type BufferGeometry, DynamicDrawUsage, type Object3D, type Mesh } from 'three';
 
 /** Gives a shape that repeats its corners a list of the different ones. Nothing about how it looks changes. */
 export function share(g: BufferGeometry): void {
@@ -21,7 +21,7 @@ export function share(g: BufferGeometry): void {
 export function repeating(root: Object3D): BufferGeometry[] {
   const seen = new Set<BufferGeometry>(), out: BufferGeometry[] = [];
   root.traverse((o) => {
-    const g = (o as Mesh).isMesh ? (o as Mesh).geometry : null, n = g?.attributes.position?.count ?? 0; if (!g || seen.has(g) || g.drawRange.start || g.drawRange.count !== Infinity) return; seen.add(g);
+    const g = (o as Mesh).isMesh ? (o as Mesh).geometry : null, n = g?.attributes.position?.count ?? 0; if (!g || seen.has(g) || g.drawRange.start || g.drawRange.count !== Infinity || (g.attributes.position as BufferAttribute | undefined)?.usage === DynamicDrawUsage) return; // one that changes keeps its corners seen.add(g);
     if (n > 60 && (!g.index || n > (g.index.count / 3) * 1.95)) out.push(g);
   });
   return out;

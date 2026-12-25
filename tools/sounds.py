@@ -30,7 +30,9 @@ LOOPS = {
     'night': (244177, 4205952, 1, 82, 12, 900),         # crickets in a suburb
     'room': (708021, 14714083, 24, 58, 9, 40),          # air conditioning in an empty office
 }
-SHOTS = {'tyre': (71739, 995351, 6.0, 6.5, 500), 'gulls': (510917, 11157357, 2.4, 10.2, 700), 'beep': (882933, 19512113, 0.0, 5.5, 400)}
+SHOTS = {'tyre': (71739, 995351, 6.0, 6.5, 500), 'gulls': (510917, 11157357, 2.4, 10.2, 700), 'beep': (882933, 19512113, 0.0, 5.5, 400),
+         'thunder': (427417, 2154914, 1.85, 13.5, 28), 'roll': (616980, 97550, 1.3, 16.5, 25)}  # a close strike; one far off
+SHARP = ('tyre', 'thunder')
 
 
 def fetch(folder: Path, sound: int, user: int) -> np.ndarray:
@@ -70,7 +72,7 @@ def main():
     for name, (sound, user, a, b, hz) in SHOTS.items():
         if sys.argv[2:] and name not in sys.argv[2:]: continue
         x = high(fetch(folder, sound, user), hz)[int(a * SR):int(b * SR)]; f = int(min(0.4, (b - a) / 5) * SR); quick = int(0.008 * SR)
-        x[:quick if name == 'tyre' else f] *= np.linspace(0, 1, quick if name == 'tyre' else f); x[-f * (3 if name == 'tyre' else 1):] *= np.linspace(1, 0, f * (3 if name == 'tyre' else 1)) ** 2
+        x[:quick if name in SHARP else f] *= np.linspace(0, 1, quick if name in SHARP else f); x[-f * (3 if name == 'tyre' else 1):] *= np.linspace(1, 0, f * (3 if name == 'tyre' else 1)) ** 2
         write(name, x * 0.7 / np.abs(x).max(), 80); print(name, f'{len(x) / SR:.2f} s')
 
 

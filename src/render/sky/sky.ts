@@ -4,7 +4,7 @@
 // frames and then swapped in whole.
 import {
   BackSide, Color, DataTexture, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, Mesh, OrthographicCamera,
-  PMREMGenerator, PlaneGeometry, RepeatWrapping, ShaderMaterial, SphereGeometry, Texture, Vector2, Vector3,
+  PMREMGenerator, PlaneGeometry, RepeatWrapping, ShaderMaterial, SphereGeometry, Texture, Vector2, Vector3, Vector4,
   WebGLRenderTarget, type WebGLRenderer,
 } from 'three';
 import type { Lighting } from './lighting.ts';
@@ -36,6 +36,8 @@ export interface Sky {
   lookup: Texture;
   dome: Mesh;
   environment: Texture;
+  /** Lightning: which way, and how bright; updated in place. */
+  flash: Vector4;
   /** The sun's direction, updated in place. */
   sun: Vector3;
   /** How far the wind has carried the cloud pattern; whoever keeps the time moves it. */
@@ -69,7 +71,7 @@ function uniformsFor(noise: DataTexture, lookup: Texture, sun: Vector3, drift: V
       uMoon: { value: new Vector3(0, -1, 0) }, uMoonLight: { value: new Vector2() },
       uCloudLit: { value: new Color() }, uCloudShade: { value: new Color() }, uCumulus: { value: new Vector2(2, 2.1) },
       uCirrus: { value: 0 }, uVeil: { value: 0 }, uOvercast: { value: 0 }, uDrift: { value: drift }, uStars: { value: 0 },
-      uClearView: { value: 1 }, uGround: { value: new Color() },
+      uClearView: { value: 1 }, uFlash: { value: new Vector4() }, uGround: { value: new Color() },
     },
     bake: {
       uSun: { value: new Vector3() }, uGain: { value: 1 }, uMarine: { value: 1 }, uNight: { value: new Color() },
@@ -205,6 +207,6 @@ export function createSky(renderer: WebGLRenderer, noise: DataTexture, first: Sk
   return {
     get version() { return version; },
     get clouds() { return current.cumulus > 0 || current.cirrus > 0 || current.lighting.sky.overcast > 0; },
-    lookup: front.texture, dome, environment: environment!.texture, sun, drift, set, work,
+    lookup: front.texture, dome, flash: uniforms.dome.uFlash.value, environment: environment!.texture, sun, drift, set, work,
   };
 }

@@ -86,7 +86,7 @@ const LOWEST_KEY_DEG = 3;
 const CONTRAST = 0.04;
 const MURK_CONTRAST = 0.1;
 /** How much darker a heavy rain makes the air and the cloud. */
-const RAIN_DARKENS = 0.46;
+const RAIN_DARKENS = 0.58;
 /** Share of the sun's shadow that the warm scattered light of a low sun fills in. */
 const LOW_SUN_FILL = 0.2;
 const AIR_WARMTH: Record<Conditions['tint'], number> = { water: 0.08, haze: 0.35, smoke: 0.9 };
@@ -152,8 +152,10 @@ function airColours({ sun, conditions }: Moment) {
   const blue = smooth(6, -2, sun.elevation);
   const deck = mixColour([0.60, 0.64, 0.72], [0.52, 0.62, 0.84], blue);
   const overcast = mixColour(scaleColour(tinted(deck, 0.15), level * wet), NIGHT_CLOUD, night);
-  const lit = mixColour(scaleColour(tinted([1.12, 1.08, 1.02]), level), scaleColour(NIGHT_CLOUD, 0.8), night);
-  const shade = mixColour(scaleColour(tinted([0.50, 0.55, 0.66]), level), scaleColour(NIGHT_CLOUD, 0.34), night);
+  // broken cloud under a sky that rains is as grey as the rest of it
+  const sullen = conditions.overcast * Math.min(1, conditions.rain * 1.5);
+  const lit = mixColour(mixColour(scaleColour(tinted([1.12, 1.08, 1.02]), level), scaleColour(overcast, 1.12), sullen), scaleColour(NIGHT_CLOUD, 0.8), night);
+  const shade = mixColour(mixColour(scaleColour(tinted([0.50, 0.55, 0.66]), level), scaleColour(overcast, 0.6), sullen), scaleColour(NIGHT_CLOUD, 0.34), night);
   const warmed = AIR_WARMTH[conditions.tint] * (conditions.tint === 'smoke' ? 1 : 1 - 0.7 * conditions.overcast);
   const fog = mixColour(scaleColour(tinted(FOG_TINT[conditions.tint], warmed), level * wet), NIGHT_FOG, night);
   return { overcast, lit, shade, fog, night };
