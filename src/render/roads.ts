@@ -84,6 +84,7 @@ export function newRoads(roads: readonly Road[], inside: (x: number, z: number) 
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${ATL ? '.72' : '.5'}), line(e, .08) + line(mod(vSurf.y + vHalf - .9 + 1.75, 3.5) - 1.75, .08) * step(.6, e) * stripe(vSurf.x, 12., 0., 3.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .33, .3), step(e, -.5));`,
   });
   const mesh = new Mesh(g, m), rails = new Mesh(b.build(), patch(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { key: 'concrete', color: 'diffuseColor.rgb *= .82 + .3 * texture2D(uNoise, vec2(vWorld.x + vWorld.z, vWorld.y * 3.) / 19.).b;' }));
+  mesh.userData.live = true; // the shadows of cars move over it
   mesh.receiveShadow = rails.receiveShadow = true; rails.castShadow = true; // the surface itself would only speckle its own ground
   return new Group().add(mesh, rails);
 }

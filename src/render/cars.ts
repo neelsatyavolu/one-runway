@@ -1,8 +1,9 @@
-// Traffic on the real roads around the airport. Each car keeps to one lane of one road and starts again at its end.
+// Traffic on the real roads around the airport.
 import { type BufferGeometry, Group } from 'three';
 import { CarLights } from './carLights.ts';
 import { Contacts } from './contact.ts';
-import { type Road, midline } from './roads.ts';
+import { type Driver, type Lane, drive, lanesOf, poseOf } from './lanes.ts';
+import type { Road } from './roads.ts';
 import { inside } from './scatter.ts';
 import type { Kind } from './vehicles/builds.ts';
 import { car } from './vehicles/carModel.ts';
@@ -10,24 +11,10 @@ import { Set3, tint, unlit } from './vehicles/fleet.ts';
 import { HEAVY, van } from './vehicles/heavyModels.ts';
 import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts';
 
-interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number }
-interface Car { lane: Lane; s: number; v: number; i: number; kind: Kind; colour: readonly number[] }
+interface Car extends Driver { kind: Kind; colour: readonly number[] }
 /** In the shares they are sold in: a quarter white, a fifth each black and grey, silver, and a few in colour. */
 export const PAINT = [0xf0f0ee, 0xf0f0ee, 0xe6e6e2, 0xd8dadb, 0x16181a, 0x16181a, 0x1c1e21, 0x3c4045, 0x52565b, 0x6b7075, 0x9ea2a6, 0xb9bcc0, 0xa9adb1, 0x1c3557, 0x2f4a68, 0x7d1414, 0x35403c];
 
-function lanes(roads: readonly Road[], height: (x: number, z: number) => number): Lane[] {
-  const out: Lane[] = [];
-  for (const r of roads) for (const way of r.one ? [1] : [1, -1]) for (let k = 0; k < r.n; k++) {
-    const pts = [...midline(r, 10)];
-    if (way < 0) pts.reverse();
-    // keep right: one-way roads spread about their middle
-    const off = (r.one ? k - (r.n - 1) / 2 : k + 0.5) * 3.5, n = pts.length; if (n < 3) continue;
-    const l: Lane = { xs: new Float32Array(n), ys: new Float32Array(n), zs: new Float32Array(n), ss: new Float32Array(n), length: 0, v: r.v };
-    pts.forEach(([x, z, up], i) => { const a = pts[Math.max(0, i - 1)]!, b = pts[Math.min(n - 1, i + 1)]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; l.xs[i] = x - ((b[1] - a[1]) / L) * off; l.zs[i] = z + ((b[0] - a[0]) / L) * off; l.ys[i] = Math.max(height(x, z), -3.4) + up; if (i) l.ss[i] = l.ss[i - 1]! + Math.hypot(l.xs[i]! - l.xs[i - 1]!, l.zs[i]! - l.zs[i - 1]!); });
-    l.length = l.ss[n - 1]!; out.push(l);
-  }
-  return out;
-}
 /** Every car has one plain shape for far off and, near the camera, the full model of its kind. */
 const KINDS: Record<Kind, { build: (s: Shape) => void; share: number }> = {
   sedan: { build: (s) => car(s, 'sedan'), share: 36 }, suv: { build: (s) => car(s, 'suv'), share: 34 }, hatch: { build: (s) => car(s, 'hatch'), share: 11 }, pickup: { build: (s) => car(s, 'pickup'), share: 9 },
@@ -54,13 +41,15 @@ export class Cars {
   readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly mid: Set3; private readonly near = new Map<Kind, Set3>(); private readonly rows: readonly Row[]; private readonly lights: CarLights; private reach = NEAR; private readonly under = new Contacts(MOST_NEAR * 6);
   constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
     this.rows = rowsOf(parked.map((p) => ({ ...p, colour: unlit(p.colour) })));
-    const all = lanes(roads, height); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const all = lanesOf(roads, height); this.entries = all.filter((l) => !l.fed); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const total = NAMES.reduce((n, k) => n + KINDS[k].share, 0), pick = (): Kind => { let r = next() * total; return NAMES.find((k) => (r -= KINDS[k].share) < 0) ?? 'sedan'; };
-    for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v * (0.88 + next() * 0.24), i: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
+    for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v, i: 0, from: null, run: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
     this.lights = new CarLights(this.cars.length); this.group.add(this.lights.group, this.under.mesh);
     this.far = new Set3(block(), this.cars.length + parked.length, false); this.mid = new Set3(plain(), this.cars.length + parked.length, false); this.group.add(this.far.mesh, this.mid.mesh);
     for (const k of NAMES) if (KINDS[k].share) { const s = createShape(); KINDS[k].build(s); const set = new Set3(s.build(), MOST_NEAR); this.near.set(k, set); this.group.add(set.mesh); }
   }
+  private readonly entries: readonly Lane[]; private seed = 77;
+  private readonly chance = (): number => (this.seed = (this.seed * 16807) % 2147483647) / 2147483647;
   private view = '';
   get count(): number { return this.cars.length; }
   update(dt: number, eye: { x: number; y: number; z: number }, pixels: number, ratio: number, planes: readonly number[][]): void {
@@ -79,11 +68,11 @@ export class Cars {
       for (const t of this.rows) if (inside(planes, t.x, t.y, t.z, t.r) && Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z) - t.r < 3.5 * pixels) for (const p of t.cars) show(p.kind, p.colour, p.x, p.y, p.z, Math.cos(p.h), 0, Math.sin(p.h));
       for (const s of every) s.keep();
     } else for (const s of every) s.clear();
+    const seen = (x: number, y: number, z: number): boolean => inside(planes, x, y, z, 8);
     for (const c of this.cars) {
-      const l = c.lane; c.s += c.v * dt; if (c.s >= l.length) { c.s %= l.length; c.i = 0; }
-      while (c.i < l.ss.length - 2 && l.ss[c.i + 1]! < c.s) c.i++;
-      const i = c.i, d = l.ss[i + 1]! - l.ss[i]! || 1, t = c.s - l.ss[i]!, dx = (l.xs[i + 1]! - l.xs[i]!) / d, dy = (l.ys[i + 1]! - l.ys[i]!) / d, dz = (l.zs[i + 1]! - l.zs[i]!) / d;
-      const x = l.xs[i]! + dx * t, y = l.ys[i]! + dy * t, z = l.zs[i]! + dz * t; const seen = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && seen) this.lights.put(x, y, z, dx, dy, dz);
+      drive(c, dt, this.entries, this.chance, seen);
+      const l = c.lane, i = c.i, far = c.s - l.ss[i]!, step = l.ss[i + 1]! - l.ss[i]! || 1; if (!inside(planes, l.xs[i]! + ((l.xs[i + 1]! - l.xs[i]!) * far) / step, l.ys[i]!, l.zs[i]! + ((l.zs[i + 1]! - l.zs[i]!) * far) / step, 40)) continue; // well out of view: no need to know just where
+      const { x, y, z, dx, dy, dz } = poseOf(c); const shown = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && shown) this.lights.put(x, y, z, dx, dy, dz);
     }
     if (lit) this.lights.done(); this.far.done(); this.mid.done(); this.under.done(); for (const s of this.near.values()) s.done();
   }

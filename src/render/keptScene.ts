@@ -21,7 +21,7 @@ export class KeptScene {
     if (!via) { t.texture.colorSpace = SRGBColorSpace; t.texture.internalFormat = 'RGBA8'; Object.assign(t, { isXRRenderTarget: true }); }
     else { const copy = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ toneMapped: false, blending: NoBlending, uniforms: { uColour: { value: via.texture }, uFar: { value: via.depthTexture } }, depthFunc: AlwaysDepth, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: 'uniform highp sampler2D uColour; uniform highp sampler2D uFar; void main() { ivec2 at = ivec2(gl_FragCoord.xy); gl_FragColor = texelFetch(uColour, at, 0); gl_FragDepth = texelFetch(uFar, at, 0).r; }' })); copy.frustumCulled = false; copy.layers.enableAll(); this.stage.add(copy); }
-    for (const o of stands) o.traverse((m) => m.layers.set(STANDS));
+    for (const o of stands) o.traverse((m) => { if (!m.userData.live) m.layers.set(STANDS); }); // what is live is drawn every frame all the same
     scene.traverse((o) => { if ((o as Light).isLight) o.layers.enableAll(); });
     // where something thin covers little of a pixel, it leaves no distance behind: a lamp far off behind it would go out
     for (const thin of [false, true]) { const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ depthWrite: !thin,
