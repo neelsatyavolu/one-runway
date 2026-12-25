@@ -36,11 +36,12 @@ function startAtl(mode: CameraMode, end: RunwayEnd): Orbit {
   switch (mode) {
     case 'field': return tall ? { x: 1000, y: 0, z: 420, far: 2500, yaw: -0.55, tilt: 0.52, fov: 42 } : { x: 1420, y: 0, z: 380, far: 2250, yaw: -0.62, tilt: 0.33, fov: 42 };
     case 't1': return { x: 60, y: 4, z: 760, far: tall ? 520 : 400, yaw: -0.75, tilt: 0.3, fov: 42 };
-    case 't2': return { x: 820, y: 4, z: 760, far: tall ? 520 : 420, yaw: -0.85, tilt: 0.32, fov: 42 };
+    case 't2': return { x: 700, y: 4, z: 620, far: tall ? 540 : 430, yaw: -1.15, tilt: 0.28, fov: 42 };
     case 'intl': return { x: 1330, y: 6, z: 820, far: tall ? 560 : 440, yaw: -2.2, tilt: 0.3, fov: 42 };
-    case 'runway': { const l = lineOf(end), d = direction(end), [x, z] = offLine(l, l.thresholds[end]! - d * 40, 6); return { x, y: 2, z, far: 430, yaw: wrap(Math.atan2(l.u[1] * d, l.u[0] * d) + 0.31 * d), tilt: 0.075, fov: 36 }; }
+    // from beside the numbers: planes come in over the chevrons, and those in line for the other runway stand behind
+    case 'runway': { const d = direction(end), l = lineOf(end), [x, z] = offLine(l, l.thresholds[end]! - d * 17, tall ? 0 : 60), yaw = tall ? -0.12 : 0.62; return { x, y: 2, z, far: tall ? 300 : 330, yaw: d < 0 ? yaw : wrap(Math.PI - yaw), tilt: 0.16, fov: 42 }; }
     case 'overhead': return { x: 1330, y: 0, z: 480, far: 3300, yaw: -SOUTH, tilt: 1.1, fov: 40 };
-    default: return standing(TOWER, -2.05, tall ? 0.16 : 0.12, 40);
+    default: return standing(TOWER, tall ? -1.8 : -2.05, tall ? 0.09 : 0.12, 40);
   }
 }
 function start(mode: CameraMode, end: RunwayEnd): Orbit {
