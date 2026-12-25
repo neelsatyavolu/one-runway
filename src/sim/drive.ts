@@ -210,6 +210,14 @@ export function follow(p: Plane, moved: number, dt = 0.05): void {
   p.h = wrap(p.h + (Math.sin(p.steer) * moved) / p.type.wheelbase);
 }
 
+/** Over the last metres to its gate a plane finishes turning, so that it stops straight on its line: a crew steers a little past the line for that. */
+const STRAIGHTEN = 42;
+export function square(p: Plane, heading: number, before: number): void {
+  const d = p.drive!, left = d.path.length - d.s; if (left >= STRAIGHTEN || d.stopAt < d.path.length - 2) return;
+  const share = (Math.max(0, d.s - before) / (left + 2)) * Math.min(1, (STRAIGHTEN - left) / 15); // taken up little by little
+  p.h = wrap(p.h + wrap(heading - p.h) * share);
+}
+
 /** Put the plane on a new way, keeping any ground it already holds there. */
 export function setDrive(p: Plane, d: Drive, blocks: Blocks): void {
   const [, rear] = p.drive === null ? [0, 0] : reach(p);

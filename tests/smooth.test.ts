@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Autopilot } from '../src/sim/autopilot.ts';
 import { wrap } from '../src/sim/geom.ts';
+import { STANDS } from '../src/sim/network.ts';
 import { SCENARIOS } from '../src/sim/scenario.ts';
 import { STEP, World } from '../src/sim/world.ts';
 
@@ -41,4 +42,13 @@ describe('motion', () => {
       expect(m.jolt, `${k} jolt`).toBeLessThan(1); // engines and brakes take hold little by little, and let go before it stands
     }
   });
+});
+
+it('a plane stops at its gate straight on its line', () => {
+  const w = new World(SCENARIOS.find((s) => s.id === 'bay-breeze')!), pilot = new Autopilot(w), seen = new Set<string>();
+  for (let i = 0; i < 1200 / STEP && !w.over; i++) {
+    w.step(); pilot.step();
+    for (const p of w.planes) if (p.phase === 'parked' && p.since > 1 && !seen.has(p.id)) { seen.add(p.id); expect(Math.abs(wrap(p.h - STANDS[p.stand]!.heading)), `${p.id} ${p.stand}`).toBeLessThan(0.02); }
+  }
+  expect(seen.size).toBeGreaterThan(3);
 });

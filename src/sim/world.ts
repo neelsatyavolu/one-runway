@@ -5,7 +5,7 @@ import { BASE, comeIn, flown, flyIn, heightAt, LEFT, outFrom, PATTERN_WIDTH, way
 import { Blocks, type Claim } from './blocks.ts';
 import { climbOut } from './climb.ts';
 import { beforeRunway, headOn } from './headon.ts';
-import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive } from './drive.ts';
+import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive, square } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, LINES, lineOf, offLine, onLine, called } from './network.ts';
@@ -694,9 +694,10 @@ export class World {
   }
 
   private taxiIn(p: Plane, tick: number): void {
-    const d = p.drive!;
+    const d = p.drive!, before = d.s;
     if (d.path.length - d.s > 90 || p.v > 4) this.ground(p, tick, { quick: p.hustle && p.phase === 'crossing' });
     else this.ground(p, tick, { accel: 0.4 });
+    if (p.phase === 'taxiIn' && p.routed) square(p, STANDS[p.stand]!.heading, before);
     p.flaps = Math.max(0, p.flaps - STEP * 0.04);
     const stopped = p.v < 0.05 && d.stopAt - d.s < AT_LINE;
     if (p.phase === 'crossing' && p.crossTo && !this.onRunway(p, this.crossingLine(p)!) && this.pastHold(p, p.crossTo)) { p.crossTo = null; this.enter(p, p.arrival ? 'taxiIn' : 'taxiOut'); this.stopWhereDue(p); }
