@@ -39,7 +39,7 @@ export const ATL_COLOR = /* glsl */ `
     float ramp = max(SIDE(f.g), runway), leaf = 0.;
     if (pave > 0.) {
 ${PAVED}
-      concrete *= vec3(1.52, 1.51, 1.46); asphalt *= vec3(1.75, 1.8, 1.92); // sun-bleached, as the aerial photograph has it
+      concrete *= vec3(1.49, 1.5, 1.5); asphalt *= vec3(1.75, 1.8, 1.92); // sun-bleached, as the aerial photograph has it
       vec3 k = mix(asphalt, concrete, ramp);
       if (runway > 0.) { // grooved slabs, as dark as they were measured, with the rubber on them drawn out lengthwise
         float drag = texture2D(uNoise, vec2(q.x / 310., q.y / 9.)).r * .6 + texture2D(uNoise, vec2(q.x / 47., q.y / 1.7)).b * .4, dark = 1. - smoothstep(.5, 1., tone);

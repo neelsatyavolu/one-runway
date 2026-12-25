@@ -78,7 +78,10 @@ def save(name, arr, q):
 
 def tidy(p):  # NAIP is flat and a little dark: open it up and take the haze out
     if CODE == 'katl':  # this one is bright and hazy instead: its black is taken down, and its woods and grass with it
-        return np.stack([np.interp(p[..., c].astype(np.float32), PALE[c], DEEP[c]) for c in range(3)], -1).clip(0, 255).astype(np.uint8)
+        v = p.astype(np.float32) + 1; r, g, b = v[..., 0], v[..., 1], v[..., 2]; out = np.stack([np.interp(v[..., c] - 1, PALE[c], DEEP[c]) for c in range(3)], -1)
+        # what is grey in it, concrete and asphalt and roofs, stays grey: the curves for grass and woods would turn it yellow
+        grey = (np.clip((b / np.minimum(r, g) - .84) / .08, 0, 1) * np.clip((1.08 - g / r) / .05, 0, 1))[..., None]; even = out[..., :2].mean(-1, keepdims=True) * v / v.mean(-1, keepdims=True)
+        return (out + (even - out) * grey).clip(0, 255).astype(np.uint8)
     v = p.astype(np.float32) / 255; v = np.clip((v - .10) / .80, 0, 1) ** .92
     grey = v.mean(-1, keepdims=True); out = np.clip(grey + (v - grey) * 1.18, 0, 1) * 255
     if SFO: out = np.stack([np.interp(out[..., c], [0, *HAZY[c], 255], [0, *CLEAR[c], 240]) for c in range(3)], -1)
