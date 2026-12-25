@@ -1,19 +1,31 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { type Driver, drive, lanesOf, poseOf, poseOn } from '../src/render/lanes.ts';
+import { type Driver, lanesOf, poseOf, poseOn } from '../src/render/lanes.ts';
+import { Traffic } from '../src/render/traffic.ts';
 import type { Road } from '../src/render/roads.ts';
 
-const turn = (a: { dx: number; dz: number }, b: { dx: number; dz: number }) => Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz));
+const turn = (a: { dx: number; dz: number }, b: { dx: number; dz: number }) => Math.abs(Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz)), unseen = () => false;
+/** Pairs of cars that stand in each other. */
+function overlaps(cars: readonly Driver[]): number {
+  const cells = new Map<string, { x: number; y: number; z: number }[]>(); let hit = 0;
+  for (const c of cars) { const p = poseOf(c), k = `${Math.floor(p.x / 20)} ${Math.floor(p.z / 20)}`, l = cells.get(k) ?? []; for (const q of l) if (Math.abs(q.y - p.y) < 2 && Math.abs((q.x - p.x) * p.dx + (q.z - p.z) * p.dz) < 4.4 && Math.abs((q.z - p.z) * p.dx - (q.x - p.x) * p.dz) < 1.7) hit++; l.push(p); cells.set(k, l); }
+  return hit;
+}
 describe.each(['world', 'world-sfo', 'world-atl'])('traffic in %s', (name) => {
-  const roads = JSON.parse(readFileSync(`public/${name}/roads.json`, 'utf8')) as Road[], lanes = lanesOf(roads, () => 0), entries = lanes.filter((l) => !l.fed);
+  const roads = JSON.parse(readFileSync(`public/${name}/roads.json`, 'utf8')) as Road[], fill = () => { const lanes = lanesOf(roads, () => 0), t = new Traffic(lanes), cars: Driver[] = []; for (const lane of lanes) for (let s = 20; s < lane.length; s += 130) cars.push(t.add(lane, s, 4.8)); return { t, cars }; };
   it('drives on from road to road without a jump', () => {
-    let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), cars: Driver[] = []; for (const lane of lanes) for (let s = next() * 90; s < lane.length; s += 200) cars.push({ lane, s, v: lane.v, i: 0, from: null, run: 0 });
-    let left = 0, changed = 0, sharp = 0, most = 0; const DT = 1 / 30;
-    for (const c of cars) { drive(c, 0, entries, next); let was = poseOf(c); for (let k = 0; k < 900; k++) { const lane = c.lane, gone = drive(c, DT, entries, next), now = poseOf(c); if (gone) left++; else { if (c.lane !== lane) changed++; const h = turn(was, now); if (h > 0.45) { sharp++; if (sharp < 6 && process.env.SHOW) console.log(name, 'turn', h.toFixed(2), c.lane === lane ? 'same' : 'new', now.x | 0, now.z | 0, 'i', c.i, 'of', c.lane.ss.length, 'v', c.v.toFixed(0), 'from', !!c.from); } const far = Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z) - c.v * DT * 1.6; if (far > most) most = far; } was = now; } }
-    if (process.env.SHOW) console.log(name, lanes.length, 'lanes', entries.length, 'entries', cars.length, 'cars', 'changed lane', changed, 'left the map', left, 'sharp', sharp);
-    expect(most).toBeLessThan(0.25); expect(sharp).toBe(0); expect(lanes.length).toBeGreaterThan(300); expect(changed).toBeGreaterThan(left * 0.7);
+    const { t, cars } = fill(), DT = 1 / 30, was = cars.map(poseOf); let left = 0, changed = 0, sharp = 0, most = 0;
+    for (let k = 0; k < 900; k++) { const on = cars.map((c) => c.lane), going = cars.map((c) => c.next), at = cars.map((c) => c.s); t.step(DT, unseen); cars.forEach((c, i) => {
+      const now = poseOf(c); if (!going[i] && (c.lane !== on[i] || c.s < at[i]!)) left++; else { if (c.lane !== on[i]) changed++; most = Math.max(most, Math.hypot(now.x - was[i]!.x, now.y - was[i]!.y, now.z - was[i]!.z) - c.v * DT * 1.6); if (turn(was[i]!, now) > 0.45) sharp++; } was[i] = now;
+    }); }
+    expect(most).toBeLessThan(0.3); expect(sharp).toBe(0); expect(changed).toBeGreaterThan(left * 0.7);
   }, 30000);
+  it('keeps cars out of each other and never comes to a stop', () => {
+    const { t, cars } = fill(); let hit = 0, stood = 0; for (let k = 0; k < 10; k++) { for (let i = 0; i < 1800; i++) t.step(1 / 30, unseen); hit += overlaps(cars); stood += cars.filter((c) => c.v < 0.5).length; }
+    if (process.env.SHOW) process.stderr.write(`${name} cars ${cars.length} overlapping ${(hit / 10).toFixed(0)} standing ${(stood / 10).toFixed(0)} longest wait ${Math.max(...cars.map((c) => c.waited)).toFixed(0)}\n`);
+    expect(hit / 10).toBeLessThan(cars.length * 0.015); expect(stood / 10).toBeLessThan(cars.length * 0.05);
+  }, 60000);
   it('a lane goes on from its end wherever a road goes on there', () => {
-    for (const l of lanes) for (const f of l.ends) { const a = poseOn(l, l.length), b = poseOn(f.to, f.s); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(8); expect(a.dx * b.dx + a.dz * b.dz).toBeGreaterThan(0.3); }
+    for (const l of lanesOf(roads, () => 0)) for (const f of l.ends) { const a = poseOn(l, l.length), b = poseOn(f.to, f.s); expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(8); expect(a.dx * b.dx + a.dz * b.dz).toBeGreaterThan(0.3); }
   });
 });

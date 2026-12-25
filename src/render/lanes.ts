@@ -4,12 +4,12 @@ import { midline, type Road } from './roads.ts';
 
 /** From `at` along this lane a car can go on along `to`, from `s` there. */
 export interface Fork { at: number; to: Lane; s: number }
-export interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number; ends: Fork[]; exits: Fork[]; fed: boolean }
+export interface Lane { xs: Float32Array; ys: Float32Array; zs: Float32Array; ss: Float32Array; length: number; v: number; ends: Fork[]; exits: Fork[]; fed: boolean; /** The cars on it, the foremost first. */ on: Driver[] }
 export interface Pose { x: number; y: number; z: number; dx: number; dy: number; dz: number }
-/** A car on its lane; `from` is how far beside the lane, and turned from it, it was when it came onto it. */
-export interface Driver { lane: Lane; s: number; v: number; i: number; from: Pose | null; run: number }
+/** A car on its lane; `from` is how far beside the lane, and turned from it, it was when it came onto it; `next` where it means to leave the lane; `pace` how fast it likes to go; `long` its length; `waited` for how long it has stood. */
+export interface Driver { lane: Lane; s: number; v: number; i: number; from: Pose | null; run: number; next: Fork | null; pace: number; long: number; waited: number }
 
-const WIDE = 3.5, CELL = 16, NEAR = 8, SAME_WAY = 0.35, SETTLE = 45, CORNER = 14, EXIT = 0.3;
+const WIDE = 3.5, CELL = 16, NEAR = 8, SAME_WAY = 0.35, SETTLE = 45, CORNER = 14;
 const ease = (k: number): number => k * k * (3 - 2 * k);
 
 /** Takes out the points where a line doubles back or turns on the spot, as the map's own lines do here and there. */
@@ -31,7 +31,7 @@ export function lanesOf(roads: readonly Road[], height: (x: number, z: number) =
       if (!last || (q[0] - last[0]) * ux + (q[1] - last[1]) * uz > 3) line.push(q); // on the inside of a sharp bend the lane would run back over itself
     });
     unfold(line); const m = line.length; if (m < 3) continue;
-    const l: Lane = { xs: Float32Array.from(line, (q) => q[0]), ys: Float32Array.from(line, (q) => q[2]), zs: Float32Array.from(line, (q) => q[1]), ss: new Float32Array(m), length: 0, v: r.v, ends: [], exits: [], fed: false };
+    const l: Lane = { xs: Float32Array.from(line, (q) => q[0]), ys: Float32Array.from(line, (q) => q[2]), zs: Float32Array.from(line, (q) => q[1]), ss: new Float32Array(m), length: 0, v: r.v, ends: [], exits: [], fed: false, on: [] };
     for (let i = 1; i < m; i++) l.ss[i] = l.ss[i - 1]! + Math.hypot(l.xs[i]! - l.xs[i - 1]!, l.zs[i]! - l.zs[i - 1]!);
     l.length = l.ss[m - 1]!; out.push(l);
   }
@@ -74,19 +74,8 @@ export function poseOf(c: Driver): Pose {
   const dx = p.dx + f.dx * h - f.x * slope, dy = p.dy + f.dy * u - f.y * slope, dz = p.dz + f.dz * h - f.z * slope, L = Math.hypot(dx, dz) || 1;
   return { x: p.x + f.x * u, y: p.y + f.y * u, z: p.z + f.z * u, dx: dx / L, dy, dz: dz / L };
 }
-function go(c: Driver, f: Fork, over: number): void {
+export function go(c: Driver, f: Fork, over: number): void {
   const was = poseOf(c); c.lane = f.to; c.s = Math.min(f.to.length - 1, f.s + over); c.i = place(c.lane, c.s); const p = poseOn(c.lane, c.s, c.i);
   c.from = { x: was.x + was.dx * over - p.x, y: was.y - p.y, z: was.z + was.dz * over - p.z, dx: was.dx - p.dx, dy: was.dy - p.dy, dz: was.dz - p.dz }; c.run = 0;
 }
-const place = (l: Lane, s: number): number => { let i = 0; while (i < l.ss.length - 2 && l.ss[i + 1]! < s) i++; return i; };
-
-/** Moves a car on. `entries` are the lanes that come in from beyond the map. `seen` tells which places are in view: it comes in elsewhere, if it can. True when it had to leave. */
-export function drive(c: Driver, dt: number, entries: readonly Lane[], chance: () => number, seen: (x: number, y: number, z: number) => boolean = () => false): boolean {
-  const was = c.s; c.v += Math.max(-3 * dt, Math.min(2 * dt, c.lane.v - c.v)); c.s += c.v * dt; if (c.from && (c.run += c.v * dt) >= SETTLE) c.from = null;
-  for (const f of c.lane.exits) if (f.at > was && f.at <= c.s && chance() < EXIT) { const over = c.s - f.at; c.s = f.at; c.i = place(c.lane, c.s); go(c, f, over); return false; }
-  if (c.s < c.lane.length) { while (c.i < c.lane.ss.length - 2 && c.lane.ss[c.i + 1]! < c.s) c.i++; return false; }
-  const ends = c.lane.ends, over = c.s - c.lane.length; c.s = c.lane.length; c.i = c.lane.ss.length - 2;
-  if (ends.length) { go(c, ends[Math.floor(chance() * ends.length)]!, over); return false; }
-  for (let k = 0; k < 6 && entries.length; k++) { c.lane = entries[Math.floor(chance() * entries.length)]!; if (!seen(c.lane.xs[0]!, c.lane.ys[0]!, c.lane.zs[0]!)) break; }
-  c.s = 0; c.i = 0; c.v = c.lane.v; c.from = null; return true;
-}
+export const place = (l: Lane, s: number): number => { let i = 0; while (i < l.ss.length - 2 && l.ss[i + 1]! < s) i++; return i; };

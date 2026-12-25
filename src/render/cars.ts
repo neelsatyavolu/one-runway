@@ -2,16 +2,17 @@
 import { type BufferGeometry, Group } from 'three';
 import { CarLights } from './carLights.ts';
 import { Contacts } from './contact.ts';
-import { type Driver, type Lane, drive, lanesOf, poseOf } from './lanes.ts';
+import { type Driver, lanesOf, poseOf } from './lanes.ts';
 import type { Road } from './roads.ts';
 import { inside } from './scatter.ts';
+import { Traffic } from './traffic.ts';
 import type { Kind } from './vehicles/builds.ts';
 import { car } from './vehicles/carModel.ts';
 import { Set3, tint, unlit } from './vehicles/fleet.ts';
 import { HEAVY, van } from './vehicles/heavyModels.ts';
 import { GLASS, LAMP, type Shape, TAIL, createShape } from './vehicles/solid.ts';
 
-interface Car extends Driver { kind: Kind; colour: readonly number[] }
+interface Car { at: Driver; kind: Kind; colour: readonly number[] }
 /** In the shares they are sold in: a quarter white, a fifth each black and grey, silver, and a few in colour. */
 export const PAINT = [0xf0f0ee, 0xf0f0ee, 0xe6e6e2, 0xd8dadb, 0x16181a, 0x16181a, 0x1c1e21, 0x3c4045, 0x52565b, 0x6b7075, 0x9ea2a6, 0xb9bcc0, 0xa9adb1, 0x1c3557, 0x2f4a68, 0x7d1414, 0x35403c];
 
@@ -41,15 +42,14 @@ export class Cars {
   readonly group = new Group(); private readonly cars: Car[] = []; private readonly far: Set3; private readonly mid: Set3; private readonly near = new Map<Kind, Set3>(); private readonly rows: readonly Row[]; private readonly lights: CarLights; private reach = NEAR; private readonly under = new Contacts(MOST_NEAR * 6);
   constructor(roads: readonly Road[], height: (x: number, z: number) => number, share: number, parked: readonly ParkedCar[]) {
     this.rows = rowsOf(parked.map((p) => ({ ...p, colour: unlit(p.colour) })));
-    const all = lanesOf(roads, height); this.entries = all.filter((l) => !l.fed); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const all = lanesOf(roads, height); this.traffic = new Traffic(all); let seed = 5; const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const total = NAMES.reduce((n, k) => n + KINDS[k].share, 0), pick = (): Kind => { let r = next() * total; return NAMES.find((k) => (r -= KINDS[k].share) < 0) ?? 'sedan'; };
-    for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) this.cars.push({ lane, s, v: lane.v, i: 0, from: null, run: 0, kind: pick(), colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) });
+    for (const lane of all) for (let s = next() * 90; s < lane.length; s += (40 + next() * 150) / share * (lane.v > 20 ? 1 : 1.25)) { const kind = pick(); this.cars.push({ at: this.traffic.add(lane, s, BIG.has(kind) ? 11 : 4.8), kind, colour: tint(PAINT[Math.floor(next() * PAINT.length)]!) }); }
     this.lights = new CarLights(this.cars.length); this.group.add(this.lights.group, this.under.mesh);
     this.far = new Set3(block(), this.cars.length + parked.length, false); this.mid = new Set3(plain(), this.cars.length + parked.length, false); this.group.add(this.far.mesh, this.mid.mesh);
     for (const k of NAMES) if (KINDS[k].share) { const s = createShape(); KINDS[k].build(s); const set = new Set3(s.build(), MOST_NEAR); this.near.set(k, set); this.group.add(set.mesh); }
   }
-  private readonly entries: readonly Lane[]; private seed = 77;
-  private readonly chance = (): number => (this.seed = (this.seed * 16807) % 2147483647) / 2147483647;
+  private readonly traffic: Traffic;
   private view = '';
   get count(): number { return this.cars.length; }
   update(dt: number, eye: { x: number; y: number; z: number }, pixels: number, ratio: number, planes: readonly number[][]): void {
@@ -69,10 +69,10 @@ export class Cars {
       for (const s of every) s.keep();
     } else for (const s of every) s.clear();
     const seen = (x: number, y: number, z: number): boolean => inside(planes, x, y, z, 8);
+    this.traffic.step(dt, seen);
     for (const c of this.cars) {
-      drive(c, dt, this.entries, this.chance, seen);
-      const l = c.lane, i = c.i, far = c.s - l.ss[i]!, step = l.ss[i + 1]! - l.ss[i]! || 1; if (!inside(planes, l.xs[i]! + ((l.xs[i + 1]! - l.xs[i]!) * far) / step, l.ys[i]!, l.zs[i]! + ((l.zs[i + 1]! - l.zs[i]!) * far) / step, 40)) continue; // well out of view: no need to know just where
-      const { x, y, z, dx, dy, dz } = poseOf(c); const shown = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && shown) this.lights.put(x, y, z, dx, dy, dz);
+      const l = c.at.lane, i = c.at.i, far = c.at.s - l.ss[i]!, step = l.ss[i + 1]! - l.ss[i]! || 1; if (!inside(planes, l.xs[i]! + ((l.xs[i + 1]! - l.xs[i]!) * far) / step, l.ys[i]!, l.zs[i]! + ((l.zs[i + 1]! - l.zs[i]!) * far) / step, 40)) continue; // well out of view: no need to know just where
+      const { x, y, z, dx, dy, dz } = poseOf(c.at); const shown = show(c.kind, c.colour, x, y, z, dx, dy, dz); if (lit && shown) this.lights.put(x, y, z, dx, dy, dz);
     }
     if (lit) this.lights.done(); this.far.done(); this.mid.done(); this.under.done(); for (const s of this.near.values()) s.done();
   }
