@@ -40,6 +40,8 @@ export function brushes(p: Plane, poses: readonly Pose[], still: Plane): boolean
   const wide = { ...p, type: { ...p.type, length: p.type.length + ROOM, span: p.type.span + ROOM * 2 } }, reach = p.type.length + still.type.length + 12;
   return poses.some((at) => Math.abs(at.x - still.x) < reach && Math.abs(at.z - still.z) < reach && touching({ ...wide, ...at }, still));
 }
+/** It first goes this far back the way it stands, m: a gate's line does not always point exactly at the taxi lane. */
+const STRAIGHT = 9;
 /** The ways off this gate that the taxi lanes give, whether or not they lead to a runway. */
 export function lanes(p: Plane, lead: readonly P2[]): Lane[] {
   const s = STANDS[p.stand]!, wb = p.type.wheelbase;
@@ -84,8 +86,8 @@ export function lanes(p: Plane, lead: readonly P2[]): Lane[] {
       if (L >= left) { cutPts.push([a[0] + ((b[0] - a[0]) * left) / L, a[1] + ((b[1] - a[1]) * left) / L]); break; }
       cutPts.push(b); left -= L;
     }
-    const outward = [...lead].reverse().slice(1, -1).filter((q) => dist(q, s.stop) > wb + 2);
-    out.push({ edge: e, way: plain([start, ...outward, ...cutPts]), options: { reverse: true, radius: 24, brake: 0.32 }, blocks, node: s.node, heading, turn });
+    const outward = [...lead].reverse().slice(1, -1).filter((q) => dist(q, s.stop) > wb + STRAIGHT + 2);
+    out.push({ edge: e, way: plain([start, [start[0] - dir[0] * STRAIGHT, start[1] - dir[1] * STRAIGHT], ...outward, ...cutPts]), options: { reverse: true, radius: 24, brake: 0.32 }, blocks, node: s.node, heading, turn });
   }
   return out;
 }

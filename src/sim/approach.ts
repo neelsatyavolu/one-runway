@@ -132,11 +132,16 @@ export function moves(p: Plane): Moves | null {
   const gain = Math.hypot(out - longer, across) + longer - (a.threshold - a.s);
   return { kind: 'join', longer: longer > a.join + 800 && gain > 1200 ? longer : null, shorter: shorter < a.join - 800 ? shorter : null };
 }
+/** Still turning onto the line this far across: where the course it is on now meets that line, so that the turn is finished and not cut off. */
+export function meets(p: Plane, across: number, l = lineOf(p.rwy)): P2[] {
+  const h = p.air!.path.at(p.air!.s).h, t = onLine(l, p.x, p.z)[1], per = onLine(l, p.x + Math.cos(h), p.z + Math.sin(h))[1] - t;
+  const far = (across - t) / per; return far > 2 && far < 1000 ? [[p.x + Math.cos(h) * far, p.z + Math.sin(h) * far]] : [];
+}
 /** Sends it that way: `to` is where the base leg or the meeting with the final goes, metres out. */
 export function moveTo(p: Plane, kind: Moves['kind'], to: number): void {
   const a = p.air!, end = p.rwy, out = outFrom(end, p.x, p.z), l = lineOf(end), here: P2 = [p.x, p.z], kept = { flown: flown(p), level: a.level, way: a.way };
-  if (kind === 'downwind') { const width = a.width ?? PATTERN_WIDTH; p.air = { ...wayIn(end, [placeAt(end, out, width * a.side)], to, a.side, width), ...kept }; return; }
+  if (kind === 'downwind') { const wide = a.width ?? PATTERN_WIDTH, turn = meets(p, wide * a.side), width = turn.length ? wide : Math.abs(onLine(l, p.x, p.z)[1]); p.air = { ...wayIn(end, [here, ...turn], to, a.side, width), ...kept }; return; }
   const h = a.path.at(a.s).h, on: P2 = [p.x + Math.cos(h) * 900, p.z + Math.sin(h) * 900];
-  const points = kind === 'join' ? [here, on, placeAt(end, to)] : [here, placeAt(end, out - AHEAD), placeAt(end, out - AHEAD - WEAVE, WEAVE * a.side), placeAt(end, out - AHEAD - 2 * WEAVE)];
+  const points = kind === 'join' ? [here, on, placeAt(end, to)] : [here, ...meets(p, 0), placeAt(end, out - AHEAD), placeAt(end, out - AHEAD - WEAVE, WEAVE * a.side), placeAt(end, out - AHEAD - 2 * WEAVE)];
   const path = new Path([...points, placeAt(end, -l.length)], TURN, 120); p.air = { ...a, ...kept, path, s: 0, threshold: path.length - l.length, join: kind === 'join' ? to : a.join, base: kind === 'join' ? Math.min(FINAL, to) : a.base };
 }

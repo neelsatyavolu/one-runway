@@ -1,7 +1,7 @@
 // The whole shift: every plane, the runway, the rules and the score. No drawing happens here, so a
 // shift can run in a test. One step is 1/20 s; the same seed and commands give the same shift.
 import { KT, NM, typeOf, wakeSeconds } from './aircraft.ts';
-import { BASE, comeIn, flown, flyIn, heightAt, LEFT, outFrom, PATTERN_WIDTH, wayIn, type Way } from './approach.ts';
+import { BASE, comeIn, flown, flyIn, heightAt, LEFT, meets, outFrom, PATTERN_WIDTH, wayIn, type Way } from './approach.ts';
 import { Blocks, type Claim } from './blocks.ts';
 import { climbOut } from './climb.ts';
 import { beforeRunway, headOn } from './headon.ts';
@@ -511,7 +511,7 @@ export class World {
     // back to its own runway, unless low cloud has closed that one to landings
     const from = lineOf(p.rwy), end = this.flow.arrive.find((e) => beside(from, lineOf(e)) && !this.flow.arrive.includes(p.rwy)) ?? p.rwy, l = lineOf(end), d = direction(end), past = d === -1 ? -3600 : l.length + 3600;
     const side = p.air!.side;
-    p.air = { ...wayIn(end, [offLine(from, onLine(from, p.x, p.z)[0], 0), offLine(from, past - (l === from ? 0 : onLine(l, ...offLine(from, 0, 0))[0]), 0), offLine(l, past + d * 200, PATTERN_WIDTH * side)], BASE + 1500, side), flown: flown(p) };
+    p.air = { ...wayIn(end, [[p.x, p.z], ...meets(p, 0, from), offLine(from, past - (l === from ? 0 : onLine(l, ...offLine(from, 0, 0))[0]), 0), offLine(l, past + d * 200, PATTERN_WIDTH * side)], BASE + 1500, side), flown: flown(p) };
     p.rwy = end; p.speedMode = 'normal';
     this.enter(p, 'goaround');
     this.say(p, `${p.id}, going around`);

@@ -3,6 +3,8 @@ import { expect, it } from 'vitest';
 import { commandsFor, give } from '../src/commands/commands.ts';
 import { comeIn, heightAt, LEFT, moves, moveTo, WAYS, waysOf } from '../src/sim/approach.ts';
 import { FLOWS, lineOf, onLine, STANDS } from '../src/sim/network.ts';
+import { sweep, pushPlans } from '../src/sim/pushback.ts';
+import { wrap } from '../src/sim/geom.ts';
 import { SCENARIOS } from '../src/sim/scenario.ts';
 import { reaches } from '../src/sim/exits.ts';
 import { EXTRAS, FLIGHTS } from '../src/sim/traffic.ts';
@@ -30,9 +32,35 @@ export function ways(): void {
   it('every plane can be sent the long way round, and the short way once it was', () => {
     for (const { end, way } of all) {
       const { w, p } = alone(end, way); while (!moves(p)?.longer && w.time < 90) w.step(); const can = moves(p); expect(can?.longer, `${end} ${way.id}`).toBeTruthy(); const was = p.air!.threshold - p.air!.s, at = { x: p.x, z: p.z };
-      expect(commandsFor(w, p).some((c) => c.id === 'extend')).toBe(true); expect(give(w, p, 'extend').ok).toBe(true); expect(p.air!.threshold - p.air!.s, `${end} ${way.id}`).toBeGreaterThan(was + 700); const q = p.air!.path.at(p.air!.s); expect(Math.hypot(q.x - at.x, q.z - at.z)).toBeLessThan(can!.kind === 'downwind' ? 250 : 5);
+      expect(commandsFor(w, p).some((c) => c.id === 'extend')).toBe(true); expect(give(w, p, 'extend').ok).toBe(true); expect(p.air!.threshold - p.air!.s, `${end} ${way.id}`).toBeGreaterThan(was + 700); const q = p.air!.path.at(p.air!.s); expect(Math.hypot(q.x - at.x, q.z - at.z)).toBeLessThan(5);
       const back = moves(p); if (back?.shorter) { const long = p.air!.threshold - p.air!.s; moveTo(p, back.kind, back.shorter); expect(p.air!.threshold - p.air!.s).toBeLessThan(long); }
       while (p.phase !== 'rollout' && w.time < 900) { w.step(); if (p.phase === 'final' && !p.cleared) give(w, p, 'land'); } expect(p.phase, `${end} ${way.id}`).toBe('rollout');
     }
   }, 60000);
+  it('sent round again and told to go further each time it can, it never jumps or snaps', () => {
+    for (const end of new Set(all.map((a) => a.end))) {
+      const { w, p } = alone(end, all.find((a) => a.end === end)!.way); while (p.phase !== 'final') w.step(); while (p.air!.threshold - p.air!.s > 3000) w.step(); expect(give(w, p, 'around').ok).toBe(true); while ((p.phase as string) !== 'pattern') w.step();
+      let told = 0, spin = 0, last = { x: p.x, z: p.z, h: p.h }; const until = w.time + 900;
+      while ((p.phase as string) === 'pattern' && w.time < until) {
+        if (moves(p)?.longer && give(w, p, 'extend').ok) told++;
+        w.step(); const now = wrap(p.h - last.h), at = `${end} at ${w.time.toFixed(1)}, told ${told}`; expect(Math.hypot(p.x - last.x, p.z - last.z), at).toBeLessThan(8); if (spin) expect(Math.abs(now - spin), at).toBeLessThan(0.0016); spin = now; last = { x: p.x, z: p.z, h: p.h };
+      }
+      expect(told, end).toBeGreaterThan(1);
+    }
+  }, 60000);
+  it('sent round while it still turns onto the final, it finishes the turn', () => {
+    for (const end of new Set(all.map((a) => a.end))) {
+      const { w, p } = alone(end, all.find((a) => a.end === end)!.way), off = () => Math.abs(onLine(lineOf(end), p.x, p.z)[1]); while (!(p.phase === 'final' || off() < 70)) w.step(); while (p.phase !== 'final' && off() > 40) w.step();
+      if (!commandsFor(w, p).some((c) => c.id === 'around')) while (!commandsFor(w, p).some((c) => c.id === 'around')) w.step();
+      give(w, p, 'around'); let last = { x: p.x, z: p.z, h: p.h }, spin: number | null = null;
+      for (let i = 0; i < 400; i++) { w.step(); const now = wrap(p.h - last.h); expect(Math.hypot(p.x - last.x, p.z - last.z), end).toBeLessThan(8); if (spin !== null) expect(Math.abs(now - spin), end).toBeLessThan(0.0016); spin = now; last = { x: p.x, z: p.z, h: p.h }; }
+    }
+  });
+  it('every pushback begins straight back from where the plane stands', () => {
+    const w = new World(SCENARIOS[1]!, 3); w.traffic.paused = true; w.planes.length = 0;
+    for (const s of Object.values(STANDS)) for (const type of ['c68a', 'b738', 'b77w']) {
+      const p = w.newPlane('UAL100', 'UAL', type, false, s.id, 500); if (p.type.span > s.span) continue; p.h = s.heading;
+      for (const plan of pushPlans(w, p)) { const way = sweep(p, plan); expect(Math.abs(wrap(way[0]!.h - s.heading)), `${s.id} ${type}`).toBeLessThan(0.004); expect(Math.abs(wrap(way[1]!.h - s.heading)), `${s.id} ${type}, 3 m on`).toBeLessThan(0.03); }
+    }
+  });
 }

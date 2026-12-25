@@ -75,8 +75,8 @@ export interface DriveOptions {
 
 /** Which way the tail points at `s` on the way back: the line's own heading, evened out so the nose swings gently. */
 function tailAt(path: Path, s: number): number {
-  const h = path.at(s).h; let bend = 0, all = 0;
-  for (let k = -EVEN; k <= EVEN; k += FINE) { const much = EVEN + FINE - Math.abs(k); bend += wrap(path.at(clamp(s + k, 0, path.length)).h - h) * much; all += much; }
+  const h = path.at(s).h, wide = Math.min(1, s / EVEN); let bend = 0, all = 0; // it begins exactly as it stands
+  for (let k = -EVEN; k <= EVEN; k += FINE) { const much = EVEN + FINE - Math.abs(k); bend += wrap(path.at(clamp(s + k * wide, 0, path.length)).h - h) * much; all += much; }
   return wrap(h + bend / all);
 }
 
