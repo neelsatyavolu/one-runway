@@ -3,24 +3,16 @@ import { CODE } from './sim/airport.ts';
 import { commandsFor, give, type CommandId, type Reply } from './commands/commands.ts';
 import { Assistant, type Help } from './sim/assistant.ts';
 import { Autopilot } from './sim/autopilot.ts';
-import type { P2 } from './sim/geom.ts';
-import { CONNECTORS, EDGES, called, readOut } from './sim/network.ts';
 import type { Plane } from './sim/plane.ts';
-import { type Choice, type Route, routePoints } from './sim/routes.ts';
 import type { Scenario } from './sim/scenario.ts';
+import { type Menu, freshMenu, openMenu, point, takeWay, toTab } from './menu.ts';
 import { Recorder } from './replay.ts';
 import { Eased } from './eased.ts';
 import { STEP, World } from './sim/world.ts';
 
-export type MenuKind = 'exits' | 'routes';
-export interface MenuItem { id: string; title: string; detail: string; figure: string; blocked: string | null; route: Route | null; points: P2[] }
-export interface Menu { kind: MenuKind; plane: string; items: MenuItem[]; on: number }
-
 const HANDOVER = CODE === 'ksan' ? 200 : 420; // seconds; the taxi ways at the others are long
 const SPEEDS = [1, 2, 4] as const;
 
-/** The first way that is open, or the first of all when none is. */
-const firstOpen = (items: readonly MenuItem[]): number => Math.max(0, items.findIndex((i) => !i.blocked));
 export class Game {
   readonly world: World;
   readonly demo: Autopilot | null;
@@ -106,7 +98,7 @@ export class Game {
     const p = this.plane;
     const c = p && commandsFor(this.world, p).find((k) => k.id === id);
     if (!p || !c || this.paused || this.world.over) return;
-    if (c.opens) { this.menu = this.menu?.kind === c.opens ? null : this.open(c.opens, p); return; }
+    if (c.opens) { this.menu = this.menu?.kind === c.opens ? null : openMenu(c.opens, this.world, p); return; }
     this.menu = null;
     this.answer(give(this.world, p, id));
   }
@@ -119,41 +111,28 @@ export class Game {
   }
   private answer(reply: Reply): void { this.lastReply = { reply, at: performance.now() }; this.onReply(reply); if (reply.ok) this.close(); }
 
-  private open(kind: MenuKind, p: Plane): Menu {
-    const items = this.items(kind, p);
-    return { kind, plane: p.id, items, on: firstOpen(items) };
-  }
   private refreshed = 0;
   private refreshMenu(): void {
     const p = this.plane, m = this.menu!;
     if (!p || !commandsFor(this.world, p).some((c) => c.opens === m.kind)) { this.menu = null; return; }
     if (this.world.time - this.refreshed < 0.5) return;
-    this.refreshed = this.world.time;
-    const on = m.items[m.on]?.id;
-    m.items = this.items(m.kind, p);
-    const kept = m.items.findIndex((i) => i.id === on);
-    m.on = kept < 0 ? firstOpen(m.items) : kept;
+    this.refreshed = this.world.time; this.menu = freshMenu(m, this.world, p);
   }
-  private items(kind: MenuKind, p: Plane): MenuItem[] {
-    const w = this.world;
-    if (kind === 'exits') return w.exits(p, p.hustle ? 2.8 : 2.4).slice(0, 7).map((e) => {
-      const c = CONNECTORS[e.id]!, r = w.routeIn(p, e.id), path = c.exits[p.rwy]!.path;
-      const by = w.blocks.blocker(`n:H:${e.id}`, p.id) ?? null;
-      return {
-        id: e.id, title: `Exit ${called(e.id)}`, detail: `${e.need > 1.9 ? 'Hard braking' : e.need > 1.2 ? 'Firm braking' : 'Easy braking'}${r?.crosses ? ', crosses the runway' : ''}${by ? `, ${by} is there` : ''}`,
-        figure: `${Math.round((r?.length ?? 0) / 0.3048 / 100) / 10}k ft`, blocked: null, route: r, points: [...path, c.hold, ...(r ? routePoints(r).slice(1) : [])],
-      };
-    });
-    const offered = w.taxiChoices(p), best = p.arrival ? null : w.suggested(p, offered), all = [...offered.filter((c) => c.target === best), ...offered.filter((c) => c.target !== best)];
-    return all.map((c: Choice) => {
-      // two ways to the same place are told apart by the longest taxiway only one of them uses
-      const same = all.filter((o) => o !== c && o.label === c.label), long = (v: string) => c.route.legs.reduce((n, l) => n + (EDGES[l.edge]!.via === v ? EDGES[l.edge]!.length : 0), 0), own = c.route.via.filter((v) => same.length && same.every((o) => !o.route.via.includes(v))).sort((a, b) => long(b) - long(a))[0];
-      const early = p.arrival && p.phase !== 'taxiIn';
-      const over = c.route.via.filter((v) => v.startsWith('cross')).length;
-      return {
-        id: c.id, title: called(own ? `${c.label}, by ${own}` : c.label), detail: `${!p.arrival && w.mustUse(p) ? 'Heavy with fuel, needs the longest runway, ' : c.target === best ? `Enough runway for this ${p.type.icao}, ` : ''}${c.route.via.length ? `via ${readOut(c.route.via.filter((v) => !v.startsWith('cross')))}` : c.target === best ? 'straight in' : 'Straight in'}${c.route.crosses ? `, crosses ${over > 1 ? `${over} runways` : 'the runway'}` : ''}`,
-        figure: `${Math.max(1, Math.round(c.route.length / 9 / 60))} min`, blocked: early ? null : w.routeBlocked(p, c.route), route: c.route, points: routePoints(c.route),
-      };
-    });
+  /** Another place to go to: the next one, or the one named. */
+  tab(to: string | 1 | -1): void {
+    const m = this.menu, p = this.plane; if (!m || !p || m.tabs.length < 2) return;
+    const i = m.tabs.findIndex((t) => t.to === m.tab); this.menu = toTab(m, this.world, p, typeof to === 'string' ? to : m.tabs[(i + to + m.tabs.length) % m.tabs.length]!.to);
+  }
+  /** A taxiway under the pointer while a way is being chosen, or none. */
+  point(edge: number | null): void {
+    const m = this.menu, p = this.plane; if (!m || !p || m.kind !== 'routes' || (m.hover?.edge ?? null) === edge) return;
+    this.menu = { ...m, hover: edge === null ? null : point(this.world, p, m, edge) };
+  }
+  /** Forgets the taxiways pointed at. */
+  startOver(): void { const m = this.menu, p = this.plane; if (m && p) this.menu = toTab({ ...m, by: [] }, this.world, p, m.tab); }
+  /** Goes by this taxiway: the way is shown and waits to be given. */
+  by(edge: number): void {
+    const m = this.menu, p = this.plane; if (!m || !p || m.kind !== 'routes') return;
+    const taken = takeWay(m, this.world, p, edge); if (taken) { this.menu = taken; this.lastReply = null; } else this.lastReply = { reply: { ok: false, text: 'No way through there without turning back' }, at: performance.now() };
   }
 }

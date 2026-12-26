@@ -42,6 +42,12 @@ group('the day', () => {
     }
     expect(seen.size).toBeGreaterThan(8);
   }, 60000);
+  it('brings the morning flights from overseas in when they are due', async () => {
+    const { FLIGHTS } = await import('../src/sim/traffic.ts'), w = new m.World({ ...m.openShift(m.OPEN), lives: Infinity }, 5), a = new m.Autopilot(w), down = new Map<string, number>(), from = w.clock;
+    const due = FLIGHTS.filter((f) => f.arrival && ['b77w', 'b789', 'b78x', 'a359', 'a388', 'b788', 'a333', 'a339', 'b772', 'a35k'].includes(f.type) && f.at > from + 600 && f.at < from + 85 * 60); expect(due.length).toBeGreaterThan(2);
+    while (w.clock < from + 98 * 60) { w.step(); a.step(); for (const p of w.planes) if (p.phase === 'rollout' && !down.has(p.id)) down.set(p.id, w.clock); }
+    for (const f of due) { expect(down.has(f.id), f.id).toBe(true); expect(Math.abs(down.get(f.id)! - f.at), f.id).toBeLessThan(13 * 60); }
+  }, 60000);
   it('plays every shift without two planes touching, and says nothing nobody recorded', () => {
     const { bank, pieces } = m.words;
     for (const s of m.SCENARIOS) {

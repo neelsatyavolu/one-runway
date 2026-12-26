@@ -19,6 +19,7 @@ export function watch(w: World): Alert[] {
       w.warn('conflict', [a.id, b.id], `${a.id} and ${b.id}: near miss`, -150, 90);
     }
   }
+  for (const m of w.meetings.all) if (!m.giving) alerts.push({ planes: [...m.pair], text: `${m.pair[0]} and ${m.pair[1]} will meet: hold one of them`, severe: w.meetings.left(m) < 10 });
   return alerts;
 }
 /** The planes coming down to one runway. */

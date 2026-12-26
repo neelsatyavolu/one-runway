@@ -1,5 +1,5 @@
 // The card beside the chosen plane: what it is doing, what you can tell it, and its routes.
-import { LINES } from '../sim/network.ts';
+import { LINES, called } from '../sim/network.ts';
 import type { Game } from '../game.ts';
 import { advised, type Fit } from '../sim/forecast.ts';
 import { KT } from '../sim/aircraft.ts';
@@ -26,8 +26,10 @@ export class Card {
   readonly root = h('div.card', { role: 'dialog', 'aria-label': 'Selected plane', hidden: true });
   /** Beside its plane, rather than docked at an edge or lying at the bottom. */
   beside = false;
-  /** The space the card takes now, for tags to keep clear of. */
+  /** The space the card takes now. */
   box: Box | null = null;
+  /** And where it will stay, once that is known, for tags to keep clear of: they make way once, not at every step of its way there. */
+  seat: Box | null = null;
   private readonly name = h('b.code'); private readonly type = h('span.type'); private readonly state = h('span.state'); private readonly figure = h('span.num.code'); private readonly speed = h('span.speed.code');
   private readonly list = h('div.cmds', { role: 'toolbar', 'aria-label': 'Commands' }); private readonly menu = h('div.menu', { hidden: true }); private readonly asked = h('p.note.asked'); private readonly note = h('p.note', { role: 'status' }); private readonly advice = h('p.note.advice', { role: 'status' });
   private readonly show = h('button.show', { type: 'button' }, 'Show me'); private readonly follow = h('button', { type: 'button' }, 'Follow');
@@ -49,7 +51,7 @@ export class Card {
   draw(now: number, fit: Fit | null, free: Box, taken: readonly Box[], sheet: boolean): void {
     const p = this.game.plane;
     if (this.root.hidden !== !p) this.root.hidden = !p;
-    if (!p) { this.box = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; this.lines = []; return; }
+    if (!p) { this.box = this.seat = null; this.at = this.rest = null; this.over = false; this.who = null; this.side = null; this.view.setRoutes(null, []); this.route = []; this.lines = []; return; }
     if (p.id !== this.who) { this.who = p.id; this.since = now; this.at = this.rest = null; this.side = null; }
     this.write(p); this.commands(!fit || fit.ok ? null : advised(fit) ?? ''); this.routes(p); this.say(now, fit); this.place(now, p, free, taken, sheet);
   }
@@ -70,17 +72,23 @@ export class Card {
     this.list.hidden = !!g.menu || !list.length;
     if (held) this.list.querySelector<HTMLElement>(`[data-id="${held}"]`)?.focus({ preventScroll: true }); // redrawn under the keyboard
   }
+  private readonly hint = h('span', {}); private readonly again = h('button', { type: 'button', onclick: () => this.game.startOver() }, 'Start over');
+  private readonly by = h('p.by', {}, this.hint, this.again);
   private routes(p: Plane): void {
-    const g = this.game, m = g.menu, key = m ? `${m.kind}|${m.items.map((i) => `${i.id}${i.blocked}${i.detail}`).join()}` : '';
+    const g = this.game, m = g.menu, key = m ? `${m.kind}|${m.tab}|${m.tabs.map((t) => `${t.to}${t.shut}`).join()}|${m.items.map((i) => `${i.id}${i.blocked}${i.detail}`).join()}` : '';
     if (key !== this.menuKey) {
+      const held = this.menu.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
       this.menuKey = key; this.menu.hidden = !m; this.list.hidden = !!m || !this.list.children.length;
-      if (m) this.menu.replaceChildren(h('h3', {}, h('button', { type: 'button', onclick: () => { g.menu = null; } }, '‹ Back'), m.kind === 'exits' ? 'Leave the runway at' : 'Taxi by', h('button.whole', { type: 'button', onclick: () => this.view.frame(this.route, this.free) }, 'See whole route')),
+      if (m) this.menu.replaceChildren(h('h3', {}, h('button', { type: 'button', onclick: () => { g.menu = null; } }, '‹ Back'), m.kind === 'exits' ? 'Leave the runway at' : p.arrival ? `Taxi to gate ${p.stand} by` : 'Taxi to', h('button.whole', { type: 'button', onclick: () => this.view.frame(this.route, this.free) }, 'See whole route')),
+        ...(m.tabs.length ? [h('div.tabs', { role: 'group', 'aria-label': 'Where to join the runway' }, ...m.tabs.map((t) => h('button', { type: 'button', 'data-id': t.to, 'aria-pressed': String(t.to === m.tab), className: t.shut ? 'shut' : '', title: `Runway ${t.end} at ${t.label}, ${t.note} of runway${t.shut ? '. Every way there is taken' : ''}`, onclick: () => g.tab(t.to) }, h('b', {}, h('i', {}, t.end), called(t.label)), h('span.code', {}, t.note))))] : []),
         ...(m.items.length ? [] : [h('p.no', {}, 'No way open right now')]),
-        ...m.items.map((it, i) => h('button', { type: 'button', onclick: () => g.choose(i), onpointerenter: () => { m.on = i; }, onfocus: () => { m.on = i; } },
-          h('kbd', {}, String(i + 1)), h('span', {}, h('b', {}, it.title), h('span', { className: it.blocked ? 'no' : '' }, it.blocked ? `${it.detail}. Meets ${it.blocked} head-on` : it.detail)), h('span.num.code', {}, it.figure))));
+        ...m.items.map((it, i) => { const about = [it.detail, it.blocked && `Meets ${it.blocked} head-on`].filter(Boolean).join('. '), here = () => { if (g.menu) g.menu.on = i; }; return h('button', { type: 'button', 'data-id': it.id, onclick: () => g.choose(i), onpointerenter: here, onfocus: here },
+          h('kbd', {}, String(i + 1)), h('span', {}, h('b', {}, it.title), about ? h('span', { className: it.blocked ? 'no' : '' }, about) : null), h('span.num.code', {}, it.figure)); }), ...(m.kind === 'routes' ? [this.by] : []));
+      if (held) this.menu.querySelector<HTMLElement>(`[data-id="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
     }
-    if (m) this.menu.querySelectorAll<HTMLElement>(':scope > button').forEach((b, i) => cls(b, 'on', i === m.on));
-    if (m?.items.length) { this.route = m.items[m.on]!.points; this.view.setRoutes(this.route, m.items.filter((_, i) => i !== m.on).map((i) => i.points)); this.lines = m.items.map((i) => i.points); return; }
+    if (m) this.menu.querySelectorAll<HTMLElement>(':scope > button').forEach((b, i) => cls(b, 'on', !m.hover && i === m.on));
+    if (m?.kind === 'routes') { text(this.hint, m.hover ? `${m.hover.item.title}, ${m.hover.item.figure}` : m.by.length ? 'Pick more taxiways, or send it' : 'Or pick any taxiway on the airport'); cls(this.by, 'try', !!m.hover); this.again.hidden = !m.by.length || !!m.hover; }
+    if (m?.items.length) { this.route = (m.hover?.item ?? m.items[m.on]!).points; this.view.setRoutes(this.route, m.items.filter((_, i) => !!m.hover || i !== m.on).map((i) => i.points)); this.lines = m.items.map((i) => i.points); return; }
     this.route = []; this.lines = [];
     if (p.drive && !p.drive.reverse && p.routed && ['taxiIn', 'taxiOut', 'crossing'].includes(p.phase)) {
       const d = p.drive;
@@ -98,7 +106,7 @@ export class Card {
     // while the camera is on its way there, the card already waits where the plane will be
     const s = this.view.landing?.(p.id) ?? this.view.spot(p.id), seen = !!s?.on && holds(free, s.x, s.y);
     this.show.hidden = seen || p.alt > 1; this.beside = seen && !sheet; cls(this.root, 'low', sheet); this.root.style.maxHeight = sheet ? '' : `${Math.max(160, free.h)}px`; this.free = sheet ? { ...free, h: Math.max(120, free.h - this.size.h) } : free;
-    if (sheet) { this.root.style.transform = ''; this.box = { x: 0, y: free.y + free.h - this.size.h, w: innerWidth, h: this.size.h }; return; }
+    if (sheet) { this.root.style.transform = ''; this.box = this.seat = { x: 0, y: free.y + free.h - this.size.h, w: innerWidth, h: this.size.h }; return; }
     const kept = this.rest && { ...this.rest, ...this.size };
     // it sits still for easy clicking: until the plane runs under it or far away, and always while the pointer is on it
     const over = (b: Box): number => taken.reduce((n, t) => n + shared(b, t), 0), key = `${seen}${this.menuKey}`;
@@ -115,7 +123,7 @@ export class Card {
     const to = this.rest!, k = this.at && now - this.since > SETTLE ? 1 - Math.exp(-Math.min(0.1, (now - this.drawn) / 1000) * 11) : 1; this.drawn = now; this.at = this.at ? { x: this.at.x + (to.x - this.at.x) * k, y: this.at.y + (to.y - this.at.y) * k } : { x: to.x, y: to.y };
     if (Math.hypot(to.x - this.at.x, to.y - this.at.y) < 0.6) this.at = { x: to.x, y: to.y };
     this.root.style.transform = `translate(${this.at.x.toFixed(1)}px, ${this.at.y.toFixed(1)}px)`;
-    this.box = { x: this.at.x, y: this.at.y, w: this.size.w, h: this.size.h };
+    this.box = { x: this.at.x, y: this.at.y, w: this.size.w, h: this.size.h }; this.seat = now - this.since > SETTLE ? { ...to, w: this.size.w, h: this.size.h } : null;
   }
   private want(s: Spot | null, seen: boolean, free: Box, taken: readonly Box[], dots: readonly Dot[]): { x: number; y: number } {
     if (s && seen) {

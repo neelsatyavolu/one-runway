@@ -5,14 +5,14 @@ import { BASE, comeIn, flown, flyIn, heightAt, LEFT, meets, outFrom, PATTERN_WID
 import { Blocks, type Claim } from './blocks.ts';
 import { climbOut } from './climb.ts';
 import { beforeRunway, headOn } from './headon.ts';
-import { along, claimOf, follow, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive, square } from './drive.ts';
+import { along, claimOf, follow, hasten, inTheWayOf, join, makeDrive, plain, reserve, roll, setDrive, square } from './drive.ts';
 import { TAKEOFF_POWER, flying, powerFor, rolling, slowing, spool, takeoffRun } from './flight.ts';
 import { type P2, clamp, dist, wrap } from './geom.ts';
 import { CONNECTORS, type Connector, FLOWS, type Flow, type Line, NODES, RUNWAY, type RunwayEnd, STANDS, beside, direction, heading, lineNamed, LINES, lineOf, offLine, onLine, called } from './network.ts';
 import { willCross } from './crossing.ts';
 import { crossingAhead, type Exit, openExits, turnedOff, settleExit, waitsInExit } from './exits.ts';
 import { bumps, comesPast, struck, tooCloseBehind } from './contact.ts';
-import { Lookout } from './lookout.ts';
+import { Lookout } from './lookout.ts'; import { Meetings } from './meeting.ts';
 import { bank, halt, nod } from './inertia.ts';
 import { committed, holdFor, inFront, offInTime, steerOn } from './entry.ts';
 import { longHaul } from './range.ts';
@@ -210,7 +210,7 @@ export class World {
   }
 
   // ---- leaving the runway
-  private exitHeading(c: Connector, end: RunwayEnd): number {
+  exitHeading(c: Connector, end: RunwayEnd): number {
     const path = c.exits[end]!.path, a = path[path.length - 1]!;
     return Math.atan2(c.hold[1] - a[1], c.hold[0] - a[0]);
   }
@@ -260,10 +260,10 @@ export class World {
     const u0 = Math.hypot(e.path[0]![0] - p.x, e.path[0]![1] - p.z);
     const uHold = runway.points.slice(1).reduce((n, q, i) => n + dist(runway.points[i]!, q), 0);
     const way = join(runway, along(route), this.standLead(p));
-    const zones = [{ from: 0, to: u0, speed: 120 }, { from: u0, to: uHold - 14, speed: e.speed }];
-    const d = makeDrive(way, { radius: 26, zones, brake: 0.95 });
+    const zones = [{ from: 0, to: u0, speed: 120 }, { from: u0, to: uHold - 14, speed: e.speed * (p.hustle ? 1.15 : 1) }];
+    const d = makeDrive(way, { radius: 26, zones, brake: 0.95 }); if (p.hustle) hasten(d);
     // on the runway itself braking is harder than on a taxiway: loosen the limits ahead of the turn
-    const slow = p.hustle ? 2.7 : 1.9;
+    const slow = p.hustle ? 2.7 * grip(this) : 1.9;
     for (let i = d.path.indexAt(d.path.sOf(u0)) - 1; i >= 0; i--) {
       d.limits[i] = Math.sqrt(d.limits[i + 1]! ** 2 + 2 * slow * (d.path.ss[i + 1]! - d.path.ss[i]!));
     }
@@ -324,7 +324,7 @@ export class World {
   }
   departureChoices(p: Plane, from: string, heading: number): Choice[] {
     const side = STANDS[p.stand]!.stop[1] < 0 ? -1 : 1, many = this.flow.depart.length > 1, over = LINES.length > 1 && side < 0, out: Choice[] = [], far = this.mustUse(p) !== null; // from the north side every way goes over a runway
-    for (const [i, s] of this.flow.spots.filter((q) => (!q.from || q.from === side) && far === !!q.big).entries()) {
+    for (const [i, s] of this.flow.spots.filter((q) => !q.spare && (!q.from || q.from === side) && far === !!q.big).entries()) {
       const crossing = !!s.crossing;
       if (!crossing && !this.longEnough(p, s.at)) continue;
       const label = crossing ? `${many ? `${s.end} at ` : ''}${s.at} · ${far ? 'long haul' : 'full length'}` : `${many ? `${s.end} at ` : ''}${s.at} · ${Math.round(this.runwayLeft(s.at) / 0.3048 / 100) * 100} ft`;
@@ -384,7 +384,7 @@ export class World {
     if (!p.arrival && target.startsWith('H:')) p.rwy = this.endAt(target.slice(2));
     // still coming off the runway: the exit's own speed holds as far as its hold line
     const line = at.node.startsWith('H:') ? L : nodes.find((n) => n.id.startsWith('H:'))?.u, zones = p.phase === 'rollout' && line ? [{ from: 0, to: line - 14, speed: CONNECTORS[p.exit!]!.exits[p.rwy]!.speed }] : [];
-    setDrive(p, makeDrive(way, { radius: 26, zones }), this.blocks);
+    const d2 = makeDrive(way, { radius: 26, zones }); if (p.hustle) hasten(d2); setDrive(p, d2, this.blocks);
     p.v = speed;
     p.routed = true;
     p.holdPosition = false;
@@ -527,16 +527,16 @@ export class World {
     this.traffic.step(tick);
     for (const p of this.planes) this.move(p, tick);
     this.leaveScene(); if (tick % 20 === 0) this.requests.step(this);
-    if (tick % 5 === 0) this.alerts = watch(this);
+    this.meetings.step(tick); if (tick % 5 === 0) this.alerts = watch(this);
     const hit = struck(this.planes, (p) => this.onRunway(p), (a, b) => this.lookout.past(a, b));
     if (hit) { const [p, q] = hit; this.crash = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, planes: [p.id, q.id] }; this.note('crash', [p.id, q.id], `${p.id} and ${q.id} collided`, -1000); this.over = 'crash'; }
     if (this.time - this.opened >= this.scenario.minutes * 60 && !this.over) this.over = 'done';
   }
 
-  private readonly lookout = new Lookout(this);
+  private readonly lookout = new Lookout(this); readonly meetings = new Meetings(this);
   private ground(p: Plane, tick: number, options: Parameters<typeof roll>[2] = {}): void {
     this.lookout.look(p, tick);
-    roll(p, STEP, options);
+    roll(p, STEP, p.hustle ? { accel: 0.95, ...options } : options);
     p.power = spool(p.power, p.v < 0.5 && !p.holdPosition ? 0.09 : 0.075, STEP);
   }
 
@@ -567,7 +567,7 @@ export class World {
         if (p.v > 0 || d.stopAt - d.s > AT_LINE) break;
         if (crossingAhead(p)) this.waitFor(p, true, `${p.id}, holding short, ready to cross`, 45);
         else {
-          this.enter(p, 'holding');
+          this.enter(p, 'holding'); p.hustle = false;
           this.say(p, `${p.id}, holding short ${d.nodes.at(-1)!.id.slice(2)}, ready`);
         }
         break;
@@ -678,9 +678,9 @@ export class World {
     p.spoilers = p.v > 18 ? Math.min(1, p.spoilers + STEP * 1.6) : Math.max(0, p.spoilers - STEP);
     const free = this.time - p.touchdown! > 1.6;
     // no harder braking than it takes to make the exit, and no rolling along slower than needed
-    const natural = slowing(p.type, p.mass, air, p.reverse > 0.3) * clamp((p.v - 34) / 6, 0, 1);
+    const natural = slowing(p.type, p.mass, air, p.reverse > 0.3 && !p.hustle) * clamp((p.v - 34) / 6, 0, 1);
     this.lookout.look(p, tick);
-    roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) * grip(this) : 0.95, accel: p.v < 9 ? 0.5 : 0, drag: free ? natural : 0, takes: 1.4 });
+    roll(p, STEP, { brake: d.s < this.turnOff(p) ? (p.hustle ? 2.9 : 2.2) * grip(this) : d.brake, accel: p.hustle ? (p.v < 15 ? 0.9 : 0) : p.v < 9 ? 0.5 : 0, drag: free ? natural : 0, takes: 1.4 });
     p.power = spool(p.power, p.reverse > 0.5 ? 0.45 : 0.06, STEP);
     if (!this.onRunway(p) && Math.abs(this.across(p)) > 60) {
       p.spoilers = 0; p.reverse = 0;
@@ -695,7 +695,7 @@ export class World {
 
   private taxiIn(p: Plane, tick: number): void {
     const d = p.drive!, before = d.s;
-    if (d.path.length - d.s > 90 || p.v > 4) this.ground(p, tick, { quick: p.hustle && p.phase === 'crossing' });
+    if (d.path.length - d.s > 90 || p.v > 4) this.ground(p, tick);
     else this.ground(p, tick, { accel: 0.4 });
     if (p.phase === 'taxiIn' && p.routed) square(p, STANDS[p.stand]!.heading, before);
     p.flaps = Math.max(0, p.flaps - STEP * 0.04);

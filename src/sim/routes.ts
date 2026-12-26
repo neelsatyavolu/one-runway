@@ -12,9 +12,11 @@ export interface Route {
   crosses: boolean;
 }
 
-const MAX_TURN = (128 * Math.PI) / 180;
+export const MAX_TURN = (128 * Math.PI) / 180;
 /** Metres of extra cost for each radian turned: straight on is easier. */
-const TURN_COST = 28;
+export const TURN_COST = 28;
+/** What going over a runway costs beside its length: waiting for it. */
+export const OVER = 400;
 
 export interface Search {
   from: string;
@@ -44,13 +46,13 @@ export function findRoute({ from, heading, to, span, prefer = {}, crossing = fal
   };
   const expand = (node: string, h: number, cost: number, back: string | null) => {
     for (const e of edgesAt(node)) {
-      if (e.span < span || (isCrossing(e) && !between.has(CONNECTORS[e.a.slice(2)]!.line)) || avoid?.has(other(e, node))) continue;
+      if (e.spare || e.span < span || (isCrossing(e) && !between.has(CONNECTORS[e.a.slice(2)]!.line)) || avoid?.has(other(e, node))) continue;
       // hold lines are ends of the road, except for the plane going there or across
       const next = other(e, node);
       if (next.startsWith('H:') && next !== to && !crossing) continue;
       const turn = Math.abs(wrap(leaving(e, node) - h));
       if (turn > MAX_TURN) continue;
-      offer({ edge: e.index, from: node }, cost + e.length * (prefer[e.via] ?? 1) + turn * TURN_COST + (isCrossing(e) ? 400 : 0), back);
+      offer({ edge: e.index, from: node }, cost + e.length * (prefer[e.via] ?? 1) + turn * TURN_COST + (isCrossing(e) ? OVER : 0), back);
     }
   };
   expand(from, heading, 0, null);
@@ -72,7 +74,7 @@ export function findRoute({ from, heading, to, span, prefer = {}, crossing = fal
   return null;
 }
 
-function describe(legs: readonly Leg[], from = legs[0]!.from): Route {
+export function describe(legs: readonly Leg[], from = legs[0]!.from): Route {
   const via: string[] = [];
   for (const l of legs) {
     const v = EDGES[l.edge]!.via;

@@ -49,14 +49,15 @@ const turnOf = (ax: number, ay: number, bx: number, by: number, cx: number, cy: 
 const meet = (a: Lead, b: Lead): boolean => turnOf(a[0], a[1], a[2], a[3], b[0], b[1]) * turnOf(a[0], a[1], a[2], a[3], b[2], b[3]) < 0 && turnOf(b[0], b[1], b[2], b[3], a[0], a[1]) * turnOf(b[0], b[1], b[2], b[3], a[2], a[3]) < 0;
 const under = (b: Box, l: Lead): boolean => Math.max(l[0], l[2]) > b.x && Math.min(l[0], l[2]) < b.x + b.w && Math.max(l[1], l[3]) > b.y && Math.min(l[1], l[3]) < b.y + b.h && (meet([b.x, b.y, b.x + b.w, b.y + b.h], l) || meet([b.x, b.y + b.h, b.x + b.w, b.y], l));
 /** What a place costs, in pixels of line: lying on another plane, a line that runs under a tag, two lines that cross. A tag moves only for a gain of STAY. */
-const ON_PLANE = 80, UNDER = 70, CROSS = 45, STAY = 30;
+const ON_PLANE = 80, UNDER = 70, CROSS = 45, STAY = 45;
 /** Places labels in order of importance beside their planes, on short lines that keep clear of the other tags, lines and planes. x and y are the plane. */
 export function placeLabels(list: readonly Label[], free: Box, taken: readonly Box[], last: ReadonlyMap<string, number>): Placed[] {
   const boxes = new Map<string, { box: Box; lead: Lead; spot: number }>();
+  const place = (l: Label, i: number): Box => { const [ax, up] = AROUND[i]!; return { x: l.x + ax * l.w - l.w / 2, y: up <= -1.5 ? l.y + l.lift + (-up - 1.9) * (l.h + 3) : l.y - l.lift - l.h - up * (l.h + 3), w: l.w, h: l.h }; };
   const best = (l: Label): { box: Box; lead: Lead; spot: number } | null => {
     const before = boxes.get(l.id)?.spot ?? last.get(l.id); let found: { box: Box; lead: Lead; spot: number } | null = null, least = Infinity;
     for (let i = 0; i < AROUND.length; i++) {
-      const [ax, up] = AROUND[i]!, b: Box = { x: l.x + ax * l.w - l.w / 2, y: up <= -1.5 ? l.y + l.lift + (-up - 1.9) * (l.h + 3) : l.y - l.lift - l.h - up * (l.h + 3), w: l.w, h: l.h };
+      const b = place(l, i);
       if (b.x < free.x || b.x + b.w > free.x + free.w || b.y < free.y || b.y + b.h > free.y + free.h) continue;
       const lead = leadOf(b, l.x, l.y); let cost = Math.hypot(lead[2] - lead[0], lead[3] - lead[1]) + i * 0.8 - (i === before ? STAY : 0); if (cost >= least) continue;
       const near = { x: b.x - 3, y: b.y - 2, w: b.w + 6, h: b.h + 4 };
@@ -69,6 +70,12 @@ export function placeLabels(list: readonly Label[], free: Box, taken: readonly B
     }
     return found;
   };
+  // those that can stay where they were have their places first, so one tag coming or going does not set all of them moving
+  for (const l of list) {
+    const spot = last.get(l.id); if (spot === undefined) continue; const b = place(l, spot), near = { x: b.x - 3, y: b.y - 2, w: b.w + 6, h: b.h + 4 };
+    if (b.x < free.x || b.x + b.w > free.x + free.w || b.y < free.y || b.y + b.h > free.y + free.h || taken.some((u) => shared(u, near) > 0) || [...boxes.values()].some((o) => shared(o.box, near) > 0)) continue;
+    boxes.set(l.id, { box: b, lead: leadOf(b, l.x, l.y), spot });
+  }
   // once in order of importance, and once more now that every tag knows where the others are
   for (let round = 0; round < 2; round++) for (const l of list) { const at = best(l); if (at) boxes.set(l.id, at); }
   return list.flatMap((l) => { const b = boxes.get(l.id); return b ? [{ id: l.id, x: b.box.x, y: b.box.y, spot: b.spot }] : []; });

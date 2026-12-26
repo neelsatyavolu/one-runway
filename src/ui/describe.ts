@@ -23,14 +23,14 @@ export function describe(p: Plane): Line {
       const wants = p.waiting > 0 && p.v < 0.3;
       if (wants) return line(p.routed ? 'Ready to cross' : `Wants gate ${p.stand}`, waited, `Gate ${p.stand}`, true);
       const held = p.holdPosition || p.blockedBy && p.v < 0.3;
-      return line(p.holdPosition ? 'Holding' : held ? `Behind ${p.blockedBy}` : `To gate ${p.stand}`, held ? p.stand : '', p.routed ? '' : 'No route', !p.routed);
+      return line(p.holdPosition ? 'Holding' : held ? `Behind ${p.blockedBy}` : p.hustle && p.routed ? `Expediting to ${p.stand}` : `To gate ${p.stand}`, held ? p.stand : '', p.routed ? '' : 'No route', !p.routed);
     }
     case 'crossing': return line('Crossing', '', p.arrival ? `Gate ${p.stand}` : '', false, true);
     case 'parked': return line('At the gate', p.stand);
     case 'gate': return line(p.due < 1e8 ? 'Pushes back soon' : 'Boarding', p.stand);
     case 'push': return line('Pushing back', p.stand);
     case 'ready': return line(p.delay < 0 ? 'Wants to taxi' : 'Starting engines', waited, `Gate ${p.stand}`, p.delay < 0 && !p.routed);
-    case 'taxiOut': return p.waiting > 0 && p.v < 0.3 ? line('Ready to cross', waited, '', true) : line(p.holdPosition ? 'Holding' : p.blockedBy && p.v < 0.3 ? 'In line' : 'Taxiing', p.drive?.nodes.at(-1)?.id.slice(2) ?? '');
+    case 'taxiOut': return p.waiting > 0 && p.v < 0.3 ? line('Ready to cross', waited, '', true) : line(p.holdPosition ? 'Holding' : p.blockedBy && p.v < 0.3 ? 'In line' : p.hustle ? 'Expediting' : 'Taxiing', p.drive?.nodes.at(-1)?.id.slice(2) ?? '');
     case 'holding': return line('Ready to go', waited, p.drive?.nodes.at(-1)?.id.slice(2) ?? '', true);
     case 'entering': return line(p.blockedBy && p.v < 0.3 ? `Behind ${p.blockedBy}` : p.takeoff ? 'Rolling on' : 'Lining up', '', p.takeoff ? 'Cleared' : '', false, p.takeoff);
     case 'lined': return line(p.takeoff ? 'Spooling up' : 'Lined up', waited, p.takeoff ? 'Cleared' : 'Not cleared', !p.takeoff, p.takeoff);

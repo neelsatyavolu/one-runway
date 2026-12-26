@@ -118,7 +118,7 @@ export class Cameras {
   get inCab(): boolean { const p = this.camera.position; return Math.hypot(p.x - TOWER.x, p.z - TOWER.z) < 13 && p.y > TOWER.y - 13 && p.y < TOWER.y + 13; }
 
   /** The ground under a point of the screen; far off or in the sky, a point straight ahead instead. */
-  private ground(x: number, y: number): Point | null {
+  ground(x: number, y: number): Point | null {
     this.ray.setFromCamera(new Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
     const ray: Ray = this.ray.ray; GROUND.constant = -this.now.y;
     const p = ray.intersectPlane(GROUND, this.hit);

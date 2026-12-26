@@ -22,6 +22,8 @@ export interface View {
   readonly kept?: Orbit;
   recall?(o: Orbit): void;
   pick(x: number, y: number): string | null;
+  /** The ground under a point of the screen, in metres; null over the sky. */
+  under(x: number, y: number): P2 | null;
   /** Taxi routes: one bright, from `from` metres along it, and others faint. */
   setRoutes(on: readonly P2[] | null, others: readonly (readonly P2[])[], from?: number): void;
   resize(): void;

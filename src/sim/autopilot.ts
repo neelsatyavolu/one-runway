@@ -25,12 +25,17 @@ export class Autopilot {
       const open = w.taxiChoices(p).filter((c) => !w.routeBlocked(p, c.route)).sort((a, b) => this.queue(a.target) - this.queue(b.target))[0];
       if (open) give(w, p, 'taxi', open.id);
     }
+    this.partMeetings();
     const crossed = new Set<Line>();
     for (const p of w.planes) if (canCross(w, p)) {
       const line = lineNamed(CONNECTORS[farSide(p)!.slice(2)]!.line); // everyone who waits goes across together
       if (crossed.has(line) || this.next(line).seconds > 38 && !w.occupants(undefined, line).length) { give(w, p, 'cross'); crossed.add(line); }
     }
     for (const end of new Set(w.flow.depart)) if (!crossed.has(lineOf(end))) this.sendOff(end);
+  }
+  /** Two about to meet: the one with further to go holds. */
+  private partMeetings(): void {
+    const w = this.world; for (const m of w.meetings.all) if (!m.giving) { const far = (i: 0 | 1) => m.s[i] - m.ways[i].s, p = w.plane(m.pair[far(0) > far(1) ? 0 : 1]); if (p && can(w, p, 'hold')) give(w, p, 'hold'); }
   }
   /** With several runways to leave from, planes go where fewer wait. */
   private queue(target: string): number { const w = this.world; return target.startsWith('H:') && w.flow.depart.length > 1 ? w.planes.filter((q) => !q.arrival && q.routed && q.phase !== 'climb' && q.rwy === w.endAt(target.slice(2))).length : 0; }

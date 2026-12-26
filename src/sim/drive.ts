@@ -13,6 +13,8 @@ const TURN_G = 1.05; // sideways, m/s2
 const BRAKE = 0.95;
 const ACCEL = 0.62;
 const PUSH_SPEED = 1.7;
+/** A crew told to expedite: about 29 knots on the straight, quicker round the turns, and firmer on the brakes. Not over the last metres to the gate. */
+const BRISK = { speed: 15, turn: 1.6, brake: 1.35 }, CALMLY = 130;
 /** A tug swings the nose no faster than this, in radians a second. */
 const SWING = 0.072;
 /** Metres either side over which the heading is evened out while pushed back. */
@@ -105,6 +107,19 @@ export function makeDrive(way: Way, { radius = 30, reverse = false, zones = [], 
   };
 }
 
+/** From here on this drive is taken at the pace of a crew that expedites. */
+export function hasten(d: Drive): void {
+  if (d.reverse || d.brake >= BRISK.brake) return;
+  const { path } = d, n = path.xs.length, quick = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const bend = (path.bend[Math.max(0, i - 1)]! + path.bend[i]! * 2 + path.bend[Math.min(n - 1, i + 1)]!) / 4;
+    quick[i] = path.ss[i]! > path.length - CALMLY ? d.limits[i]! : Math.min(BRISK.speed, Math.sqrt(BRISK.turn / Math.max(bend, 1e-5)));
+  }
+  for (let i = n - 2; i >= 0; i--) quick[i] = Math.min(quick[i]!, Math.sqrt(quick[i + 1]! ** 2 + 2 * BRISK.brake * (path.ss[i + 1]! - path.ss[i]!)));
+  for (let i = 0; i < n; i++) d.limits[i] = Math.max(d.limits[i]!, quick[i]!);
+  d.brake = BRISK.brake;
+}
+
 /** How far the plane reaches ahead of and behind its reference wheel, along the path. */
 const reach = (p: Plane): [number, number] => p.drive!.reverse
   ? [tailLength(p) - p.type.wheelbase, p.type.wheelbase + p.type.nose]
@@ -147,6 +162,13 @@ export function reserve(p: Plane, rules: Rules): void {
     }
   }
   p.blockedBy = null;
+  // told to stay where it is: whoever wants to pass in front may
+  if (p.holdPosition && p.v < 0.1 && !d.reverse) {
+    const under = (id: string) => d.spans.some((c) => c.id === id && c.from <= d.s + front + 1), beyond = d.spans.filter((b) => b.from > d.s + front + 1 && p.held.has(b.id) && !under(b.id));
+    for (const b of beyond) if (p.held.delete(b.id)) rules.blocks.release(b.id, p.id);
+    if (beyond.length) d.clearTo = Math.min(d.clearTo, beyond[0]!.from);
+    return;
+  }
   const want = Math.min(d.stopAt + front, d.s + front + (p.v * p.v) / (2 * d.brake) + 45);
   for (const b of d.spans) {
     if (b.to <= d.clearTo + 1e-6) continue;
@@ -162,6 +184,8 @@ export function reserve(p: Plane, rules: Rules): void {
   if (d.spans.length && d.clearTo >= d.spans[d.spans.length - 1]!.to - 1e-6) d.clearTo = Infinity;
 }
 
+/** How hard a crew brakes that has seen the other plane late, m/s². */
+export const LATE = 2.3;
 /** Room left before the plane must be standing still. */
 export function room(p: Plane): number {
   const d = p.drive!;
@@ -178,7 +202,7 @@ const limitAt = (d: Drive, s: number): number => {
 export function roll(p: Plane, dt: number, options: { accel?: number; brake?: number; drag?: number; quick?: boolean; takes?: number } = {}): void {
   const d = p.drive!, gap = room(p);
   if (p.v === 0 && gap < 0.4) { halt(p); p.brakes = 0; return; }
-  const brake = options.brake ?? d.brake, hard = brake * 1.25, takes = options.takes ?? (d.reverse ? TUG_TAKES : TAKES), before = p.v;
+  const brake = options.brake ?? (p.late ? LATE : d.brake), hard = brake * 1.25, takes = options.takes ?? (d.reverse ? TUG_TAKES : TAKES), before = p.v;
   // the crew looks a moment ahead, so that the brakes have taken hold by the time they are needed
   const on = p.v * LAG, target = Math.min(Math.min(limitAt(d, d.s), limitAt(d, d.s + on)) * (options.quick ? 1.2 : 1), stopping(brake * 0.92, gap - on));
   let want = clamp((target - p.v) / LAG, -hard, options.accel ?? (d.reverse ? 0.13 : ACCEL));

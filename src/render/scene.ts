@@ -291,6 +291,7 @@ export class Airport implements View {
   }
   setCamera(mode: CameraMode, plane: string | null = null): void { this.cameras.set(mode, plane); }
   goTo(x: number, y: number): void { this.cameras.goTo(x, y); }
+  under(x: number, y: number): P2 | null { const g = this.cameras.ground(x, y); return g && [g.x, g.z]; }
   frame(points: readonly P2[], free: Box): void { this.cameras.frame(points, free); }
   look(x: number, z: number): void { this.cameras.show({ x, z }); }
   private chosen: string | null = null;

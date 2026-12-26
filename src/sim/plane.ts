@@ -74,6 +74,8 @@ export interface Plane {
   hustle: boolean; // expedite, or immediate takeoff
   routed: boolean; // the player (or the assistant) has given a way to taxi
   holdPosition: boolean;
+  /** Its crew has not yet seen the plane it will have to stop for. */
+  late?: boolean;
   takeoff: boolean; // cleared
   crossTo: string | null;
   lineupSpot: number; // path distance where it stops when only lining up

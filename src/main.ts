@@ -13,6 +13,7 @@ import { SCENARIOS, type Scenario, scenarioOf } from './sim/scenario.ts';
 import * as store from './store.ts';
 import * as saved from './saved.ts';
 import { choose, settling } from './ui/choose.ts';
+import { taxiwayAt } from './ui/point.ts';
 import { Hud } from './ui/hud.ts';
 import { placeFor } from './ui/viewbar.ts';
 import * as screens from './ui/screens.ts';
@@ -128,9 +129,9 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { if (view instanceof Airport) view.cameras.key(e.code, false, e.shiftKey); });
 stage.addEventListener('pointermove', (e) => {
   if (!game || game.demo || e.buttons || e.pointerType === 'touch') return;
-  const id = view.pick(e.clientX, e.clientY); hud.tags.hover = id; stage.style.cursor = id ? 'pointer' : '';
+  const way = taxiwayAt(game, view, e.clientX, e.clientY, false), id = way === null ? view.pick(e.clientX, e.clientY) : null; game.point(way); hud.tags.hover = id; stage.style.cursor = id || way !== null ? 'pointer' : '';
 });
-stage.addEventListener('pointerleave', () => { if (hud) hud.tags.hover = null; });
+stage.addEventListener('pointerleave', () => { if (hud) hud.tags.hover = null; game?.point(null); });
 let down: [number, number] = [0, 0], several = false, onStage = false; const touching = new Set<number>();
 addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; touching.add(e.pointerId); several = touching.size > 1; onStage = stage.contains(e.target as Node); }, true);
 for (const e of ['pointerup', 'pointercancel'] as const) addEventListener(e, (p) => { touching.delete(p.pointerId); });
@@ -139,11 +140,12 @@ document.getElementById('labels')!.addEventListener('click', (e) => { if (Math.h
 stage.addEventListener('pointerup', (e) => {
   // the end of a drag, a pinch, a right-click or a press that began on a card is no choice
   if (!game || game.demo || e.button !== 0 || several || !onStage || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const way = settling() ? null : taxiwayAt(game, view, e.clientX, e.clientY, e.pointerType === 'touch'); if (way !== null) { game.by(way); return; }
   const id = view.pick(e.clientX, e.clientY); if (!id && settling()) return;
   if (id) choose(game, id); else if (game.menu) game.menu = null; else { game.select(null); view.release?.(); }
 });
 stage.addEventListener('dblclick', (e) => {
-  if (!game || game.demo || (ended && !replay) || settling()) return;
+  if (!game || game.demo || (ended && !replay) || settling() || game.menu) return;
   const id = view.pick(e.clientX, e.clientY);
   if (!id) view.goTo(e.clientX, e.clientY); else if (replay) view.setCamera('follow', id);
 });

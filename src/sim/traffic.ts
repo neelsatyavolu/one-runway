@@ -46,7 +46,9 @@ const AGAIN = 7200;
 /** Without the timetable, no more planes than this are about to push back: the runway takes them no faster, and they would only fill the list. */
 const SOON = 4;
 /** Miles between arrivals as approach control hands them over, however close together the timetable has them. */
-const SPACED = 4.5;
+const SPACED = CODE === 'katl' ? 4 : 4.5;
+/** And seconds between them on one of several runways: closer in Atlanta, where nobody leaves from it. */
+const ALONE = CODE === 'katl' ? 108 : 128;
 /** With more departures than this waiting for a runway, approach control leaves wider gaps for them. */
 const FEW = 3;
 /** Seconds between joining the approach and landing. */
@@ -204,7 +206,7 @@ export class Traffic {
       const [a, b] = scenario.arrivals;
       // on parallel runways they come in side by side, with a gap behind each pair for the departures that cross
       const other = pairs && !this.second && p ? arrive.find((e) => e !== end)! : null; if (p || this.second) this.second = other;
-      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? 180 : alone ? 128 : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) * (LINES.length > 1 ? 1 : this.room) : this.gap(true, 8) ?? 8);
+      this.nextArrival = world.time + (other ? random.between(2, 14) : p ? this.gap(true, (pairs ? 150 : alone ? ALONE : 105) * (1 + 0.2 * world.wet)) ?? lerp(a, b, this.progress) * (pairs ? 2 : 1) * random.between(0.62, 1.38) * (LINES.length > 1 ? 1 : this.room) : this.gap(true, 8) ?? 8);
     }
   }
 

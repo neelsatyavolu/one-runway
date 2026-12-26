@@ -95,6 +95,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .menu b { font: 600 15px/18px var(--tight); display: block; } .menu span { font-size: 14px; line-height: 17px; color: var(--ink-soft); display: block; }
 .menu .num { font-size: 14px; text-align: right; }
 .menu .no { color: var(--conflict); }
+.menu .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; margin: 0 0 6px; }
+.menu .tabs button { height: 44px; padding: 0 8px; border: 1px solid var(--edge); border-radius: 4px; } .menu .tabs button:hover { background: var(--glass-lift); }
+.menu .tabs b { display: flex; justify-content: space-between; gap: 6px; } .menu .tabs i { font-style: normal; font-weight: 500; color: var(--ink-soft); } .menu .tabs span { font-size: 12px; line-height: 15px; }
+.menu .tabs [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--desk); } .menu .tabs [aria-pressed="true"] :is(i, span) { color: inherit; } .menu .tabs .shut:not([aria-pressed="true"]) { border-color: var(--conflict); }
+.menu .by { display: flex; justify-content: space-between; align-items: center; gap: 10px; height: 32px; margin: 2px 2px 0 8px; } .menu .by span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .menu .by.try span { color: var(--departure); } .menu .by button { flex: none; height: 32px; font: 600 14px var(--tight); text-decoration: underline; }
 
 /* ribbon */
 .ribbon { position: absolute; inset: auto 0 0; height: var(--rib, 76px); background: var(--desk); pointer-events: auto; }

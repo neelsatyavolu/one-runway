@@ -94,6 +94,7 @@ export class Hud {
       if (n >= 1 && n <= m.items.length) { g.choose(n - 1); return true; }
       if (/^\d$/.test(e.key)) return true; // the plane's other orders are out of sight, so their keys do nothing
       if (m.items.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { m.on = (m.on + (e.key === 'ArrowDown' ? 1 : m.items.length - 1)) % m.items.length; return true; }
+      if (m.tabs.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { g.tab(e.key === 'ArrowRight' ? 1 : -1); return true; }
       if (e.key === 'Enter') { g.choose(m.on); return true; }
       if (e.key === 'Escape') { g.menu = null; return true; }
     }
@@ -138,12 +139,12 @@ export class Hud {
     text(this.pauseButton, g.paused ? 'Resume' : 'Pause');
     if (now - this.lastRows > 120) { this.lastRows = now; this.board.draw(hot); this.views.draw(); this.drawRadio(now); this.drawPoints(); this.asks.draw(); this.drawSky(); const run = w.requests.run; this.run.hidden = run < 2; text(this.run, `${run} clean`); this.fitTop(); this.measure(); }
     this.rising.draw(now);
-    this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.items[g.menu.on]?.points ?? []);
+    this.drawAlert(); this.mini.draw(now, g.seen, g.selected, hot, g.menu?.hover?.item.points ?? g.menu?.items[g.menu.on]?.points ?? []);
     // the strip creeps by a few pixels a second, so it need not be drawn afresh every frame, nor, unless frames are slow to come, in the one that goes over the list
     if ((now - this.lastStrip > (now === this.lastRows ? 180 : 90)) || this.stripFor !== g.selected) { this.lastStrip = now; this.stripFor = g.selected; this.fit = this.ribbon.draw(w, g.plane, hot); }
     const fit = this.fit, sheet = innerWidth <= 560;
     this.card.draw(now, fit, this.free, this.fixed, sheet);
-    this.tags.draw(this.free, this.card.box ? [...this.fixed, this.card.box] : this.fixed, hot, this.card.beside ? this.card.box : null,
+    this.tags.draw(this.free, this.card.seat ? [...this.fixed, this.card.seat] : this.fixed, hot, this.card.beside ? this.card.box : null,
       innerWidth <= NARROW && !this.board.folded); // the open list on a small screen names everyone who waits
   }
   /** The top bar leaves out what matters least until the score is on the screen; on a small one it has rows, or a list to push along, instead. */

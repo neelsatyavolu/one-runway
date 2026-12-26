@@ -8,10 +8,10 @@ export type RunwayEnd = string;
 /** A runway from its low end to its high one. `u` points along it; `v`, across it, is u turned a quarter from x towards z. */
 export interface Line { id: string; low: RunwayEnd; high: RunwayEnd; origin: P2; u: P2; length: number; width: number; thresholds: Readonly<Record<RunwayEnd, number>>; glide: Readonly<Record<RunwayEnd, number>> }
 /** Where departures join: the connector and the end they leave from. `from`: only for stands on that side of the first runway. */
-export interface Spot { at: string; end: RunwayEnd; from?: 1 | -1; crossing?: boolean; /** Offered to wide jets only. */ big?: boolean }
+export interface Spot { at: string; end: RunwayEnd; from?: 1 | -1; crossing?: boolean; /** Offered to wide jets only. */ big?: boolean; /** Only when the controller asks for it. */ spare?: boolean }
 /** Which way the airport works: who lands where, who leaves from where, and what it turns into when the wind does. */
 export interface Flow { arrive: readonly RunwayEnd[]; depart: readonly RunwayEnd[]; spots: readonly Spot[]; turnsTo?: string; leave?: Readonly<Record<RunwayEnd, readonly number[]>> }
-export interface Edge { index: number; a: string; b: string; via: string; span: number; points: P2[]; length: number }
+export interface Edge { index: number; a: string; b: string; via: string; span: number; points: P2[]; length: number; /** A crew is only sent along here when the controller says so. */ spare?: boolean }
 export interface Connector {
   id: string; hold: P2; links: string[];
   entries: Partial<Record<RunwayEnd, P2[]>>;
@@ -21,6 +21,8 @@ export interface Connector {
   over?: P2[]; way?: Readonly<Record<string, P2[]>>;
   /** Away from the runway along the taxiway, where that is not straight across. */
   out?: P2;
+  /** Of its links and its crossing, those that are spare. */
+  spare?: readonly string[];
   side: 1 | -1; // of its runway: 1 where v points
   line: string;
 }
@@ -34,7 +36,7 @@ interface Raw {
   /** In line, but a wide jet turning off the first to its gate sweeps its wing over the second. */
   wings?: [string, string][];
   nodes: Record<string, P2>;
-  edges: { a: string; b: string; via: string; span: number; bends: P2[] }[];
+  edges: { a: string; b: string; via: string; span: number; bends: P2[]; spare?: boolean }[];
   connectors: Record<string, Omit<Connector, 'id' | 'side' | 'line'> & { line?: string }>;
   stands: Record<string, Omit<Stand, 'id'>>;
   /** Gates out of use: too tight to push back from. */
@@ -94,12 +96,12 @@ const make = (list: Omit<Edge, 'index' | 'length'>[]): Edge[] =>
   list.map((e, index) => ({ ...e, index, length: measure(e.points) }));
 
 export const EDGES: readonly Edge[] = make([
-  ...data.edges.map((e) => ({ a: e.a, b: e.b, via: e.via, span: e.span, points: [data.nodes[e.a]!, ...e.bends, data.nodes[e.b]!] })),
+  ...data.edges.map((e) => ({ a: e.a, b: e.b, via: e.via, span: e.span, spare: e.spare, points: [data.nodes[e.a]!, ...e.bends, data.nodes[e.b]!] })),
   ...Object.values(CONNECTORS).flatMap((c) => c.links.map((l) =>
-    ({ a: `H:${c.id}`, b: l, via: c.id, span: 80, points: [c.hold, ...(c.way?.[l] ?? []), data.nodes[l]!] }))),
+    ({ a: `H:${c.id}`, b: l, via: c.id, span: 80, spare: c.spare?.includes(l), points: [c.hold, ...(c.way?.[l] ?? []), data.nodes[l]!] }))),
   // crossings from hold line to hold line; each pair once
   ...Object.values(CONNECTORS).filter((c) => c.cross && c.side === 1).map((c) =>
-    ({ a: `H:${c.id}`, b: `H:${c.cross}`, via: `cross ${c.id}`, span: 80, points: [c.hold, ...(c.over ?? [...(CONNECTORS[c.cross!]!.over ?? [])].reverse()), CONNECTORS[c.cross!]!.hold] })),
+    ({ a: `H:${c.id}`, b: `H:${c.cross}`, via: `cross ${c.id}`, span: 80, spare: c.spare?.includes(c.cross!), points: [c.hold, ...(c.over ?? [...(CONNECTORS[c.cross!]!.over ?? [])].reverse()), CONNECTORS[c.cross!]!.hold] })),
 ]);
 /** Unit vector from the runway out along a connector's taxiway: its hold line is painted square to this. */
 export const outward = (c: Connector): P2 => { if (c.out) return c.out; const { u } = lineNamed(c.line); return [-u[1] * c.side + 0, u[0] * c.side]; };

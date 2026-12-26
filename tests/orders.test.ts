@@ -115,3 +115,17 @@ it('a plane that has just left flies on the same way when the runway turns round
   expect(run(w, () => w.end === '09')).toBe(true); expect(p.phase).toBe('climb'); expect(w.onRunway(p)).toBe(false); const h = p.h, x = p.x;
   run(w, () => false, 60); expect(p.x).toBeLessThan(x); expect(Math.cos(p.h - h)).toBeGreaterThan(-0.2);
 });
+
+describe('expedite', () => {
+  const off = (hurry: boolean) => { const { w, p } = landing('112'); run(w, () => p.phase === 'rollout'); p.exitChosen = true; const at = w.time, exit = p.exit; if (hurry) give(w, p, 'expedite'); run(w, () => p.phase === 'taxiIn'); expect(p.exit).toBe(exit); return w.time - at; };
+  it('gets a plane off the runway sooner at the exit it was given', () => { expect(off(true)).toBeLessThan(off(false) - 3); });
+  const home = (hurry: boolean) => {
+    const { w, p } = landing('112'); run(w, () => p.phase === 'taxiIn'); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id); if (hurry) { expect(can(w, p, 'expedite')).toBe(true); give(w, p, 'expedite'); expect(can(w, p, 'expedite')).toBe(false); }
+    const at = w.time; let top = 0, hard = 0; expect(run(w, () => { top = Math.max(top, p.v); hard = Math.max(hard, -(p.pull ?? 0)); return p.phase === 'parked'; })).toBe(true); expect(hard).toBeLessThan(1.8); return { took: w.time - at, top };
+  };
+  it('makes a taxiing plane go faster all the way to its gate, without slamming on the brakes', () => { const a = home(false), b = home(true); expect(b.took).toBeLessThan(a.took - 8); expect(b.top).toBeGreaterThan(a.top + 2); });
+  it('is over at the runway: it does not turn a normal takeoff into an immediate one', () => {
+    const { w, p } = leaving('112'); run(w, () => p.phase === 'ready' && p.delay < 0); give(w, p, 'taxi', w.taxiChoices(p)[0]!.id); run(w, () => p.phase === 'taxiOut'); give(w, p, 'expedite'); expect(p.hustle).toBe(true);
+    expect(run(w, () => p.phase === 'holding')).toBe(true); expect(p.hustle).toBe(false);
+  });
+});

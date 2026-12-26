@@ -36,6 +36,7 @@ export class MapView implements View {
     this.scale = Math.max(0.12, (innerWidth - (innerWidth > 860 ? 560 : 20)) / 3000);
   }
   setCamera(): void {}
+  under(x: number, y: number): P2 { return [(x - innerWidth / 2) / this.scale + this.cx, (y - innerHeight / 2 + 40) / this.scale + this.cz]; }
   goTo(x: number, y: number): void { this.cx += (x - innerWidth / 2) / this.scale; this.cz += (y - innerHeight / 2 + 40) / this.scale; this.scale = Math.max(this.scale, 1); }
   frame(points: readonly P2[], free: Box): void {
     if (!points.length) return; const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]), [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];

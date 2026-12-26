@@ -79,10 +79,18 @@ plane is out of sight the card waits at that edge with "Show me". Below 560 px i
 
 **Route choice.** Inside the card. Hover or keyboard focus draws the route on the pavement as a wide, soft amber line
 with direction chevrons. Other options stay as thin lines. "See whole route" backs the camera away to fit it.
+Departures first choose where to join the runway, from a row of tabs with the runway, the entry and the feet left from
+there; up to five ways follow, best first, with their times. Any other way is made on the airport itself: pointing at a
+taxiway shows the best way through it, a click takes it, more clicks add taxiways, and "Start over" clears them.
+
+**Two that will meet.** When the ways of two taxiing planes cross and neither follows the other, the banner names both and
+asks to hold one; both are marked in red on the airport, in the list and on the map, and "Hold for" is the main button on
+their cards. The one that holds goes on by itself afterwards.
 
 **Plane tags.** Callsign, arrow and a few words of state on a small solid plate with a leader line. Every moving plane has
 one; planes at a gate show theirs on hover. From far away only the callsign stays. A plane that needs you has a filled
-tag in its own colour. Tags never overlap each other or a panel: a tag with no room waits. The chosen plane has corner
+tag in its own colour. Tags never overlap each other or a panel at rest: a tag with no room waits. A tag stays where it is unless something needs
+its place, and makes way for a card once, not at every step. One that comes under a still pointer is not hovered. The chosen plane has corner
 brackets instead, since its card names it. `H` hides all but those that need you.
 
 **Pointers.** A plane that needs you and is out of sight gets a filled button at the edge of the screen, with an arrow

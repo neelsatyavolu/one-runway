@@ -8,9 +8,11 @@ import { describe } from './describe.ts';
 import { cls, h, text } from './dom.ts';
 import { type Box, type Label, clearOf, holds, leadOf, nearestOn, onEdge, placeLabels } from './layout.ts';
 
-interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; speed: HTMLElement; w: number; key: string; dx: number; dy: number; at: number }
-/** A tag that cannot slide to its new place fades in there. */
-const FADE = [{ opacity: 0 }, { opacity: 1 }];
+interface Tag { root: HTMLButtonElement; name: HTMLElement; more: HTMLElement; speed: HTMLElement; w: number; key: string; dx: number; dy: number; at: number; /** When it last had room, and since when it has been hidden. */ had: number; gone: number }
+/** A tag that was hidden fades in. One that changes places slides there, at most this many pixels: further off it goes at once. */
+const FADE = [{ opacity: 0 }, { opacity: 1 }], SLIDE = 220;
+/** Milliseconds a tag that found no room stays away, and one that has just lost its room stays on. */
+const AWAY = 600, STAYS = 200;
 const NS = 'http://www.w3.org/2000/svg';
 const line = (name: string) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', name); return p; };
 
@@ -52,18 +54,16 @@ export class Tags {
       wanted.add(p.id); if (!t.w) t.w = Math.ceil(t.root.offsetWidth) || 80;
       labels.push({ id: p.id, x: s.x, y: s.y, w: t.w, h: 24, lift: Math.min(120, 16 + s.size * 0.2) });
     }
-    const placed = placeLabels(labels, free, taken, this.last); this.last = new Map(placed.map((q) => [q.id, q.spot]));
-    let path = ''; const now = performance.now(), drawn: Box[] = [];
+    const now = performance.now(), placed = placeLabels(labels.filter((l) => now - this.tags.get(l.id)!.gone > AWAY), free, taken, this.last); this.last = new Map(placed.map((q) => [q.id, q.spot]));
+    let path = '';
     const shown = new Set(placed.map((q) => q.id));
-    const goals = placed.map((q) => ({ id: q.id, x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 })); // one on its way keeps clear of where the others will be
     for (const q of placed) {
-      const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; if (t.root.hidden) { t.root.hidden = false; t.root.animate(FADE, 220); }
+      const t = this.tags.get(q.id)!, s = this.view.spot(q.id)!; t.had = now; if (t.root.hidden) { t.root.hidden = false; t.root.animate(FADE, 220); t.at = 0; }
       // it keeps its place beside the plane, and slides over when it has to change sides
       const k = now - t.at > 250 ? 1 : 1 - Math.exp(-(now - t.at) / 90); t.at = now; t.dx += (q.x - s.x - t.dx) * k; t.dy += (q.y - s.y - t.dy) * k; 
-      const to = { x: q.x, y: q.y }, at = { x: s.x + t.dx, y: s.y + t.dy }, meets = (b: Box) => at.x < b.x + b.w && b.x < at.x + t.w && at.y < b.y + b.h && b.y < at.y + 24;
-      // never through the card, a panel or the edge on the way
-      if (at.x < free.x || at.y < free.y || at.x + t.w > free.x + free.w || at.y + 24 > free.y + free.h || taken.some(meets) || drawn.some(meets) || goals.some((b) => b.id !== q.id && meets(b))) { if (Math.hypot(to.x - at.x, to.y - at.y) > 14) t.root.animate(FADE, 220); t.dx = to.x - s.x; t.dy = to.y - s.y; } else { q.x = at.x; q.y = at.y; }
-      drawn.push({ x: q.x, y: q.y, w: t.w, h: 24 });
+      const at = { x: s.x + t.dx, y: s.y + t.dy };
+      // it may pass over another on the way, but not leave the free part of the screen
+      if (at.x < free.x || at.y < free.y || at.x + t.w > free.x + free.w || at.y + 24 > free.y + free.h || Math.hypot(q.x - at.x, q.y - at.y) > SLIDE) { t.dx = q.x - s.x; t.dy = q.y - s.y; } else { q.x = at.x; q.y = at.y; }
       t.root.style.transform = `translate(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px)`;
       const [x, y] = leadOf({ x: q.x, y: q.y, w: t.w, h: 24 }, s.x, s.y);
       path += `M${x.toFixed(1)} ${y.toFixed(1)}L${s.x.toFixed(1)} ${s.y.toFixed(1)}m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0`; // ending in a dot on the plane
@@ -71,9 +71,14 @@ export class Tags {
     const c = card && chosen ? this.view.spot(chosen) : null;
     if (card && c) { const [x, y] = nearestOn(card, c.x, c.y); path += `M${x.toFixed(1)} ${y.toFixed(1)}L${c.x.toFixed(1)} ${c.y.toFixed(1)}`; }
     this.lines.setAttribute('d', path); this.under.setAttribute('d', path);
-    for (const [id, t] of this.tags) if (!wanted.has(id)) { t.root.remove(); this.tags.delete(id); } else if (!shown.has(id) && !t.root.hidden) t.root.hidden = true;
+    for (const [id, t] of this.tags) if (!wanted.has(id)) { t.root.remove(); this.tags.delete(id); } else if (!shown.has(id) && !t.root.hidden) this.lose(t, id, now);
     this.brackets(this.mark, chosen); this.brackets(this.soft, this.hover === chosen ? null : this.hover);
     this.point(listed ? [] : away, free, [...taken, ...placed.map((q) => ({ x: q.x, y: q.y, w: this.tags.get(q.id)!.w, h: 24 }))]);
+  }
+  /** No room for this one: it keeps its place a moment longer, in case that was only for a moment. */
+  private lose(t: Tag, id: string, now: number): void {
+    const s = this.view.spot(id); if (s && t.had && now - t.had < STAYS) { t.root.style.transform = `translate(${(s.x + t.dx).toFixed(1)}px, ${(s.y + t.dy).toFixed(1)}px)`; return; }
+    t.root.hidden = true; t.gone = now;
   }
   private brackets(path: SVGPathElement, id: string | null): void {
     const s = id ? this.view.spot(id) : null;
@@ -84,7 +89,7 @@ export class Tags {
   private tag(p: Plane): Tag {
     let t = this.tags.get(p.id); if (t) return t;
     const name = h('b', {}, h('i', { 'aria-hidden': 'true' }, p.arrival ? '▼' : '▲'), p.id), more = h('span'), speed = h('span.kt');
-    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, p.id), onpointerenter: () => { this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more, speed), name, more, speed, w: 0, key: '', dx: 0, dy: 0, at: 0 };
+    t = { root: h('button.tag', { type: 'button', 'data-plane': p.id, tabIndex: -1, onclick: () => choose(this.game, p.id), /* only when the pointer goes to the tag, not when the tag comes to the pointer: it would jump away and back for ever */ onpointermove: (e: PointerEvent) => { if (e.movementX || e.movementY) this.hover = p.id; }, onpointerleave: () => { if (this.hover === p.id) this.hover = null; } }, name, more, speed), name, more, speed, w: 0, key: '', dx: 0, dy: 0, at: 0, had: 0, gone: -Infinity };
     this.tags.set(p.id, t); this.box.append(t.root); return t;
   }
   /** Buttons on the edge for planes that need an answer and cannot be seen. */

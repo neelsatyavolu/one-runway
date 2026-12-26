@@ -2,9 +2,11 @@
 import { isHeavy } from '../sim/aircraft.ts';
 import { BASE, milesOut, moveTo, moves } from '../sim/approach.ts';
 import { CONNECTORS, lineNamed, readOut } from '../sim/network.ts';
+import { hasten } from '../sim/drive.ts';
 import { atCrossing, farSide, turnedOff } from '../sim/exits.ts';
+import { named } from '../sim/offers.ts';
 import type { Choice } from '../sim/routes.ts';
-import type { Plane, SpeedMode } from '../sim/plane.ts';
+import { type Plane, type SpeedMode, TAXIING } from '../sim/plane.ts';
 import type { World } from '../sim/world.ts';
 
 export type CommandId =
@@ -55,11 +57,12 @@ export function commandsFor(world: World, p: Plane): Command[] {
       out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi route', { opens: 'routes' }));
       break;
     case 'taxiIn': case 'taxiOut': case 'crossing': {
-      const next = p.phase !== 'crossing' && (p.routed || world.scenario.assist) && atCrossing(p);
+      const met = world.meetings.with(p.id), next = p.phase !== 'crossing' && (p.routed || world.scenario.assist) && atCrossing(p);
       if (next) out.push(C('cross', '1', 'Cross runway', { main: p.v < 1 }));
       if (p.phase !== 'crossing') {
         out.push(C('taxi', '8', p.routed ? 'Change route' : 'Taxi to gate', { opens: 'routes', main: !p.routed && p.arrival && !next }));
-        out.push(p.holdPosition ? C('continue', '2', 'Continue', { main: true }) : C('hold', '2', 'Hold position'));
+        out.push(p.holdPosition ? C('continue', '2', 'Continue', { main: true }) : C('hold', '2', met ? `Hold for ${met}` : 'Hold position', { main: !!met }));
+        if (p.routed && !p.hustle && !p.holdPosition) out.push(C('expedite', '3', 'Expedite'));
       }
       break;
     }
@@ -135,6 +138,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
     }
     case 'expedite':
       p.hustle = true;
+      if (TAXIING.has(p.phase)) { if (p.drive) hasten(p.drive); return said('keep your speed up', 'expediting'); }
       if (p.phase === 'rollout') {
         const sooner = p.exitChosen ? undefined : world.exits(p, 2.7)[0];
         if (sooner && !world.blocks.ownerOf(`n:H:${sooner.id}`)) world.takeExit(p, sooner.id);
@@ -142,7 +146,7 @@ export function give(world: World, p: Plane, id: CommandId, choice?: string): Re
       }
       return said('expedite off the runway', 'expediting');
     case 'taxi': {
-      const list = world.taxiChoices(p), pick = list.find((c) => c.id === choice) ?? (choice ? undefined : list[0]);
+      const list = world.taxiChoices(p), pick = list.find((c) => c.id === choice) ?? (choice ? named(world, p, choice) : list[0]);
       if (!pick) return { ok: false, text: 'That route is no longer open' };
       if (!early(p)) {
         const by = world.routeBlocked(p, pick.route);
